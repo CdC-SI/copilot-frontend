@@ -11,6 +11,7 @@ import {
 	Output,
 	afterNextRender,
 	inject,
+	signal,
 	viewChild
 } from '@angular/core';
 import {ConversationService} from '../../services/conversation.service';
@@ -23,7 +24,9 @@ import {MatInput} from '@angular/material/input';
 import {FormsModule} from '@angular/forms';
 import {DatePipe} from '@angular/common';
 import {TranslatePipe} from '@ngx-translate/core';
-import {ChatHistoryGroup, groupTitlesByPeriod, nextLocalMidnight} from './chat-history-groups';
+import {CHAT_HISTORY_PERIODS, ChatHistoryGroup, ChatHistoryPeriod, groupTitlesByPeriod, nextLocalMidnight} from './chat-history-groups';
+
+const COLLAPSED_GROUPS_KEY = 'zco.chatHistory.collapsed';
 
 @Component({
 	selector: 'zco-chat-history',
@@ -54,6 +57,8 @@ export class ChatHistoryComponent {
 	private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
 	private currentTitles: ChatTitle[] | null = null;
 	private midnightTimer?: ReturnType<typeof setTimeout>;
+	/** Groupes repliés par l'utilisateur, conservés d'une session à l'autre. */
+	private readonly collapsedGroups = signal<ReadonlySet<ChatHistoryPeriod>>(this.readCollapsed());
 
 	constructor() {
 		// Onglet resté ouvert ou mis en veille : les périodes sont recalculées au retour, le minuit passé.
@@ -69,6 +74,21 @@ export class ChatHistoryComponent {
 
 	titleSelected(title: ChatTitle): void {
 		this.conversationSelected.emit(title);
+	}
+
+	isCollapsed(period: ChatHistoryPeriod): boolean {
+		return this.collapsedGroups().has(period);
+	}
+
+	toggleGroup(period: ChatHistoryPeriod): void {
+		const collapsed = new Set(this.collapsedGroups());
+		if (!collapsed.delete(period)) collapsed.add(period);
+		this.collapsedGroups.set(collapsed);
+		try {
+			this.document.defaultView?.localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...collapsed]));
+		} catch {
+			// Stockage indisponible : l'état vaut pour la session seulement.
+		}
 	}
 
 	deleteTitle(title: ChatTitle): void {
@@ -107,5 +127,14 @@ export class ChatHistoryComponent {
 		this.cdr.markForCheck();
 		clearTimeout(this.midnightTimer);
 		this.midnightTimer = setTimeout(() => this.regroup(), nextLocalMidnight(now).getTime() - now.getTime() + 1000);
+	}
+
+	private readCollapsed(): Set<ChatHistoryPeriod> {
+		try {
+			const stored: unknown = JSON.parse(this.document.defaultView?.localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? '[]');
+			return new Set(Array.isArray(stored) ? stored.filter((period): period is ChatHistoryPeriod => CHAT_HISTORY_PERIODS.includes(period)) : []);
+		} catch {
+			return new Set();
+		}
 	}
 }

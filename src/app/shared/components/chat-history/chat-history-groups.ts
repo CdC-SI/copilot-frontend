@@ -7,15 +7,15 @@ export interface ChatHistoryGroup {
 	titles: ChatTitle[];
 }
 
-const PERIODS: ChatHistoryPeriod[] = ['today', 'yesterday', 'last-7-days', 'older'];
+export const CHAT_HISTORY_PERIODS: readonly ChatHistoryPeriod[] = ['today', 'yesterday', 'last-7-days', 'older'];
 
 /** Regroupe les conversations par période (jours calendaires locaux), dans l'ordre reçu ; les groupes vides sont omis. */
 export function groupTitlesByPeriod(titles: ChatTitle[] | null | undefined, now = new Date()): ChatHistoryGroup[] {
 	// Bornes en jours calendaires locaux (constructeur Date) : correctes aux changements d'heure.
 	const boundaries = {today: startOfDay(now, 0), yesterday: startOfDay(now, -1), week: startOfDay(now, -7)};
-	const groups = new Map<ChatHistoryPeriod, ChatTitle[]>(PERIODS.map((period): [ChatHistoryPeriod, ChatTitle[]] => [period, []]));
+	const groups = new Map<ChatHistoryPeriod, ChatTitle[]>(CHAT_HISTORY_PERIODS.map((period): [ChatHistoryPeriod, ChatTitle[]] => [period, []]));
 	(titles ?? []).forEach(title => groups.get(periodOf(new Date(title.timestamp).getTime(), boundaries)).push(title));
-	return PERIODS.filter(period => groups.get(period).length).map(period => ({period, titles: groups.get(period)}));
+	return CHAT_HISTORY_PERIODS.filter(period => groups.get(period).length).map(period => ({period, titles: groups.get(period)}));
 }
 
 /** Prochain minuit local, moment où les périodes changent. */

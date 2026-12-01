@@ -2,16 +2,64 @@
 
 :host {
 	.history-group {
-		margin: 12px 8px 0;
-		font-size: 0.72rem;
-		font-weight: 600;
-		letter-spacing: 0.02em;
-		text-transform: uppercase;
-		color: palette.$ob-secondary-600;
+		margin: 12px 0 0;
 
 		&:first-of-type {
 			margin-top: 4px;
 		}
+	}
+
+	// Titre de groupe cliquable : replie ou déplie ses conversations.
+	.history-group .history-group-toggle {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: 100%;
+		padding: 4px 8px 4px 4px;
+		border: none;
+		border-radius: 6px;
+		background: none;
+		opacity: 1;
+		font: inherit;
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		text-transform: uppercase;
+		line-height: 1.4;
+		color: palette.$ob-secondary-600;
+		cursor: pointer;
+
+		&:hover {
+			background-color: palette.$ob-secondary-50;
+			color: palette.$ob-secondary-800;
+		}
+
+		&:focus-visible {
+			outline: 2px solid palette.$ob-secondary-500;
+			outline-offset: 1px;
+		}
+
+		.history-group-chevron {
+			flex-shrink: 0;
+			width: 16px;
+			height: 16px;
+			font-size: 16px;
+			transition: transform 0.15s ease;
+		}
+
+		&.collapsed .history-group-chevron {
+			transform: rotate(-90deg);
+		}
+	}
+
+	.history-group-count {
+		margin-left: auto;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: palette.$ob-secondary-50;
+		font-size: 0.7rem;
+		letter-spacing: 0;
+		color: palette.$ob-secondary-600;
 	}
 
 	.history-list {

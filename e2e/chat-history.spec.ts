@@ -34,6 +34,30 @@ test.describe('Historique des conversations', () => {
 		await expect(chat.historyGroup('Plus ancien').getByRole('listitem')).toContainText(['Assurance invalidité']);
 	});
 
+	test('replie et déplie un groupe, et retrouve son état au rechargement', async ({page}) => {
+		const chat = new ChatPage(page);
+		await chat.open();
+		const yesterday = chat.historyGroupToggle('Hier');
+		await expect(yesterday).toHaveAttribute('aria-expanded', 'true');
+
+		await yesterday.click();
+
+		await expect(yesterday).toHaveAttribute('aria-expanded', 'false');
+		await expect(yesterday).toContainText('1');
+		await expect(chat.historyItem('Allocations familiales')).toHaveCount(0);
+		await expect(chat.historyGroup("Aujourd'hui").getByRole('listitem')).toContainText(['Rente de vieillesse']);
+
+		await page.reload();
+		await expect(chat.historyItem('Rente de vieillesse')).toBeVisible();
+		await expect(yesterday).toHaveAttribute('aria-expanded', 'false');
+		await expect(chat.historyItem('Allocations familiales')).toHaveCount(0);
+
+		await yesterday.press('Enter');
+
+		await expect(yesterday).toHaveAttribute('aria-expanded', 'true');
+		await expect(chat.historyGroup('Hier').getByRole('listitem')).toContainText(['Allocations familiales']);
+	});
+
 	test('rouvre une conversation avec ses citations et ses sources, puis la poursuit', async ({page, backend}) => {
 		backend.conversations.set('c1', {
 			conversationId: 'c1',
