@@ -25,8 +25,10 @@ const attachmentPollIntervalMs = (_attempt: number, elapsedMs: number): number =
  * Les pièces jointes ne sont jamais modifiées en place (fichier local ou `id` serveur pour les retrouver).
  *
  * Annulation : la pièce jointe reste affichée (`isCancelling`) jusqu'à ce que sa suppression côté serveur soit
- * confirmée, ce qui bloque l'envoi d'une question (`isUploading`) sans état parallèle. La requête d'envoi n'est pas
- * interrompue (le serveur a pu enregistrer le fichier) : sa réponse fournit l'`id` à supprimer.
+ * confirmée, ce qui bloque l'envoi d'une question (`isUploading`). La requête d'envoi n'est pas interrompue (le
+ * serveur a pu enregistrer le fichier) : sa réponse fournit l'`id` à supprimer. Les suppressions en cours sont suivies
+ * par conversation, indépendamment de l'affichage : une conversation rechargée avant leur fin les affiche encore
+ * en cours d'annulation (sinon une pièce jointe `PROCESSED` réactiverait l'envoi d'une question).
  */
 @Injectable()
 export class ChatAttachmentsStore implements OnDestroy {
@@ -43,6 +45,10 @@ export class ChatAttachmentsStore implements OnDestroy {
 	 * de vue : la réponse tardive d'un envoi annulé doit encore supprimer la pièce jointe créée côté serveur.
 	 */
 	private readonly sendingFiles = new Map<File, {cancelled: boolean}>();
+	/** Suppressions d'annulation en cours (`DELETE` non terminé), par conversation : identifiants des pièces jointes. */
+	private readonly pendingDeletions = new Map<string, Set<number>>();
+	/** Conversation dont les pièces jointes sont affichées. */
+	private conversationId?: string;
 	private readonly conversationService = inject(ConversationService);
 	private readonly notif = inject(ObNotificationService);
 
@@ -53,6 +59,7 @@ export class ChatAttachmentsStore implements OnDestroy {
 	/** Nouvelle conversation : plus aucune pièce jointe. */
 	reset(): void {
 		this.stopPolling();
+		this.conversationId = undefined;
 		this.items.set([]);
 		this.timedOut.set(false);
 	}
@@ -63,7 +70,9 @@ export class ChatAttachmentsStore implements OnDestroy {
 		this.timedOut.set(false);
 	}
 
+	/** Une pièce jointe dont l'annulation est encore en cours reste affichée en cours d'annulation, sans suivi. */
 	load(conversationId: string, attachments: AttachmentDTO[]): void {
+		this.conversationId = conversationId;
 		this.items.set(
 			attachments.map(attachment => ({
 				id: attachment.id,
@@ -71,10 +80,11 @@ export class ChatAttachmentsStore implements OnDestroy {
 				fileSize: attachment.fileSize,
 				status: attachment.status,
 				errorCode: attachment.errorCode,
-				isUploading: attachment.status === 'PENDING'
+				isUploading: attachment.status === 'PENDING',
+				isCancelling: this.isBeingDeleted(conversationId, attachment.id)
 			}))
 		);
-		if (this.hasPending()) this.startPolling(conversationId);
+		if (this.hasPending(true)) this.startPolling(conversationId);
 	}
 
 	/**
@@ -128,9 +138,8 @@ export class ChatAttachmentsStore implements OnDestroy {
 		if (file && sending) {
 			sending.cancelled = true;
 			this.patchByFile(file, {isCancelling: true});
-		} else if (id !== undefined) {
-			this.patchById(id, {isCancelling: true});
-			this.deleteCancelled(id);
+		} else if (id !== undefined && this.conversationId) {
+			this.deleteCancelled(this.conversationId, id);
 		}
 	}
 
@@ -173,11 +182,13 @@ export class ChatAttachmentsStore implements OnDestroy {
 				const displayed = this.isDisplayed(files);
 				const matched = this.matchUploadedAttachments(event.body, files);
 				this.applyUploadResponse(matched, files, cancelled);
+				const uploadConversationId = event.body.conversationAttachments.conversationId;
 				// Réponse tardive : les fichiers ne sont plus affichés (changement de conversation), la conversation et le suivi courants sont conservés.
-				const conversationId = displayed ? resolveConversation(event.body.conversationAttachments.conversationId) : undefined;
+				const conversationId = displayed ? resolveConversation(uploadConversationId) : undefined;
+				if (conversationId) this.conversationId = conversationId;
 				cancelled.forEach(file => {
 					const server = matched.get(file);
-					if (server) this.deleteCancelled(server.id, conversationId);
+					if (server) this.deleteCancelled(uploadConversationId, server.id);
 				});
 				if (!conversationId) return;
 				// Pas de suivi pour une pièce jointe en cours d'annulation : il ne reprend que si sa suppression échoue.
@@ -198,21 +209,39 @@ export class ChatAttachmentsStore implements OnDestroy {
 		return cancelled;
 	}
 
-	/** `conversationId` : conversation à suivre si la suppression échoue alors que le traitement est encore en cours. */
-	private deleteCancelled(id: number, conversationId?: string): void {
+	/**
+	 * Supprime une pièce jointe annulée de la conversation `conversationId`. La suppression est suivie jusqu'à sa fin,
+	 * même si la vue change : la pièce jointe s'affiche en cours d'annulation dans toute vue qui la montre.
+	 */
+	private deleteCancelled(conversationId: string, id: number): void {
+		const deletions = this.pendingDeletions.get(conversationId) ?? new Set<number>();
+		this.pendingDeletions.set(conversationId, deletions.add(id));
+		this.patchById(id, {isCancelling: true});
+		const settle = () => {
+			deletions.delete(id);
+			if (!deletions.size) this.pendingDeletions.delete(conversationId);
+		};
 		this.conversationService.deleteAttachment(id).subscribe({
 			next: () => {
+				settle();
 				this.items.update(items => items.filter(attachment => attachment.id !== id));
 				if (!this.hasPending()) this.stopPolling();
 			},
 			error: () => {
+				settle();
 				// Vue changée entre-temps : la pièce jointe n'est plus affichée, rien à rétablir ni à signaler.
 				if (!this.items().some(attachment => attachment.id === id)) return;
 				this.patchById(id, {isCancelling: false});
 				this.notif.error('attachment.cancel.error');
-				if (conversationId && !this.polling && this.hasPending()) this.startPolling(conversationId);
+				// Pièce jointe affichée : sa conversation est la conversation courante, dont le suivi reprend si besoin.
+				// Un suivi terminé (erreur réseau, délai dépassé) reste référencé mais n'est plus actif.
+				if ((!this.polling || this.polling.closed) && this.hasPending()) this.startPolling(conversationId);
 			}
 		});
+	}
+
+	private isBeingDeleted(conversationId: string, id: number): boolean {
+		return !!this.pendingDeletions.get(conversationId)?.has(id);
 	}
 
 	private isDisplayed(files: File[]): boolean {

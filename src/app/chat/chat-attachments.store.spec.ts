@@ -542,6 +542,110 @@ describe('ChatAttachmentsStore', () => {
 		});
 	});
 
+	describe('conversation rechargée pendant une annulation', () => {
+		let deletion: Subject<void>;
+
+		beforeEach(() => {
+			deletion = new Subject<void>();
+			conversationService.deleteAttachment.mockReturnValue(deletion);
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+		});
+
+		const cancelThenReload = (reloaded: AttachmentDTO[]) => {
+			store.load('c1', [dto(7, 'a.pdf')]);
+			store.cancel(store.attachments()[0]);
+			store.suspend();
+			store.load('c2', []);
+			store.suspend();
+			conversationService.getConversationAttachmentsStatus.mockClear();
+			store.load('c1', reloaded);
+		};
+
+		it('rétablit l’annulation, même traitée côté serveur, et bloque l’envoi jusqu’à la fin de la suppression', () => {
+			cancelThenReload([dto(7, 'a.pdf', 'PROCESSED'), dto(8, 'b.pdf', 'PROCESSED')]);
+
+			expect(store.attachments()).toEqual([
+				expect.objectContaining({id: 7, status: 'PROCESSED', isCancelling: true}),
+				expect.objectContaining({id: 8, isCancelling: false})
+			]);
+			expect(store.isUploading()).toBe(true);
+
+			deletion.next();
+
+			expect(store.attachments().map(a => a.id)).toEqual([8]);
+			expect(store.isUploading()).toBe(false);
+		});
+
+		it('ne suit pas le traitement d’une pièce jointe rechargée en cours d’annulation', () => {
+			cancelThenReload([dto(7, 'a.pdf')]);
+			jest.advanceTimersByTime(FAST_POLL_MS * 2);
+
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+		});
+
+		it('rétablit la pièce jointe rechargée et reprend son suivi si la suppression échoue', () => {
+			cancelThenReload([dto(7, 'a.pdf')]);
+
+			deletion.error(new HttpErrorResponse({status: 500}));
+
+			expect(notif.error).toHaveBeenCalledWith('attachment.cancel.error');
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, isCancelling: false})]);
+			jest.advanceTimersByTime(FAST_POLL_MS);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledWith('c1');
+		});
+
+		it('reprend le suivi si la suppression échoue après une erreur du suivi d’une autre pièce jointe', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 503})));
+			store.load('c1', [dto(7, 'a.pdf'), dto(8, 'b.pdf')]);
+			store.cancel(store.attachments()[0]);
+			jest.advanceTimersByTime(FAST_POLL_MS);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(1);
+
+			conversationService.getConversationAttachmentsStatus.mockReset();
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf'), dto(8, 'b.pdf')])));
+			deletion.error(new HttpErrorResponse({status: 500}));
+			jest.advanceTimersByTime(FAST_POLL_MS);
+
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, isCancelling: false}), expect.objectContaining({id: 8})]);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledWith('c1');
+		});
+
+		it('n’affiche plus d’annulation une fois la suppression terminée', () => {
+			store.load('c1', [dto(7, 'a.pdf', 'PROCESSED')]);
+			store.cancel(store.attachments()[0]);
+			deletion.error(new HttpErrorResponse({status: 500}));
+
+			store.load('c1', [dto(7, 'a.pdf', 'PROCESSED')]);
+
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, isCancelling: false})]);
+			expect(store.isUploading()).toBe(false);
+		});
+
+		it('ne marque pas une pièce jointe de même identifiant dans une autre conversation', () => {
+			cancelThenReload([]);
+			store.load('c2', [dto(7, 'a.pdf', 'PROCESSED')]);
+
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, isCancelling: false})]);
+		});
+
+		it('annulée pendant l’envoi : la réponse tardive marque la pièce jointe rechargée en cours d’annulation', () => {
+			store.load('c1', []);
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			store.cancel(store.attachments()[0]);
+			store.suspend();
+			store.load('c1', [dto(7, 'a.pdf', 'PROCESSED')]);
+
+			upload.next(uploaded(response('c1', 'PROCESSED', [dto(7, 'a.pdf', 'PROCESSED')])));
+
+			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(7);
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, isCancelling: true})]);
+			expect(store.isUploading()).toBe(true);
+
+			deletion.next();
+			expect(store.attachments()).toEqual([]);
+		});
+	});
+
 	it('supprime une pièce jointe', () => {
 		store.load('c1', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'b.pdf', 'PROCESSED')]);
 
