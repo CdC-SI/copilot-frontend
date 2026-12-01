@@ -249,6 +249,7 @@ export class ChatStore {
 	}
 
 	private ask(text: string, workspace?: string): void {
+		if (this.attachmentsStore.isUploading()) return;
 		const conversationId = this.conversations.ensureCurrent(text);
 		this.conversations.listProvisional(text);
 		const question = this.manager.addMessage(conversationId, ChatMessageSource.USER, text);
@@ -264,6 +265,7 @@ export class ChatStore {
 	 * modifier la nouvelle réponse. Si le backend refuse (409), le tour est rétabli.
 	 */
 	private replayTurn({question, answer}: ChatTurn, text: string): void {
+		if (this.attachmentsStore.isUploading()) return;
 		const conversationId = this.currentConversation()?.conversationId;
 		if (!conversationId) return;
 		const replaceMessageId = answer.id ?? answer.replaceableId;

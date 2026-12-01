@@ -19,8 +19,13 @@ import {ChatStore} from '../../chat.store';
 export class ChatAttachmentsComponent {
 	protected readonly store = inject(ChatStore);
 
+	/** Envoi, traitement ou annulation en cours. */
+	isBusy(attachment: Attachment): boolean {
+		return !!attachment.isUploading || !!attachment.isCancelling;
+	}
+
 	canRetry(attachment: Attachment): boolean {
-		return attachment.status === 'FAILED' && !!attachment.file && isRetryableUploadError(attachment.errorCode);
+		return attachment.status === 'FAILED' && !attachment.isCancelling && !!attachment.file && isRetryableUploadError(attachment.errorCode);
 	}
 
 	failureKey(attachment: Attachment): string {
@@ -28,7 +33,7 @@ export class ChatAttachmentsComponent {
 	}
 
 	download(attachment: Attachment): void {
-		if (attachment.status === 'PROCESSED') this.store.downloadAttachment(attachment);
+		if (attachment.status === 'PROCESSED' && !attachment.isCancelling) this.store.downloadAttachment(attachment);
 	}
 
 	cancel(attachment: Attachment): void {

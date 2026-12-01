@@ -209,6 +209,8 @@
   "add.attachments": "Anhänge hinzufügen",
   "attachment.uploading": "Wird hochgeladen...",
   "attachment.cancel": "Hochladen abbrechen",
+  "attachment.cancel.error": "Das Hochladen des Anhangs konnte nicht abgebrochen werden",
+  "attachment.cancelling": "Wird abgebrochen...",
   "attachment.upload.error": "Fehler beim Hochladen der Datei",
   "attachment.delete.success": "Anhang erfolgreich gelöscht",
   "attachment.download.error": "Fehler beim Herunterladen des Anhangs",

@@ -407,6 +407,17 @@ describe('ChatStore', () => {
 			expect(ragService.process).toHaveBeenLastCalledWith(expect.objectContaining({query: 'Bonjour', workspace: 'AI'}));
 			expect(store.messages()).toHaveLength(4);
 		});
+
+		it('bloque le changement de workspace tant qu’une pièce jointe est en cours de suppression', () => {
+			completeTurn();
+			ragService.process.mockClear();
+			store.addAttachments([new File(['x'], 'a.pdf')]);
+			store.cancelAttachment(store.attachments()[0]);
+
+			store.changeWorkspace({question: 'Bonjour', workspace: 'AI'});
+
+			expect(ragService.process).not.toHaveBeenCalled();
+		});
 	});
 
 	describe('rejouer le dernier tour', () => {
@@ -430,6 +441,19 @@ describe('ChatStore', () => {
 
 		it('ne fait rien sans tour rejouable', () => {
 			store.regenerateLastAnswer();
+
+			expect(ragService.process).not.toHaveBeenCalled();
+		});
+
+		it('bloque le rejeu (relance, modification) tant qu’une pièce jointe est en cours de suppression', () => {
+			completeTurn();
+			ragService.process.mockClear();
+			store.addAttachments([new File(['x'], 'a.pdf')]);
+			store.cancelAttachment(store.attachments()[0]);
+			expect(store.canSend()).toBe(false);
+
+			store.regenerateLastAnswer();
+			store.editLastQuestion('Nouvelle question');
 
 			expect(ragService.process).not.toHaveBeenCalled();
 		});

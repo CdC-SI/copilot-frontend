@@ -55,6 +55,8 @@ export interface Attachment {
 	fileSize?: number;
 	file?: File;
 	isUploading?: boolean;
+	/** Annulation demandée, suppression côté serveur en cours. */
+	isCancelling?: boolean;
 	status?: AttachmentStatus;
 	/** Cause de l'échec, renseignée uniquement si status === 'FAILED'. */
 	errorCode?: UploadErrorCode;

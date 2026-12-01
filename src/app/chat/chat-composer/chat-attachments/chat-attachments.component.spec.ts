@@ -65,6 +65,24 @@ describe('ChatAttachmentsComponent', () => {
 		expect(store.removeAttachment).not.toHaveBeenCalled();
 	});
 
+	it('affiche l’annulation en cours, bouton désactivé, sans téléchargement ni nouvel essai', () => {
+		render([{id: 7, fileName: 'a.pdf', file, status: 'FAILED', errorCode: 'EMBEDDING_TIMEOUT', isCancelling: true}]);
+
+		expect(chips()[0].classList).toContain('uploading');
+		expect(chips()[0].classList).not.toContain('failed');
+		expect(chips()[0].querySelector('.upload-status').textContent).toBe('attachment.cancelling');
+		expect(chips()[0].querySelector('.retry-button')).toBeNull();
+		expect(chips()[0].querySelector<HTMLButtonElement>('[matChipRemove]').disabled).toBe(true);
+	});
+
+	it('ne télécharge pas une pièce jointe traitée en cours d’annulation', () => {
+		render([{id: 7, fileName: 'a.pdf', status: 'PROCESSED', isCancelling: true}]);
+
+		chips()[0].click();
+
+		expect(store.downloadAttachment).not.toHaveBeenCalled();
+	});
+
 	it('affiche la taille d’une pièce jointe traitée et la télécharge au clic, à Entrée ou à Espace', () => {
 		const processed: Attachment = {id: 1, fileName: 'b.pdf', fileSize: 12_345, status: 'PROCESSED'};
 		render([processed]);

@@ -107,6 +107,29 @@ describe('ChatAttachmentsStore', () => {
 			expect(store.attachments()).toEqual([]);
 			expect(notif.error).toHaveBeenCalled();
 		});
+
+		it('associe la conversation créée par l’envoi même si tous les fichiers ont été annulés dans la même vue', () => {
+			const resolveConversation = jest.fn(() => 'c1');
+			store.upload([new File(['x'], 'a.pdf')], null, resolveConversation);
+			store.cancel(store.attachments()[0]);
+
+			// La vue n'a pas changé : la conversation créée par le backend devient la conversation courante, pour
+			// que la pièce jointe, si sa suppression échoue, reste associée à la bonne conversation.
+			upload.next(uploaded(response('srv', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+
+			expect(resolveConversation).toHaveBeenCalledWith('srv');
+		});
+
+		it('n’associe pas la conversation créée par l’envoi si la vue a changé avant la réponse, tous les fichiers étant annulés', () => {
+			const resolveConversation = jest.fn(() => 'c1');
+			store.upload([new File(['x'], 'a.pdf')], null, resolveConversation);
+			store.cancel(store.attachments()[0]);
+
+			store.reset();
+			upload.next(uploaded(response('srv', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+
+			expect(resolveConversation).not.toHaveBeenCalled();
+		});
 	});
 
 	describe('suivi du traitement', () => {
@@ -221,287 +244,302 @@ describe('ChatAttachmentsStore', () => {
 		});
 	});
 
-	describe('annulation', () => {
-		it('annule un envoi encore en cours (aucun identifiant serveur) sans interrompre la requête, puis supprime la pièce jointe créée', () => {
-			const file = new File(['x'], 'a.pdf');
-			store.upload([file], conversation, () => 'c1');
-			const attachment = store.attachments()[0];
+	describe('annulation pendant l’envoi', () => {
+		it('garde la pièce jointe affichée sans interrompre la requête, puis supprime celle créée par le serveur', () => {
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
 
-			store.cancel(attachment);
+			store.cancel(store.attachments()[0]);
 
-			// La requête HTTP n'est pas désabonnée : son corps peut déjà avoir été reçu côté serveur.
+			// La requête n'est pas interrompue : le serveur a pu enregistrer le fichier.
 			expect(upload.observed).toBe(true);
-			expect(store.attachments()).toEqual([]);
+			expect(store.attachments()).toEqual([expect.objectContaining({fileName: 'a.pdf', isCancelling: true})]);
 			expect(conversationService.deleteAttachment).not.toHaveBeenCalled();
-			// Le nettoyage n'est pas encore confirmé : l'envoi d'une question reste bloqué.
 			expect(store.isUploading()).toBe(true);
 
-			// Réponse différée confirmant la création : la pièce jointe orpheline est supprimée, sans notification.
 			upload.next(uploaded(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+
 			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(1);
 			expect(store.attachments()).toEqual([]);
+			expect(store.isUploading()).toBe(false);
 			expect(notif.success).not.toHaveBeenCalled();
 			expect(notif.error).not.toHaveBeenCalled();
+		});
+
+		it('bloque l’envoi d’une question jusqu’à la confirmation de la suppression', () => {
+			const deletion = new Subject<void>();
+			conversationService.deleteAttachment.mockReturnValue(deletion);
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			store.cancel(store.attachments()[0]);
+
+			upload.next(uploaded(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+
+			// Statut PROCESSED reçu, mais l'annulation n'est pas confirmée.
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 1, isCancelling: true})]);
+			expect(store.isUploading()).toBe(true);
+
+			deletion.next();
+			expect(store.attachments()).toEqual([]);
 			expect(store.isUploading()).toBe(false);
 		});
 
-		it('ne débloque l’envoi d’une question qu’après le nettoyage, même si l’envoi annulé échoue', () => {
-			const file = new File(['x'], 'a.pdf');
-			store.upload([file], conversation, () => 'c1');
+		it('ne suit pas le traitement d’une pièce jointe en cours d’annulation, mais le reprend si sa suppression échoue', () => {
+			const deletion = new Subject<void>();
+			conversationService.deleteAttachment.mockReturnValue(deletion);
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
 			store.cancel(store.attachments()[0]);
 
-			expect(store.isUploading()).toBe(true);
+			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+			jest.advanceTimersByTime(FAST_POLL_MS * 2);
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+
+			deletion.error(new HttpErrorResponse({status: 500}));
+			jest.advanceTimersByTime(0);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledWith('c1');
+		});
+
+		it('retire sans notification la pièce jointe annulée dont l’envoi échoue', () => {
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			store.cancel(store.attachments()[0]);
 
 			upload.error(new HttpErrorResponse({status: 500}));
 
 			expect(conversationService.deleteAttachment).not.toHaveBeenCalled();
+			expect(store.attachments()).toEqual([]);
+			expect(store.isUploading()).toBe(false);
+			expect(notif.error).not.toHaveBeenCalled();
+		});
+
+		it('retire la pièce jointe annulée que le serveur n’a pas créée', () => {
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			store.cancel(store.attachments()[0]);
+
+			upload.next(uploaded(response('c1', 'PROCESSED', [])));
+
+			expect(conversationService.deleteAttachment).not.toHaveBeenCalled();
+			expect(store.attachments()).toEqual([]);
 			expect(store.isUploading()).toBe(false);
 		});
 
-		it('n’annule que le fichier concerné dans un envoi groupé : les autres sont traités normalement', () => {
+		it('n’annule que le fichier concerné dans un envoi groupé', () => {
 			const fileA = new File(['x'], 'a.pdf');
 			const fileB = new File(['y'], 'b.pdf');
 			store.upload([fileA, fileB], conversation, () => 'c1');
-			const attachmentA = store.attachments().find(a => a.fileName === 'a.pdf');
 
-			store.cancel(attachmentA);
-
-			expect(store.attachments().map(a => a.fileName)).toEqual(['b.pdf']);
-
+			store.cancel(store.attachments().find(a => a.fileName === 'a.pdf'));
 			upload.next(uploaded(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'b.pdf', 'PROCESSED')])));
 
-			// Seule la pièce jointe annulée est supprimée ; le fichier restant est bien affiché avec son propre id.
+			expect(conversationService.deleteAttachment).toHaveBeenCalledTimes(1);
 			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(1);
-			expect(conversationService.deleteAttachment).not.toHaveBeenCalledWith(2);
 			expect(store.attachments()).toEqual([expect.objectContaining({fileName: 'b.pdf', id: 2, status: 'PROCESSED'})]);
+			expect(notif.success).toHaveBeenCalledWith('attachment.process.success');
 		});
 
-		it('ne confond pas la suppression différée d’un envoi annulé avec un nouvel envoi du même nom de fichier', () => {
-			const file1 = new File(['x'], 'a.pdf');
-			store.upload([file1], conversation, () => 'c1');
+		it('ne confond pas l’envoi annulé avec un nouvel envoi du même nom de fichier', () => {
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
 			store.cancel(store.attachments()[0]);
-
-			const file2 = new File(['y'], 'a.pdf');
 			const upload2 = new Subject<unknown>();
 			conversationService.uploadAttachments.mockReturnValueOnce(upload2);
-			store.upload([file2], conversation, () => 'c1');
+			store.upload([new File(['y'], 'a.pdf')], conversation, () => 'c1');
+
 			upload2.next(uploaded(response('c1', 'PROCESSED', [dto(2, 'a.pdf', 'PROCESSED')])));
-
-			expect(store.attachments()).toEqual([expect.objectContaining({fileName: 'a.pdf', id: 2, status: 'PROCESSED'})]);
-
-			// Réponse différée du premier envoi (annulé) : supprime son propre enregistrement, pas celui du second envoi.
 			upload.next(uploaded(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+
+			expect(conversationService.deleteAttachment).toHaveBeenCalledTimes(1);
 			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(1);
-			expect(conversationService.deleteAttachment).not.toHaveBeenCalledWith(2);
-			expect(store.attachments()).toEqual([expect.objectContaining({fileName: 'a.pdf', id: 2})]);
+			expect(store.attachments()).toEqual([expect.objectContaining({fileName: 'a.pdf', id: 2, status: 'PROCESSED'})]);
+			expect(store.attachments()[0].isCancelling).toBeFalsy();
 		});
 
-		it('annule une pièce jointe en cours de traitement côté serveur et arrête le suivi', () => {
+		it('rétablit la pièce jointe et poursuit son suivi si sa suppression échoue', () => {
+			conversationService.deleteAttachment.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
 			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
 			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
-			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
-
 			store.cancel(store.attachments()[0]);
 
-			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(7);
-			expect(store.attachments()).toEqual([]);
+			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
 
+			expect(notif.error).toHaveBeenCalledWith('attachment.cancel.error');
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, status: 'PENDING', isUploading: true, isCancelling: false})]);
+			jest.advanceTimersByTime(0);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledWith('c1');
+		});
+
+		it('ignore un second clic', () => {
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			const attachment = store.attachments()[0];
+
+			store.cancel(attachment);
+			store.cancel(attachment);
+			upload.next(uploaded(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+
+			expect(conversationService.deleteAttachment).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	describe('annulation pendant le traitement côté serveur', () => {
+		const processing = () => {
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+			return store.attachments()[0];
+		};
+
+		it('supprime la pièce jointe, la retire une fois la suppression confirmée et arrête le suivi', () => {
+			const deletion = new Subject<void>();
+			conversationService.deleteAttachment.mockReturnValue(deletion);
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+
+			store.cancel(processing());
+
+			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(7);
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, isCancelling: true})]);
+			expect(store.isUploading()).toBe(true);
+
+			deletion.next();
+			expect(store.attachments()).toEqual([]);
+			expect(store.isUploading()).toBe(false);
+
+			conversationService.getConversationAttachmentsStatus.mockClear();
 			jest.advanceTimersByTime(FAST_POLL_MS * 2);
 			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
 		});
 
-		it('désabonne l’interrogation déjà en cours plutôt que de notifier la réponse tardive', () => {
+		it('ignore la réponse tardive d’une interrogation déjà en cours', () => {
 			const status = new Subject<AttachmentUploadResponse>();
 			conversationService.getConversationAttachmentsStatus.mockReturnValue(status);
-			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
-			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
-			// Déclenche la première requête d’interrogation, encore ouverte au moment de l’annulation.
+			const attachment = processing();
 			jest.advanceTimersByTime(FAST_POLL_MS);
-			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(1);
 
-			store.cancel(store.attachments()[0]);
-
-			// Réponse tardive de la requête désabonnée : ne doit déclencher aucune notification de traitement.
+			store.cancel(attachment);
 			status.next(response('c1', 'PROCESSED', [dto(7, 'a.pdf', 'PROCESSED')]));
+
 			expect(notif.success).not.toHaveBeenCalled();
-			expect(notif.error).not.toHaveBeenCalled();
 			expect(store.attachments()).toEqual([]);
 		});
 
-		it('garde la pièce jointe affichée tant que la suppression côté serveur n’a pas abouti', () => {
-			const deletion = new Subject<void>();
-			conversationService.deleteAttachment.mockReturnValue(deletion);
-			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
-			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
-			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
-
-			store.cancel(store.attachments()[0]);
-
-			// Toujours associée à la conversation tant que le backend n’a pas confirmé la suppression (échec ou lenteur).
-			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(7);
-			expect(store.attachments()).toHaveLength(1);
-			// L'envoi d'une question reste bloqué tant que la suppression n'est pas confirmée.
-			expect(store.isUploading()).toBe(true);
-
-			deletion.next();
-			expect(store.attachments()).toEqual([]);
-			expect(store.isUploading()).toBe(false);
-		});
-
-		it('gèle le statut pendant la suppression : une réponse d’interrogation entre-temps ne réactive pas l’envoi ni n’expose un nouvel essai', () => {
+		it('garde son statut pendant la suppression : une interrogation ne réactive ni l’envoi ni le nouvel essai', () => {
 			const deletion = new Subject<void>();
 			conversationService.deleteAttachment.mockReturnValue(deletion);
 			const status = new Subject<AttachmentUploadResponse>();
 			conversationService.getConversationAttachmentsStatus.mockReturnValue(status);
-			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
-			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
-			// Déclenche la première requête d’interrogation, encore ouverte au moment de l’annulation.
+			const attachment = processing();
 			jest.advanceTimersByTime(FAST_POLL_MS);
 
-			store.cancel(store.attachments()[0]);
-			expect(store.isUploading()).toBe(true);
-
-			// Réponse d'interrogation arrivant pendant la suppression : ne doit ni marquer PROCESSED (ré-activerait
-			// l'envoi) ni FAILED (exposerait un nouvel essai) tant que la suppression n'a pas abouti.
+			store.cancel(attachment);
 			status.next(response('c1', 'FAILED', [dto(7, 'a.pdf', 'FAILED')]));
-			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, status: 'PENDING', isUploading: true})]);
-			expect(notif.error).not.toHaveBeenCalled();
-			expect(store.isUploading()).toBe(true);
 
-			deletion.next();
-			expect(store.attachments()).toEqual([]);
-			expect(store.isUploading()).toBe(false);
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, status: 'PENDING', isCancelling: true})]);
+			expect(store.isUploading()).toBe(true);
 		});
 
-		it('annule un nouvel essai en cours (identifiant serveur de l’échec précédent) sans supprimer l’ancien enregistrement', () => {
-			const file = new File(['x'], 'a.pdf');
-			store.upload([file], conversation, () => 'c1');
-			// Échec après traitement : la pièce jointe conserve l’identifiant serveur de la tentative précédente.
-			upload.next(uploaded(response('c1', 'FAILED', [dto(7, 'a.pdf', 'FAILED')])));
+		it('notifie l’échec de la suppression, rétablit la pièce jointe et ignore un second clic', () => {
+			const deletion = new Subject<void>();
+			conversationService.deleteAttachment.mockReturnValue(deletion);
+			store.load('c1', [dto(7, 'a.pdf', 'PROCESSED')]);
+			const attachment = store.attachments()[0];
+
+			store.cancel(attachment);
+			store.cancel(attachment);
+			expect(conversationService.deleteAttachment).toHaveBeenCalledTimes(1);
+
+			deletion.error(new HttpErrorResponse({status: 500}));
+
+			expect(notif.error).toHaveBeenCalledWith('attachment.cancel.error');
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 7, isCancelling: false})]);
+			expect(store.isUploading()).toBe(false);
+		});
+	});
+
+	describe('annulation d’un nouvel essai', () => {
+		const retrying = () => {
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			upload.next(uploaded(response('c1', 'FAILED', [dto(7, 'a.pdf', 'FAILED', 'EMBEDDING_TIMEOUT')])));
 			const retry = new Subject<unknown>();
 			conversationService.uploadAttachments.mockReturnValue(retry);
 			store.retry(store.attachments()[0], conversation);
+			notif.error.mockClear();
+			return retry;
+		};
+
+		it('supprime l’enregistrement créé par le nouvel essai', () => {
+			const retry = retrying();
 
 			store.cancel(store.attachments()[0]);
-
-			// Pas de suppression par l’ancien identifiant : le nouvel essai n’est pas interrompu.
 			expect(conversationService.deleteAttachment).not.toHaveBeenCalled();
-			expect(retry.observed).toBe(true);
-			expect(store.attachments()).toEqual([]);
-			expect(store.isUploading()).toBe(true);
 
-			// Réponse différée du nouvel essai : le nouvel enregistrement créé est supprimé.
 			retry.next(uploaded(response('c1', 'PROCESSED', [dto(8, 'a.pdf', 'PROCESSED')])));
+
 			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(8);
 			expect(store.attachments()).toEqual([]);
 			expect(store.isUploading()).toBe(false);
 		});
 
-		it('annule un nouvel essai en cours et ne nettoie rien si le nouvel essai échoue', () => {
-			const file = new File(['x'], 'a.pdf');
-			store.upload([file], conversation, () => 'c1');
-			upload.next(uploaded(response('c1', 'FAILED', [dto(7, 'a.pdf', 'FAILED')])));
-			const retry = new Subject<unknown>();
-			conversationService.uploadAttachments.mockReturnValue(retry);
-			store.retry(store.attachments()[0], conversation);
-
+		it('rétablit l’échec précédent, sans notification, si le nouvel essai échoue', () => {
+			const retry = retrying();
 			store.cancel(store.attachments()[0]);
-			expect(store.isUploading()).toBe(true);
-			// Statut « FAILED » de l’envoi initial déjà notifié ci-dessus : seul ce qui suit concerne l’annulation.
-			notif.error.mockClear();
+
 			retry.error(new HttpErrorResponse({status: 500}));
 
 			expect(conversationService.deleteAttachment).not.toHaveBeenCalled();
 			expect(notif.error).not.toHaveBeenCalled();
+			expect(store.attachments()).toEqual([
+				expect.objectContaining({id: 7, status: 'FAILED', errorCode: 'EMBEDDING_TIMEOUT', isUploading: false, isCancelling: false})
+			]);
 			expect(store.isUploading()).toBe(false);
-			expect(store.attachments()).toEqual([]);
 		});
 	});
 
-	describe('réinitialisation de la vue pendant une annulation en cours', () => {
-		it('conserve la requête d’envoi et le nettoyage différé d’un fichier annulé lors d’une réinitialisation de vue (nouvelle conversation)', () => {
-			const file = new File(['x'], 'a.pdf');
-			store.upload([file], conversation, () => 'c1');
+	describe('changement de vue pendant une annulation', () => {
+		it('nouvelle conversation : ne bloque plus l’envoi, mais supprime encore la pièce jointe à la réponse tardive', () => {
+			const resolveConversation = jest.fn(() => 'c1');
+			store.upload([new File(['x'], 'a.pdf')], null, resolveConversation);
 			store.cancel(store.attachments()[0]);
-			expect(store.isUploading()).toBe(true);
 
 			store.reset();
-
-			// Le jeton de blocage de la vue réinitialisée n’est plus affecté par ce nettoyage encore en cours.
 			expect(store.isUploading()).toBe(false);
-			// La requête n’est pas interrompue : son corps peut déjà avoir été reçu côté serveur.
 			expect(upload.observed).toBe(true);
 
-			upload.next(uploaded(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+			upload.next(uploaded(response('srv', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
 
 			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(1);
-			expect(store.attachments()).toEqual([]);
-			expect(store.isUploading()).toBe(false);
-		});
-
-		it('conserve toute la requête groupée si un seul fichier du lot a été annulé avant une réinitialisation de vue', () => {
-			const fileA = new File(['x'], 'a.pdf');
-			const fileB = new File(['y'], 'b.pdf');
-			store.upload([fileA, fileB], conversation, () => 'c1');
-			store.cancel(store.attachments().find(a => a.fileName === 'a.pdf'));
-
-			store.reset();
-
-			// La requête partagée reste active : l’interrompre empêcherait la suppression différée de a.pdf.
-			expect(upload.observed).toBe(true);
-
-			upload.next(uploaded(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'b.pdf', 'PROCESSED')])));
-
-			// Nettoyage différé du seul fichier annulé ; b.pdf n’est plus affiché (vue réinitialisée), réponse ignorée.
-			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(1);
-			expect(conversationService.deleteAttachment).not.toHaveBeenCalledWith(2);
+			expect(resolveConversation).not.toHaveBeenCalled();
 			expect(store.attachments()).toEqual([]);
 		});
 
-		it('ne libère pas deux fois le jeton de blocage si l’envoi annulé échoue après une réinitialisation de vue', () => {
-			const file = new File(['x'], 'a.pdf');
-			store.upload([file], conversation, () => 'c1');
+		it('conversation sélectionnée : un échec tardif de la suppression ne touche pas la nouvelle vue', () => {
+			conversationService.deleteAttachment.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+			const resolveConversation = jest.fn(() => 'c1');
+			store.upload([new File(['x'], 'a.pdf')], null, resolveConversation);
+			store.cancel(store.attachments()[0]);
+
+			store.suspend();
+			store.load('c2', [dto(9, 'b.pdf', 'PROCESSED')]);
+			expect(store.isUploading()).toBe(false);
+
+			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+			jest.advanceTimersByTime(FAST_POLL_MS * 2);
+
+			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(7);
+			expect(resolveConversation).not.toHaveBeenCalled();
+			expect(notif.error).not.toHaveBeenCalled();
+			expect(store.attachments()).toEqual([expect.objectContaining({id: 9, fileName: 'b.pdf'})]);
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+		});
+
+		it('suppression par identifiant en cours : un échec après le changement de vue n’est pas signalé', () => {
+			const deletion = new Subject<void>();
+			conversationService.deleteAttachment.mockReturnValue(deletion);
+			store.load('c1', [dto(7, 'a.pdf', 'PROCESSED')]);
 			store.cancel(store.attachments()[0]);
 
 			store.reset();
 			expect(store.isUploading()).toBe(false);
+			deletion.error(new HttpErrorResponse({status: 500}));
 
-			// Échec tardif de l’envoi déjà détaché par la réinitialisation : ne doit rien libérer une deuxième fois.
-			upload.error(new HttpErrorResponse({status: 500}));
-
-			// Une annulation suivante doit encore bloquer normalement l’envoi (le jeton n’a pas été corrompu).
-			const file2 = new File(['y'], 'b.pdf');
-			const upload2 = new Subject<unknown>();
-			conversationService.uploadAttachments.mockReturnValueOnce(upload2);
-			store.upload([file2], conversation, () => 'c1');
-			store.cancel(store.attachments()[0]);
-			expect(store.isUploading()).toBe(true);
+			expect(notif.error).not.toHaveBeenCalled();
+			expect(store.attachments()).toEqual([]);
 		});
-	});
-
-	it('réintègre la pièce jointe et reprend le suivi si la suppression différée échoue alors que le traitement serveur est toujours en cours', () => {
-		const deletion = new Subject<void>();
-		conversationService.deleteAttachment.mockReturnValue(deletion);
-		conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
-		const file = new File(['x'], 'a.pdf');
-		store.upload([file], conversation, () => 'c1');
-		store.cancel(store.attachments()[0]);
-		expect(store.attachments()).toEqual([]);
-
-		upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
-
-		expect(conversationService.deleteAttachment).toHaveBeenCalledWith(7);
-		expect(store.isUploading()).toBe(true);
-
-		deletion.error(new HttpErrorResponse({status: 500}));
-
-		// Réintégrée toujours PENDING : l’envoi d’une question reste bloqué, mais le suivi reprend (pas de blocage
-		// définitif sans qu’un délai d’expiration ne propose jamais de rafraîchissement manuel).
-		expect(store.attachments()).toEqual([expect.objectContaining({id: 7, status: 'PENDING', isUploading: true})]);
-		expect(store.isUploading()).toBe(true);
-
-		jest.advanceTimersByTime(FAST_POLL_MS);
-		expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalled();
 	});
 
 	it('supprime une pièce jointe', () => {
