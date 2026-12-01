@@ -57,6 +57,13 @@ export class ChatAttachmentsStore implements OnDestroy {
 	 * marquer à tort `PROCESSED` (ré-active l'envoi) ou `FAILED` (expose un nouvel essai) pendant la suppression.
 	 */
 	private readonly cancellingAttachmentIds = new Set<number>();
+	/**
+	 * Fichiers dont la suppression différée (`cancelledUploads`) est encore en vol lorsque la vue est réinitialisée
+	 * (nouvelle conversation, destruction) : le nettoyage serveur doit encore aboutir (voir `clearUploadSubscriptions`),
+	 * mais ne doit plus affecter `items` ni `pendingCancellations`, qui appartiennent désormais à une autre vue
+	 * (voir `deleteCancelledAttachments`).
+	 */
+	private readonly detachedUploads = new Set<File>();
 	private readonly conversationService = inject(ConversationService);
 	private readonly notif = inject(ObNotificationService);
 
@@ -104,16 +111,14 @@ export class ChatAttachmentsStore implements OnDestroy {
 			next: event => {
 				if (event.type !== HttpEventType.Response) return;
 				this.untrackUpload(files);
+				const matched = this.matchUploadedAttachments(event.body, files);
 				const cancelledFiles = files.filter(file => this.cancelledUploads.delete(file));
-				if (cancelledFiles.length) {
-					this.deleteCancelledAttachments(event.body, cancelledFiles);
-					this.pendingCancellations.update(n => n - cancelledFiles.length);
-				}
+				if (cancelledFiles.length) this.deleteCancelledAttachments(matched, cancelledFiles);
 				const activeFiles = files.filter(file => !cancelledFiles.includes(file));
 				// Réponse tardive : les fichiers ne sont plus affichés (changement de conversation), la conversation et le suivi courants sont conservés.
 				if (!activeFiles.length || !this.isDisplayed(activeFiles)) return;
 				const conversationId = resolveConversation(event.body.conversationAttachments.conversationId);
-				this.applyUploadResponse(event.body, activeFiles);
+				this.applyUploadResponse(matched, activeFiles);
 				this.followProcessing(conversationId, event.body.status);
 			},
 			error: err => {
@@ -138,13 +143,13 @@ export class ChatAttachmentsStore implements OnDestroy {
 			next: event => {
 				if (event.type !== HttpEventType.Response) return;
 				this.untrackUpload([file]);
+				const matched = this.matchUploadedAttachments(event.body, [file]);
 				if (this.cancelledUploads.delete(file)) {
-					this.deleteCancelledAttachments(event.body, [file]);
-					this.pendingCancellations.update(n => n - 1);
+					this.deleteCancelledAttachments(matched, [file]);
 					return;
 				}
 				if (!this.isDisplayed([file])) return;
-				this.applyUploadResponse(event.body, [file]);
+				this.applyUploadResponse(matched, [file]);
 				this.followProcessing(conversation.conversationId, event.body.status);
 			},
 			error: err => {
@@ -244,23 +249,62 @@ export class ChatAttachmentsStore implements OnDestroy {
 	}
 
 	/**
-	 * Supprime, si la réponse en confirme la création, la pièce jointe serveur des fichiers annulés pendant
-	 * l'envoi : appariement par nom de fichier, comme `applyUploadResponse` (même limite en cas de doublon de
-	 * nom dans un même envoi groupé).
+	 * Associe chaque fichier d'un même envoi au DTO serveur correspondant, en consommant chaque DTO au plus une
+	 * fois, dans l'ordre des fichiers envoyés : en cas de noms identiques dans un même lot, le premier fichier
+	 * de ce nom reçoit le premier DTO de ce nom, le second le second, etc., plutôt que de toujours apparier le
+	 * même DTO à tous les fichiers homonymes. Partagée entre `applyUploadResponse` et `deleteCancelledAttachments`
+	 * pour qu'une annulation et une application de réponse portant sur le même lot restent cohérentes entre elles.
 	 */
-	private deleteCancelledAttachments(response: AttachmentUploadResponse, cancelledFiles: File[]): void {
-		const serverAttachments = response.conversationAttachments.attachments;
+	private matchUploadedAttachments(response: AttachmentUploadResponse, files: File[]): Map<File, AttachmentDTO> {
+		const available = [...response.conversationAttachments.attachments];
+		const matched = new Map<File, AttachmentDTO>();
+		files.forEach(file => {
+			const index = available.findIndex(server => server.filename === file.name);
+			if (index === -1) return;
+			matched.set(file, available[index]);
+			available.splice(index, 1);
+		});
+		return matched;
+	}
+
+	/**
+	 * Supprime, si la réponse en confirme la création, la pièce jointe serveur des fichiers annulés pendant
+	 * l'envoi, par le DTO qui leur a été attribué par `matchUploadedAttachments`. `pendingCancellations` (voir
+	 * `isUploading`) n'est libéré, par fichier, qu'une fois la suppression confirmée (ou, en l'absence de pièce
+	 * jointe créée, immédiatement) : le libérer dès l'envoi de la requête DELETE permettrait l'envoi d'une
+	 * question avant que le nettoyage serveur ne soit réellement terminé. En cas d'échec de la suppression, la
+	 * pièce jointe est réintégrée (visible, avec son `id` serveur) plutôt que silencieusement perdue : l'utilisateur
+	 * peut alors l'annuler à nouveau via le parcours habituel (`cancel`, par `id`). Si le fichier a été détaché
+	 * (`detachedUploads`) par une réinitialisation de la vue entre-temps, `pendingCancellations` a déjà été
+	 * libéré à ce moment-là (voir `clearUploadSubscriptions`) : seul le nettoyage serveur est encore effectué,
+	 * sans toucher `items` ni `pendingCancellations`, qui appartiennent désormais à une autre vue.
+	 */
+	private deleteCancelledAttachments(matched: Map<File, AttachmentDTO>, cancelledFiles: File[]): void {
 		cancelledFiles.forEach(file => {
-			const server = serverAttachments.find(s => s.filename === file.name);
-			if (server) this.conversationService.deleteAttachment(server.id).subscribe();
+			const detached = this.detachedUploads.delete(file);
+			const server = matched.get(file);
+			if (!server) {
+				if (!detached) this.pendingCancellations.update(n => n - 1);
+				return;
+			}
+			if (detached) {
+				this.conversationService.deleteAttachment(server.id).subscribe();
+				return;
+			}
+			this.conversationService.deleteAttachment(server.id).subscribe({
+				next: () => this.pendingCancellations.update(n => n - 1),
+				error: () => {
+					this.pendingCancellations.update(n => n - 1);
+					this.items.update(items => [...items, {id: server.id, fileName: server.filename, fileSize: server.fileSize, ...this.serverStatus(server)}]);
+				}
+			});
 		});
 	}
 
-	private applyUploadResponse(response: AttachmentUploadResponse, files: File[]): void {
-		const serverAttachments = response.conversationAttachments.attachments;
+	private applyUploadResponse(matched: Map<File, AttachmentDTO>, files: File[]): void {
 		this.items.update(items =>
 			items.map(attachment => {
-				const server = files.includes(attachment.file) && serverAttachments.find(s => s.filename === attachment.file.name);
+				const server = attachment.file && files.includes(attachment.file) ? matched.get(attachment.file) : undefined;
 				return server ? {...attachment, id: server.id, ...this.serverStatus(server)} : attachment;
 			})
 		);
@@ -309,12 +353,26 @@ export class ChatAttachmentsStore implements OnDestroy {
 		files.forEach(file => this.uploadSubscriptions.delete(file));
 	}
 
+	/**
+	 * Arrête les envois encore en cours lors d'une réinitialisation de la vue (nouvelle conversation, destruction).
+	 * Un envoi dont le fichier a été annulé entre-temps (`cancelledUploads`) n'est **pas** interrompu : sa requête
+	 * HTTP peut déjà avoir été reçue côté serveur, et seule la réponse à venir permet de supprimer la pièce
+	 * jointe orpheline qu'elle a pu créer (voir `deleteCancelledAttachments`) ; l'interrompre ici la laisserait
+	 * associée à l'ancienne conversation sans possibilité de la nettoyer. Il est marqué `detachedUploads` et sa
+	 * contribution à `pendingCancellations` libérée dès maintenant : le nettoyage reste à faire, mais ne doit
+	 * plus bloquer l'envoi d'une question dans la nouvelle vue.
+	 */
 	private clearUploadSubscriptions(): void {
-		new Set(this.uploadSubscriptions.values()).forEach(subscription => subscription.unsubscribe());
+		this.uploadSubscriptions.forEach((subscription, file) => {
+			if (this.cancelledUploads.has(file)) {
+				this.detachedUploads.add(file);
+				this.pendingCancellations.update(n => n - 1);
+			} else {
+				subscription.unsubscribe();
+			}
+		});
 		this.uploadSubscriptions.clear();
-		this.cancelledUploads.clear();
 		this.cancellingAttachmentIds.clear();
-		this.pendingCancellations.set(0);
 	}
 
 	private applyPolledStatus(response: AttachmentUploadResponse): void {

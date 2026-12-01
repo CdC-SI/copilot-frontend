@@ -99,6 +99,7 @@ export class ChatStore {
 	}
 
 	send(): void {
+		if (!this.canSend()) return;
 		this.ask(this.searchCtrl.value);
 		this.clearSearch();
 	}

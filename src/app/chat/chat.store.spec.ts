@@ -273,6 +273,17 @@ describe('ChatStore', () => {
 			expect(store.canSend()).toBe(false);
 		});
 
+		it('ignore send() tant que canSend() est faux (ex. pièce jointe encore en cours)', () => {
+			store.searchCtrl.setValue('Question');
+			store.addAttachments([new File(['x'], 'a.pdf')]);
+			expect(store.canSend()).toBe(false);
+
+			store.send();
+
+			expect(ragService.process).not.toHaveBeenCalled();
+			expect(store.searchCtrl.value).toBe('Question');
+		});
+
 		it('désactive la saisie pendant la génération', () => {
 			ask('Bonjour');
 			TestBed.tick();

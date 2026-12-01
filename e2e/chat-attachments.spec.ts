@@ -39,7 +39,7 @@ test.describe('Pièces jointes', () => {
 		expect(backend.chatRequests).toEqual([expect.objectContaining({query: 'Quel est le préavis ?', conversationId: 'c-att'})]);
 	});
 
-	test('annule un envoi encore en cours (requête abandonnée, aucune suppression côté backend)', async ({page, backend}) => {
+	test('annule un envoi encore en cours (requête non abandonnée, suppression différée côté backend une fois la pièce jointe créée)', async ({page, backend}) => {
 		const upload = gate();
 		backend.attachmentReplies.push({
 			json: anAttachmentUploadResponse('c-att', [anAttachmentDto({id: 7, filename: 'contrat.txt', status: 'PENDING'})]),
@@ -58,7 +58,7 @@ test.describe('Pièces jointes', () => {
 
 		upload.open();
 		await expect(chat.attachments).toHaveCount(0);
-		expect(backend.attachmentDeletes).toEqual([]);
+		await expect.poll(() => backend.attachmentDeletes).toEqual([7]);
 	});
 
 	test('annule une pièce jointe en cours de traitement côté serveur (suppression du backend, suivi arrêté)', async ({page, backend}) => {
