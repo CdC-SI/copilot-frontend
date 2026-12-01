@@ -179,6 +179,8 @@
   "sourceList.notify.fetchWarning": "Impossible de récupérer vos retours existants.",
   "sourceList.download.error": "Erreur lors du téléchargement du fichier",
   "sourceViewer.close": "Fermer le panneau des sources",
+  "sourceViewer.resize": "Redimensionner le panneau des sources",
+  "sourceViewer.resize.hint": "Glisser pour redimensionner, double-cliquer pour revenir à la largeur par défaut",
   "sourceViewer.previous": "Source précédente",
   "sourceViewer.next": "Source suivante",
   "sourceViewer.loading": "Chargement de la source…",

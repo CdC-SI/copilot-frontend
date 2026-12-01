@@ -65,6 +65,11 @@ export class ChatPage {
 		return this.sidebar.getByRole('list', {name: period, exact: true});
 	}
 
+	/** Titre d'un groupe de l'historique, qui le replie ou le déplie. */
+	historyGroupToggle(period: string): Locator {
+		return this.sidebar.getByRole('heading', {level: 3}).filter({hasText: period}).getByRole('button');
+	}
+
 	/** Saisit un nouveau titre puis valide (`Enter`) ou annule (`Escape`). */
 	async renameConversation(title: string, newTitle: string, key: 'Enter' | 'Escape' = 'Enter'): Promise<void> {
 		const item = this.historyItem(title);

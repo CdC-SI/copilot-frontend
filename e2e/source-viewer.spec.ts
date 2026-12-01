@@ -113,6 +113,7 @@ test.describe('Panneau des sources', () => {
 		const viewer = panel(page);
 		await expect(viewer.getByRole('heading', {level: 2})).toBeFocused();
 		await expect(page.locator('.chat-container')).toHaveAttribute('inert', '');
+		await expect(page.getByRole('separator')).toHaveCount(0);
 		for (let i = 0; i < 6; i++) {
 			await page.keyboard.press('Tab');
 			expect(await viewer.evaluate(element => element.contains(document.activeElement))).toBe(true);
@@ -121,5 +122,45 @@ test.describe('Panneau des sources', () => {
 		await page.keyboard.press('Escape');
 		await expect(viewer).toBeHidden();
 		await expect(page.locator('.chat-container')).not.toHaveAttribute('inert');
+	});
+
+	test('se redimensionne à la souris et au clavier, et garde la largeur choisie', async ({page}) => {
+		await page.setViewportSize({width: 1600, height: 900});
+		const chat = new ChatPage(page);
+		await chat.open();
+		await chat.ask('Quel est le délai ?');
+		await chat.timeline.getByRole('button', {name: /^Source 2 :/}).click();
+
+		const viewer = panel(page);
+		await expect(viewer.getByRole('heading', {level: 2})).toBeFocused();
+		const width = async (): Promise<number> => Math.round((await viewer.boundingBox())!.width);
+		const initial = await width();
+		const handle = page.getByRole('separator', {name: 'Redimensionner le panneau des sources'});
+		const box = (await handle.boundingBox())!;
+		const y = box.y + box.height / 2;
+
+		await page.mouse.move(box.x + box.width / 2, y);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width / 2 - 150, y, {steps: 5});
+		await page.mouse.up();
+
+		await expect.poll(width).toBe(initial + 150);
+		await expect(handle).toBeFocused();
+		await expect(handle).toHaveAttribute('aria-valuenow', String(initial + 150));
+
+		await handle.press('ArrowRight');
+		await expect.poll(width).toBe(initial + 150 - 32);
+		expect(await page.evaluate(() => localStorage.getItem('zco.sourceViewer.width'))).toBe(String(initial + 150 - 32));
+
+		// Bornes : le fil garde au moins 400 px, le panneau au moins 320 px.
+		await handle.press('End');
+		const main = (await page.locator('.chat-main').boundingBox())!;
+		await expect.poll(width).toBe(Math.round(main.width) - 400);
+		await handle.press('Home');
+		await expect.poll(width).toBe(320);
+
+		await handle.dblclick();
+		await expect.poll(width).toBe(initial);
+		expect(await page.evaluate(() => localStorage.getItem('zco.sourceViewer.width'))).toBeNull();
 	});
 });

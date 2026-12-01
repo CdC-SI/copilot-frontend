@@ -67,6 +67,54 @@ describe('ChatHistoryComponent', () => {
 		expect(headings()).toEqual([]);
 	});
 
+	describe('groupes repliables', () => {
+		const toggles = (): HTMLButtonElement[] => Array.from(el().querySelectorAll('.history-group-toggle'));
+
+		afterEach(() => localStorage.clear());
+
+		it('replie un groupe (titres masqués, nombre affiché) puis le déplie', () => {
+			render();
+			const yesterday = toggles()[1];
+			expect(yesterday.getAttribute('aria-expanded')).toBe('true');
+			expect(yesterday.getAttribute('aria-controls')).toBe('history-list-yesterday');
+
+			yesterday.click();
+			fixture.detectChanges();
+
+			expect(yesterday.getAttribute('aria-expanded')).toBe('false');
+			expect(yesterday.getAttribute('aria-controls')).toBeNull();
+			expect(yesterday.querySelector('.history-group-count').textContent.trim()).toBe('1');
+			expect(items().map(item => item.textContent)).toEqual([expect.stringContaining('Rentes'), expect.stringContaining('APG')]);
+			expect(JSON.parse(localStorage.getItem('zco.chatHistory.collapsed'))).toEqual(['yesterday']);
+
+			yesterday.click();
+			fixture.detectChanges();
+
+			expect(yesterday.getAttribute('aria-expanded')).toBe('true');
+			expect(items()).toHaveLength(3);
+			expect(JSON.parse(localStorage.getItem('zco.chatHistory.collapsed'))).toEqual([]);
+		});
+
+		it('reprend les groupes repliés enregistrés, en ignorant les valeurs inconnues', () => {
+			localStorage.setItem('zco.chatHistory.collapsed', JSON.stringify(['older', 'unknown']));
+			fixture.destroy();
+			fixture = TestBed.createComponent(ChatHistoryComponent);
+			render();
+
+			expect(toggles().map(toggle => toggle.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'false']);
+			expect(items()).toHaveLength(2);
+		});
+
+		it('ignore un enregistrement illisible', () => {
+			localStorage.setItem('zco.chatHistory.collapsed', '{');
+			fixture.destroy();
+			fixture = TestBed.createComponent(ChatHistoryComponent);
+			render();
+
+			expect(items()).toHaveLength(3);
+		});
+	});
+
 	it('recalcule les périodes au minuit suivant', () => {
 		render();
 

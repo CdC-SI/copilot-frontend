@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, HostListener, TemplateRef, ViewChild, computed, effect, inject, signal, untracked} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DOCUMENT, HostListener, TemplateRef, ViewChild, computed, effect, inject, signal, untracked} from '@angular/core';
 import {MatDialog, MatDialogContent, MatDialogTitle} from '@angular/material/dialog';
 import {BreakpointObserver} from '@angular/cdk/layout';
 import {toSignal} from '@angular/core/rxjs-interop';
@@ -18,8 +18,10 @@ import {ChatTimelineComponent} from './chat-timeline/chat-timeline.component';
 import {ChatComposerComponent} from './chat-composer/chat-composer.component';
 import {SourceViewerStore} from '../shared/components/source-viewer/source-viewer.store';
 import {SourceViewerPanelComponent} from '../shared/components/source-viewer/source-viewer-panel.component';
+import {PANEL_MIN_WIDTH, PanelResizerDirective} from '../shared/components/source-viewer/panel-resizer.directive';
 
 const VIEWER_OVERLAY_QUERY = '(max-width: 1100px)';
+const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
 
 /**
  * Page de chat : mise en page (fil et panneau des sources), dépôt/collage de pièces jointes, raccourci Échap et
@@ -38,6 +40,7 @@ const VIEWER_OVERLAY_QUERY = '(max-width: 1100px)';
 		ChatTimelineComponent,
 		ChatComposerComponent,
 		SourceViewerPanelComponent,
+		PanelResizerDirective,
 		MatIcon,
 		MatDialogTitle,
 		CdkScrollable,
@@ -54,6 +57,8 @@ export class ChatComponent {
 
 	protected readonly store = inject(ChatStore);
 	protected readonly viewer = inject(SourceViewerStore);
+	/** Largeur choisie pour le panneau des sources (px, conservée d'une session à l'autre) ; `null` : par défaut. */
+	protected readonly viewerWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView));
 	/** Panneau des sources ouvert en surcouche : fil inerte, focus confiné au panneau. */
 	protected readonly viewerOverlay = computed(() => this.viewer.isOpen() && this.narrow());
 	private readonly authDialogService = inject(UserAuthDialogService);
@@ -73,6 +78,8 @@ export class ChatComponent {
 			this.conversationId();
 			untracked(() => this.viewer.close());
 		});
+		const view = inject(DOCUMENT).defaultView;
+		effect(() => storeWidth(view, this.viewerWidth()));
 	}
 
 	/**
@@ -118,5 +125,23 @@ export class ChatComponent {
 
 	private showDialog() {
 		this.authDialogService.showAuthDialog(this.userNotRegisteredDialog, this.johnDoeDialog, this.userPendingTriesToChatDialog);
+	}
+}
+
+function readStoredWidth(view: Window | null): number | null {
+	try {
+		const width = Number(view?.localStorage.getItem(VIEWER_WIDTH_KEY));
+		return width >= PANEL_MIN_WIDTH ? width : null;
+	} catch {
+		return null;
+	}
+}
+
+function storeWidth(view: Window | null, width: number | null): void {
+	try {
+		if (width === null) view?.localStorage.removeItem(VIEWER_WIDTH_KEY);
+		else view?.localStorage.setItem(VIEWER_WIDTH_KEY, String(width));
+	} catch {
+		// Stockage indisponible (navigation privée, quota) : la largeur vaut pour la session seulement.
 	}
 }

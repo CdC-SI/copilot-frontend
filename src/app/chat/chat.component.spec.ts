@@ -1,4 +1,4 @@
-import {signal} from '@angular/core';
+import {WritableSignal, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {BreakpointObserver, BreakpointState} from '@angular/cdk/layout';
 import {MatDialog} from '@angular/material/dialog';
@@ -140,5 +140,38 @@ describe('ChatComponent', () => {
 
 		viewer.close();
 		expect(overlay()).toBe(false);
+	});
+
+	describe('largeur du panneau des sources', () => {
+		const KEY = 'zco.sourceViewer.width';
+		const viewerWidth = (chat: ChatComponent): WritableSignal<number | null> => (chat as unknown as {viewerWidth: WritableSignal<number | null>}).viewerWidth;
+		const create = (): ChatComponent => {
+			const chat = TestBed.runInInjectionContext(() => new ChatComponent());
+			TestBed.tick();
+			return chat;
+		};
+
+		afterEach(() => localStorage.clear());
+
+		it('reprend la largeur enregistrée, si elle est valide', () => {
+			localStorage.setItem(KEY, '640');
+			expect(viewerWidth(create())()).toBe(640);
+
+			localStorage.setItem(KEY, '100');
+			expect(viewerWidth(create())()).toBeNull();
+
+			localStorage.setItem(KEY, 'large');
+			expect(viewerWidth(create())()).toBeNull();
+		});
+
+		it('enregistre la largeur choisie et l’oublie au retour à la largeur par défaut', () => {
+			viewerWidth(component).set(700);
+			TestBed.tick();
+			expect(localStorage.getItem(KEY)).toBe('700');
+
+			viewerWidth(component).set(null);
+			TestBed.tick();
+			expect(localStorage.getItem(KEY)).toBeNull();
+		});
 	});
 });

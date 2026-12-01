@@ -88,6 +88,9 @@ administration (workspaces, FAQ, sources, alertes, feedback/KPI, comptes, réten
   bundlé par le build (`pdf.worker.ts` → `worker-<hash>.js`, créé par `pdf-worker.ts`) : ne jamais servir de `.mjs`,
   l'image nginx ZAS les envoie en `text/plain` (module refusé). CMaps, polices standard, WASM et profils ICC sont
   copiés dans `assets/pdfjs` par `angular.json` (aucun CDN).
+  Dans le chat (côte à côte, au-delà de 1100 px), la poignée `PanelResizerDirective` règle la largeur du panneau
+  (souris, flèches, Début / Fin, double-clic : largeur par défaut), conservée dans `localStorage`
+  (`zco.sourceViewer.width`) ; les groupes repliés de l'historique le sont aussi (`zco.chatHistory.collapsed`).
   Tests : remplacer `PdfJsService` par un faux (jsdom n'a ni canvas ni `Blob.arrayBuffer`) ; le rendu réel
   est couvert par l'e2e `source-viewer.spec.ts` (PDF généré par `e2e/support/pdf.ts`).
 
