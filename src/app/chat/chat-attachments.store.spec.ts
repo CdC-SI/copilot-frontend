@@ -259,6 +259,61 @@ describe('ChatAttachmentsStore', () => {
 			jest.advanceTimersByTime(FAST_POLL_MS * 2);
 			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
 		});
+
+		it('désabonne l’interrogation déjà en cours plutôt que de notifier la réponse tardive', () => {
+			const status = new Subject<AttachmentUploadResponse>();
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(status);
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+			// Déclenche la première requête d’interrogation, encore ouverte au moment de l’annulation.
+			jest.advanceTimersByTime(FAST_POLL_MS);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(1);
+
+			store.cancel(store.attachments()[0]);
+
+			// Réponse tardive de la requête désabonnée : ne doit déclencher aucune notification de traitement.
+			status.next(response('c1', 'PROCESSED', [dto(7, 'a.pdf', 'PROCESSED')]));
+			expect(notif.success).not.toHaveBeenCalled();
+			expect(notif.error).not.toHaveBeenCalled();
+			expect(store.attachments()).toEqual([]);
+		});
+
+		it('garde la pièce jointe affichée tant que la suppression côté serveur n’a pas abouti', () => {
+			const deletion = new Subject<void>();
+			conversationService.deleteAttachment.mockReturnValue(deletion);
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+
+			store.cancel(store.attachments()[0]);
+
+			// Toujours associée à la conversation tant que le backend n’a pas confirmé la suppression (échec ou lenteur).
+			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(7);
+			expect(store.attachments()).toHaveLength(1);
+
+			deletion.next();
+			expect(store.attachments()).toEqual([]);
+		});
+
+		it('annule un nouvel essai en cours (identifiant serveur de l’échec précédent) sans laisser l’envoi se terminer', () => {
+			const file = new File(['x'], 'a.pdf');
+			store.upload([file], conversation, () => 'c1');
+			// Échec après traitement : la pièce jointe conserve l’identifiant serveur de la tentative précédente.
+			upload.next(uploaded(response('c1', 'FAILED', [dto(7, 'a.pdf', 'FAILED')])));
+			const retry = new Subject<unknown>();
+			conversationService.uploadAttachments.mockReturnValue(retry);
+			store.retry(store.attachments()[0], conversation);
+
+			store.cancel(store.attachments()[0]);
+
+			// L’envoi en cours doit être désabonné plutôt que de supprimer l’ancien enregistrement par identifiant.
+			expect(conversationService.deleteAttachment).not.toHaveBeenCalled();
+			expect(store.attachments()).toEqual([]);
+
+			// La réponse tardive du nouvel essai désabonné ne doit plus rien modifier.
+			retry.next(uploaded(response('c1', 'PROCESSED', [dto(8, 'a.pdf', 'PROCESSED')])));
+			expect(store.attachments()).toEqual([]);
+		});
 	});
 
 	it('supprime une pièce jointe', () => {

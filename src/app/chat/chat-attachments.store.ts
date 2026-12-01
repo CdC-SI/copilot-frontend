@@ -126,14 +126,18 @@ export class ChatAttachmentsStore implements OnDestroy {
 	}
 
 	/**
-	 * Annule une pièce jointe en cours : avant qu'un `id` serveur ne soit connu, l'envoi HTTP encore ouvert
-	 * est désabonné (requête interrompue) ; une fois l'`id` connu (traitement `PENDING` suivi par l'interrogation),
-	 * la suppression est déclenchée sans attendre la réponse (toujours un no-op sûr côté backend). Dans les deux
-	 * cas, la pièce jointe disparaît immédiatement de la liste, sans notification.
+	 * Annule une pièce jointe en cours : tant qu'un envoi HTTP est encore ouvert pour son fichier (premier envoi,
+	 * ou nouvel essai réutilisant l'`id` serveur d'un échec précédent), celui-ci est désabonné (requête interrompue)
+	 * et la pièce jointe disparaît aussitôt de la liste, sans notification. Une fois l'`id` connu (traitement
+	 * `PENDING` suivi par l'interrogation), la suppression côté serveur est attendue avant de retirer la pièce
+	 * jointe : en cas d'échec, elle reste affichée (toujours associée à la conversation) et peut être annulée à
+	 * nouveau. Si plus aucune pièce jointe n'est `PENDING` après le retrait, le suivi est arrêté : `continueWhile`
+	 * n'est vérifié qu'avant une nouvelle requête, pas pendant celle déjà en cours, qui afficherait sinon à tort
+	 * une notification de traitement pour la pièce jointe annulée.
 	 */
 	cancel(attachment: Attachment): void {
 		const file = attachment.file;
-		if (attachment.id === undefined) {
+		if (attachment.id === undefined || (file && this.uploadSubscriptions.has(file))) {
 			if (!file) return;
 			const subscription = this.uploadSubscriptions.get(file);
 			if (!subscription) return;
@@ -141,10 +145,14 @@ export class ChatAttachmentsStore implements OnDestroy {
 			subscription.unsubscribe();
 			this.untrackUpload(batchFiles);
 			this.items.update(items => items.filter(a => !batchFiles.includes(a.file)));
+			if (!this.hasPending()) this.stopPolling();
 			return;
 		}
-		this.conversationService.deleteAttachment(attachment.id).subscribe();
-		this.items.update(items => items.filter(a => a.id !== attachment.id));
+		const id = attachment.id;
+		this.conversationService.deleteAttachment(id).subscribe(() => {
+			this.items.update(items => items.filter(a => a.id !== id));
+			if (!this.hasPending()) this.stopPolling();
+		});
 	}
 
 	download(attachment: Attachment, conversationId: string | undefined): void {
