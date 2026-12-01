@@ -1,4 +1,4 @@
-import {Directive, ElementRef, afterNextRender, inject, input, model, signal} from '@angular/core';
+import {DestroyRef, Directive, ElementRef, afterNextRender, afterRenderEffect, inject, input, model, signal} from '@angular/core';
 
 /** Largeur minimale du panneau et du fil de discussion qu'il côtoie (px). */
 export const PANEL_MIN_WIDTH = 320;
@@ -19,7 +19,7 @@ const KEY_STEP = 32;
 		'aria-orientation': 'vertical',
 		'[attr.aria-valuemin]': 'minWidth',
 		'[attr.aria-valuemax]': 'maxWidth()',
-		'[attr.aria-valuenow]': 'valueNow()',
+		'[attr.aria-valuenow]': 'measured()',
 		'[class.resizing]': 'resizing()',
 		'(pointerdown)': 'onPointerDown($event)',
 		'(pointermove)': 'onPointerMove($event)',
@@ -37,15 +37,24 @@ export class PanelResizerDirective {
 	protected readonly minWidth = PANEL_MIN_WIDTH;
 	protected readonly resizing = signal(false);
 	protected readonly maxWidth = signal(PANEL_MIN_WIDTH);
-	private readonly measured = signal<number | null>(null);
+	/** Largeur rendue du panneau (annoncée par ria-valuenow), distincte de la préférence width. */
+	protected readonly measured = signal<number | null>(null);
 	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+	private readonly destroyRef = inject(DestroyRef);
 
 	constructor() {
-		afterNextRender(() => this.measure());
-	}
-
-	protected valueNow(): number | null {
-		return this.width() ?? this.measured();
+		// Mesure après chaque rendu d'une nouvelle préférence (dont le retour à la largeur par défaut)…
+		afterRenderEffect(() => {
+			this.width();
+			this.measure();
+		});
+		// … et quand le conteneur change de taille (fenêtre, colonne de gauche) : bornes et largeur rendue.
+		afterNextRender(() => {
+			if (typeof ResizeObserver === 'undefined') return;
+			const observer = new ResizeObserver(() => this.measure());
+			observer.observe(this.container());
+			this.destroyRef.onDestroy(() => observer.disconnect());
+		});
 	}
 
 	protected onPointerDown(event: PointerEvent): void {
@@ -80,14 +89,13 @@ export class PanelResizerDirective {
 		if (!(event.key in next)) return;
 		event.preventDefault();
 		this.width.set(this.clamp(next[event.key]));
-		this.measured.set(this.width());
 	}
 
-	/** Largeur actuelle du panneau (bord droit du conteneur moins celui de la poignée, qui le jouxte). */
+	/** Largeur rendue du panneau (bord droit du conteneur moins le centre de la poignée, qui le jouxte). */
 	private measure(): number {
 		const container = this.container().getBoundingClientRect();
 		this.maxWidth.set(Math.max(PANEL_MIN_WIDTH, Math.round(container.width - THREAD_MIN_WIDTH)));
-		const current = this.clamp(Math.round(container.right - this.host.getBoundingClientRect().left - this.host.offsetWidth / 2));
+		const current = Math.round(container.right - this.host.getBoundingClientRect().left - this.host.offsetWidth / 2);
 		this.measured.set(current);
 		return current;
 	}

@@ -12,9 +12,11 @@ class HostComponent {
 
 describe('PanelResizerDirective', () => {
 	const containerRight = 1300;
-	const containerWidth = 1200;
+	let containerWidth: number;
+	let resizeContainer: () => void;
+	const disconnect = jest.fn();
 	const defaultWidth = 500;
-	const maxWidth = containerWidth - THREAD_MIN_WIDTH;
+	const maxWidth = 1200 - THREAD_MIN_WIDTH;
 	let fixture: ComponentFixture<HostComponent>;
 	let handle: HTMLElement;
 
@@ -33,6 +35,17 @@ describe('PanelResizerDirective', () => {
 	};
 
 	beforeEach(() => {
+		containerWidth = 1200;
+		(globalThis as {ResizeObserver?: unknown}).ResizeObserver = class {
+			disconnect = disconnect;
+
+			constructor(callback: () => void) {
+				resizeContainer = callback;
+			}
+			observe(): void {
+				// Le test déclenche le rappel lui-même.
+			}
+		};
 		fixture = TestBed.createComponent(HostComponent);
 		const element = fixture.nativeElement as HTMLElement;
 		fixture.detectChanges();
@@ -43,6 +56,8 @@ describe('PanelResizerDirective', () => {
 		handle.getBoundingClientRect = () => ({left: containerRight - (width() ?? defaultWidth) - 4}) as DOMRect;
 		Object.defineProperty(handle, 'offsetWidth', {value: 8});
 	});
+
+	afterEach(() => delete (globalThis as {ResizeObserver?: unknown}).ResizeObserver);
 
 	it('est un séparateur vertical focalisable', () => {
 		expect(handle.getAttribute('role')).toBe('separator');
@@ -102,8 +117,24 @@ describe('PanelResizerDirective', () => {
 	it('revient à la largeur par défaut au double-clic', () => {
 		key('ArrowLeft');
 
+		expect(handle.getAttribute('aria-valuenow')).toBe(String(defaultWidth + 32));
+
 		handle.dispatchEvent(new MouseEvent('dblclick'));
+		fixture.detectChanges();
 
 		expect(width()).toBeNull();
+		expect(handle.getAttribute('aria-valuenow')).toBe(String(defaultWidth));
+	});
+
+	it('met à jour les bornes quand le conteneur change de taille, et cesse d’observer à la destruction', () => {
+		containerWidth = 900;
+		resizeContainer();
+		fixture.detectChanges();
+
+		expect(handle.getAttribute('aria-valuemax')).toBe(String(900 - THREAD_MIN_WIDTH));
+		expect(handle.getAttribute('aria-valuenow')).toBe(String(defaultWidth));
+
+		fixture.destroy();
+		expect(disconnect).toHaveBeenCalled();
 	});
 });
