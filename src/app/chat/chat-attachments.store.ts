@@ -52,8 +52,12 @@ export class ChatAttachmentsStore implements OnDestroy {
 	private readonly conversationService = inject(ConversationService);
 	private readonly notif = inject(ObNotificationService);
 
+	/**
+	 * Page détruite : plus rien n'est affiché, les réponses tardives (envoi, suppression) ne relancent ni le suivi ni
+	 * de notification. Les suppressions des envois annulés ont toujours lieu.
+	 */
 	ngOnDestroy(): void {
-		this.stopPolling();
+		this.reset();
 	}
 
 	/** Nouvelle conversation : plus aucune pièce jointe. */

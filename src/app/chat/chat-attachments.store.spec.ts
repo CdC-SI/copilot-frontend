@@ -646,6 +646,48 @@ describe('ChatAttachmentsStore', () => {
 		});
 	});
 
+	describe('page détruite', () => {
+		it('envoi en cours : la réponse tardive ne change pas la conversation et ne relance ni suivi ni notification', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+			const resolveConversation = jest.fn(() => 'c1');
+			store.upload([new File(['x'], 'a.pdf')], conversation, resolveConversation);
+
+			store.ngOnDestroy();
+			upload.next(uploaded(response('c1', 'PENDING', [dto(1, 'a.pdf')])));
+			jest.advanceTimersByTime(FAST_POLL_MS * 2);
+
+			expect(resolveConversation).not.toHaveBeenCalled();
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+			expect(notif.success).not.toHaveBeenCalled();
+		});
+
+		it('envoi annulé : la pièce jointe créée par le serveur est encore supprimée', () => {
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			store.cancel(store.attachments()[0]);
+
+			store.ngOnDestroy();
+			upload.next(uploaded(response('c1', 'PENDING', [dto(1, 'a.pdf')])));
+
+			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(1);
+		});
+
+		it('suppression en cours : un échec tardif ne notifie pas et ne relance pas le suivi', () => {
+			const deletion = new Subject<void>();
+			conversationService.deleteAttachment.mockReturnValue(deletion);
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf'), dto(8, 'b.pdf')])));
+			store.load('c1', [dto(7, 'a.pdf'), dto(8, 'b.pdf')]);
+			store.cancel(store.attachments()[0]);
+
+			store.ngOnDestroy();
+			conversationService.getConversationAttachmentsStatus.mockClear();
+			deletion.error(new HttpErrorResponse({status: 500}));
+			jest.advanceTimersByTime(FAST_POLL_MS * 2);
+
+			expect(notif.error).not.toHaveBeenCalled();
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+		});
+	});
+
 	it('supprime une pièce jointe', () => {
 		store.load('c1', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'b.pdf', 'PROCESSED')]);
 
