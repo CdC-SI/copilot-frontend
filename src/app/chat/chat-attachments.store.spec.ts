@@ -221,6 +221,46 @@ describe('ChatAttachmentsStore', () => {
 		});
 	});
 
+	describe('annulation', () => {
+		it('annule un envoi encore en cours (aucun identifiant serveur) sans appeler le backend', () => {
+			const file = new File(['x'], 'a.pdf');
+			store.upload([file], conversation, () => 'c1');
+			const attachment = store.attachments()[0];
+
+			store.cancel(attachment);
+
+			expect(store.attachments()).toEqual([]);
+			expect(conversationService.deleteAttachment).not.toHaveBeenCalled();
+
+			// la réponse tardive de l’envoi désabonné ne doit plus rien modifier
+			upload.next(uploaded(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+			expect(store.attachments()).toEqual([]);
+		});
+
+		it('annule tous les fichiers d’un même envoi groupé', () => {
+			store.upload([new File(['x'], 'a.pdf'), new File(['y'], 'b.pdf')], conversation, () => 'c1');
+
+			store.cancel(store.attachments()[0]);
+
+			expect(store.attachments()).toEqual([]);
+			expect(conversationService.deleteAttachment).not.toHaveBeenCalled();
+		});
+
+		it('annule une pièce jointe en cours de traitement côté serveur et arrête le suivi', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+			upload.next(uploaded(response('c1', 'PENDING', [dto(7, 'a.pdf')])));
+
+			store.cancel(store.attachments()[0]);
+
+			expect(conversationService.deleteAttachment).toHaveBeenCalledWith(7);
+			expect(store.attachments()).toEqual([]);
+
+			jest.advanceTimersByTime(FAST_POLL_MS * 2);
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+		});
+	});
+
 	it('supprime une pièce jointe', () => {
 		store.load('c1', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'b.pdf', 'PROCESSED')]);
 

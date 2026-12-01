@@ -20,6 +20,7 @@ describe('ChatAttachmentsComponent', () => {
 		downloadAttachment: jest.Mock;
 		retryAttachment: jest.Mock;
 		removeAttachment: jest.Mock;
+		cancelAttachment: jest.Mock;
 		refreshAttachmentsStatus: jest.Mock;
 	};
 
@@ -38,6 +39,7 @@ describe('ChatAttachmentsComponent', () => {
 			downloadAttachment: jest.fn(),
 			retryAttachment: jest.fn(),
 			removeAttachment: jest.fn(),
+			cancelAttachment: jest.fn(),
 			refreshAttachmentsStatus: jest.fn()
 		};
 		TestBed.configureTestingModule({imports: [ChatAttachmentsComponent], providers: [provideTranslateService(), {provide: ChatStore, useValue: store}]});
@@ -51,12 +53,16 @@ describe('ChatAttachmentsComponent', () => {
 		expect(el().querySelector('.attachments-container')).toBeNull();
 	});
 
-	it('affiche l’envoi en cours sans bouton de suppression', () => {
+	it('affiche l’envoi en cours avec un bouton d’annulation', () => {
 		render([{fileName: 'a.pdf', file, isUploading: true}]);
 
 		expect(chips()[0].classList).toContain('uploading');
 		expect(chips()[0].querySelector('.upload-status').textContent).toBe('attachment.uploading');
-		expect(chips()[0].querySelector('[matChipRemove]')).toBeNull();
+
+		chips()[0].querySelector<HTMLButtonElement>('[matChipRemove]').click();
+
+		expect(store.cancelAttachment).toHaveBeenCalledWith({fileName: 'a.pdf', file, isUploading: true});
+		expect(store.removeAttachment).not.toHaveBeenCalled();
 	});
 
 	it('affiche la taille d’une pièce jointe traitée et la télécharge au clic, à Entrée ou à Espace', () => {

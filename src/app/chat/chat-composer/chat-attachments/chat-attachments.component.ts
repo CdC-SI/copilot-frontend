@@ -30,4 +30,8 @@ export class ChatAttachmentsComponent {
 	download(attachment: Attachment): void {
 		if (attachment.status === 'PROCESSED') this.store.downloadAttachment(attachment);
 	}
+
+	cancel(attachment: Attachment): void {
+		this.store.cancelAttachment(attachment);
+	}
 }

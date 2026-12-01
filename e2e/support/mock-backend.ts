@@ -71,6 +71,8 @@ export class MockBackend {
 	 * est répétée. Le suivi interroge immédiatement après un envoi resté `PENDING`, puis toutes les 15 s.
 	 */
 	readonly attachmentStatuses: AttachmentUploadResponse[] = [];
+	/** Identifiants reçus par `DELETE /conversations/attachments/{id}` (suppression ou annulation d'un envoi `PENDING`). */
+	readonly attachmentDeletes: number[] = [];
 	/** Toutes les requêtes `/zia/api/**` émises par la page (prévues ou non), dans l'ordre. */
 	readonly requests: ApiRequest[] = [];
 	readonly unexpected: string[] = [];
@@ -172,6 +174,7 @@ export class MockBackend {
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/generations\/[^/?]+\/stop$/, route => this.stop(route));
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/approvals\/[^/?]+$/, route => this.approval(route));
 		await this.page.route(/\/zia\/api\/conversations\/attachments(\?.*)?$/, route => this.uploadAttachments(route));
+		await this.page.route(/\/zia\/api\/conversations\/attachments\/[^/?]+$/, route => this.deleteAttachment(route));
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/attachments$/, route => this.attachmentsStatus(route));
 		await this.page.route(/\/zia\/api\/source-documents\/[^/?]+(\/file)?$/, route => this.sourceDocument(route));
 		await this.page.route(/\/zia\/api\/documents\?/, route => this.document(route));
@@ -260,6 +263,14 @@ export class MockBackend {
 	private async attachmentsStatus(route: Route): Promise<void> {
 		const status = this.attachmentStatuses.length > 1 ? this.attachmentStatuses.shift() : this.attachmentStatuses[0];
 		return status ? route.fulfill({json: status}) : this.fallback(route);
+	}
+
+	/** `DELETE /conversations/attachments/{id}` : toujours 200, no-op si l'identifiant est inconnu ou déjà traité. */
+	private async deleteAttachment(route: Route): Promise<void> {
+		if (route.request().method() !== 'DELETE') return this.fallback(route);
+		const id = Number(decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() ?? ''));
+		this.attachmentDeletes.push(id);
+		return route.fulfill({status: 200});
 	}
 
 	private async document(route: Route): Promise<void> {

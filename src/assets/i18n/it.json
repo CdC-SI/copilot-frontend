@@ -208,6 +208,7 @@
   "sourceViewer.pdf.notHighlighted": "Passaggio citato non trovato nella pagina: viene visualizzata la pagina citata.",
   "add.attachments": "Aggiungi allegati",
   "attachment.uploading": "Caricamento in corso...",
+  "attachment.cancel": "Annulla il caricamento",
   "attachment.upload.error": "Errore durante il caricamento del file",
   "attachment.delete.success": "Allegato eliminato con successo",
   "attachment.download.error": "Errore durante il download dell'allegato",

@@ -125,6 +125,10 @@
 				position: relative;
 				z-index: 2;
 			}
+
+			&.uploading button[matChipRemove] {
+				color: #6b7280;
+			}
 		}
 	}
 

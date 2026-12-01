@@ -208,6 +208,7 @@
   "sourceViewer.pdf.notHighlighted": "Passage cité non repéré dans la page : la page citée est affichée.",
   "add.attachment": "Ajouter des pièces jointes",
   "attachment.uploading": "Analyse et extraction en cours...",
+  "attachment.cancel": "Annuler l'envoi",
   "attachment.upload.error": "Erreur lors du téléchargement du fichier",
   "attachment.delete.success": "Pièce jointe supprimée avec succès",
   "attachment.download.error": "Erreur lors du téléchargement de la pièce jointe",

@@ -500,22 +500,25 @@ describe('ChatStore', () => {
 			expect(store.currentConversation()).toEqual(expect.objectContaining({conversationId: 'srv-1', provisional: true}));
 		});
 
-		it('délègue nouvel essai, suppression, téléchargement et rafraîchissement', () => {
+		it('délègue nouvel essai, suppression, annulation, téléchargement et rafraîchissement', () => {
 			completeTurn();
 			const conversation = store.currentConversation();
 			const attachment = {id: 1, fileName: 'a.pdf'};
 			const retry = jest.spyOn(attachments, 'retry').mockImplementation();
 			const remove = jest.spyOn(attachments, 'remove').mockImplementation();
+			const cancel = jest.spyOn(attachments, 'cancel').mockImplementation();
 			const download = jest.spyOn(attachments, 'download').mockImplementation();
 			const refresh = jest.spyOn(attachments, 'refresh').mockImplementation();
 
 			store.retryAttachment(attachment);
 			store.removeAttachment(1);
+			store.cancelAttachment(attachment);
 			store.downloadAttachment(attachment);
 			store.refreshAttachmentsStatus();
 
 			expect(retry).toHaveBeenCalledWith(attachment, conversation);
 			expect(remove).toHaveBeenCalledWith(1);
+			expect(cancel).toHaveBeenCalledWith(attachment);
 			expect(download).toHaveBeenCalledWith(attachment, conversation.conversationId);
 			expect(refresh).toHaveBeenCalledWith(conversation.conversationId);
 		});

@@ -33,16 +33,20 @@ export class ChatAttachmentsStore implements OnDestroy {
 	private readonly items = signal<Attachment[]>([]);
 	private readonly timedOut = signal(false);
 	private polling?: Subscription;
+	/** Envois HTTP en cours, par fichier local : permet d'annuler la requête tant qu'aucun `id` serveur n'est encore connu. */
+	private readonly uploadSubscriptions = new Map<File, Subscription>();
 	private readonly conversationService = inject(ConversationService);
 	private readonly notif = inject(ObNotificationService);
 
 	ngOnDestroy(): void {
 		this.stopPolling();
+		this.clearUploadSubscriptions();
 	}
 
 	/** Nouvelle conversation : plus aucune pièce jointe. */
 	reset(): void {
 		this.stopPolling();
+		this.clearUploadSubscriptions();
 		this.items.set([]);
 		this.timedOut.set(false);
 	}
@@ -74,9 +78,10 @@ export class ChatAttachmentsStore implements OnDestroy {
 	upload(files: File[], conversation: ChatTitle | null, resolveConversation: (conversationId: string) => string): void {
 		const pending: Attachment[] = files.map(file => ({fileName: file.name, fileSize: file.size, file, status: 'PENDING', isUploading: true}));
 		this.items.update(items => [...items, ...pending]);
-		this.conversationService.uploadAttachments(conversation, ...files).subscribe({
+		const subscription = this.conversationService.uploadAttachments(conversation, ...files).subscribe({
 			next: event => {
 				if (event.type !== HttpEventType.Response) return;
+				this.untrackUpload(files);
 				// Réponse tardive : les fichiers ne sont plus affichés (changement de conversation), la conversation et le suivi courants sont conservés.
 				if (!this.isDisplayed(files)) return;
 				const conversationId = resolveConversation(event.body.conversationAttachments.conversationId);
@@ -84,27 +89,33 @@ export class ChatAttachmentsStore implements OnDestroy {
 				this.followProcessing(conversationId, event.body.status);
 			},
 			error: err => {
+				this.untrackUpload(files);
 				this.items.update(items => items.filter(attachment => !files.includes(attachment.file)));
 				this.notif.error(uploadErrorNotification(err, 'attachment.upload.error'));
 			}
 		});
+		this.trackUpload(files, subscription);
 	}
 
 	retry(attachment: Attachment, conversation: ChatTitle | null): void {
 		const file = attachment.file;
 		if (!file || !conversation) return;
 		this.patchByFile(file, {status: 'PENDING', isUploading: true});
-		this.conversationService.uploadAttachments(conversation, file).subscribe({
+		const subscription = this.conversationService.uploadAttachments(conversation, file).subscribe({
 			next: event => {
-				if (event.type !== HttpEventType.Response || !this.isDisplayed([file])) return;
+				if (event.type !== HttpEventType.Response) return;
+				this.untrackUpload([file]);
+				if (!this.isDisplayed([file])) return;
 				this.applyUploadResponse(event.body, [file]);
 				this.followProcessing(conversation.conversationId, event.body.status);
 			},
 			error: err => {
+				this.untrackUpload([file]);
 				this.patchByFile(file, {status: 'FAILED', errorCode: extractUploadErrorCode(err), isUploading: false});
 				this.notif.error(uploadErrorNotification(err, 'attachment.upload.error', attachment.fileName));
 			}
 		});
+		this.trackUpload([file], subscription);
 	}
 
 	remove(id: number): void {
@@ -112,6 +123,28 @@ export class ChatAttachmentsStore implements OnDestroy {
 			this.items.update(items => items.filter(attachment => attachment.id !== id));
 			this.notif.success('attachment.delete.success');
 		});
+	}
+
+	/**
+	 * Annule une pièce jointe en cours : avant qu'un `id` serveur ne soit connu, l'envoi HTTP encore ouvert
+	 * est désabonné (requête interrompue) ; une fois l'`id` connu (traitement `PENDING` suivi par l'interrogation),
+	 * la suppression est déclenchée sans attendre la réponse (toujours un no-op sûr côté backend). Dans les deux
+	 * cas, la pièce jointe disparaît immédiatement de la liste, sans notification.
+	 */
+	cancel(attachment: Attachment): void {
+		const file = attachment.file;
+		if (attachment.id === undefined) {
+			if (!file) return;
+			const subscription = this.uploadSubscriptions.get(file);
+			if (!subscription) return;
+			const batchFiles = [...this.uploadSubscriptions.entries()].filter(([, sub]) => sub === subscription).map(([f]) => f);
+			subscription.unsubscribe();
+			this.untrackUpload(batchFiles);
+			this.items.update(items => items.filter(a => !batchFiles.includes(a.file)));
+			return;
+		}
+		this.conversationService.deleteAttachment(attachment.id).subscribe();
+		this.items.update(items => items.filter(a => a.id !== attachment.id));
 	}
 
 	download(attachment: Attachment, conversationId: string | undefined): void {
@@ -186,6 +219,19 @@ export class ChatAttachmentsStore implements OnDestroy {
 	private stopPolling(): void {
 		this.polling?.unsubscribe();
 		this.polling = undefined;
+	}
+
+	private trackUpload(files: File[], subscription: Subscription): void {
+		files.forEach(file => this.uploadSubscriptions.set(file, subscription));
+	}
+
+	private untrackUpload(files: File[]): void {
+		files.forEach(file => this.uploadSubscriptions.delete(file));
+	}
+
+	private clearUploadSubscriptions(): void {
+		new Set(this.uploadSubscriptions.values()).forEach(subscription => subscription.unsubscribe());
+		this.uploadSubscriptions.clear();
 	}
 
 	private applyPolledStatus(response: AttachmentUploadResponse): void {

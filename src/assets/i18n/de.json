@@ -208,6 +208,7 @@
   "sourceViewer.pdf.notHighlighted": "Zitierte Passage auf der Seite nicht gefunden: Die zitierte Seite wird angezeigt.",
   "add.attachments": "Anhänge hinzufügen",
   "attachment.uploading": "Wird hochgeladen...",
+  "attachment.cancel": "Hochladen abbrechen",
   "attachment.upload.error": "Fehler beim Hochladen der Datei",
   "attachment.delete.success": "Anhang erfolgreich gelöscht",
   "attachment.download.error": "Fehler beim Herunterladen des Anhangs",

@@ -39,6 +39,15 @@
 							{{ "attachment.retry" | translate }}
 						</button>
 					}
+					@if (attachment.isUploading) {
+						<button
+							matChipRemove
+							(click)="$event.stopPropagation(); cancel(attachment)"
+							[attr.aria-label]="'attachment.cancel' | translate"
+						>
+							<mat-icon svgIcon="xmark"></mat-icon>
+						</button>
+					}
 					@if (!attachment.isUploading) {
 						<button matChipRemove (click)="$event.stopPropagation(); store.removeAttachment(attachment.id)" aria-label="Remove attachment">
 							<mat-icon svgIcon="xmark"></mat-icon>

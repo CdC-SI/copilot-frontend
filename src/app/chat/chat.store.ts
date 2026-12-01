@@ -213,6 +213,10 @@ export class ChatStore {
 		this.attachmentsStore.remove(id);
 	}
 
+	cancelAttachment(attachment: Attachment): void {
+		this.attachmentsStore.cancel(attachment);
+	}
+
 	downloadAttachment(attachment: Attachment): void {
 		this.attachmentsStore.download(attachment, this.currentConversation()?.conversationId);
 	}
