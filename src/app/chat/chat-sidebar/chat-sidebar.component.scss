@@ -25,19 +25,20 @@
 		padding: 16px 16px 0;
 	}
 
-	// Bouton libellé en tête de colonne, à la manière des assistants conversationnels courants.
+	// Bouton libellé en tête de colonne, ajusté à son contenu (pilule, comme les exemples de l'état vide du fil).
 	.new-conversation {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		width: 100%;
-		padding: 8px 12px;
+		gap: 6px;
+		width: fit-content;
+		max-width: 100%;
+		padding: 7px 14px 7px 12px;
 		border: 1px solid palette.$ob-secondary-100;
-		border-radius: 12px;
+		border-radius: 999px;
 		background: palette.$ob-white;
 		color: palette.$ob-secondary-800;
 		font: inherit;
-		font-size: 0.9375rem;
+		font-size: 0.875rem;
 		font-weight: 600;
 		text-align: left;
 		cursor: pointer;
@@ -48,9 +49,9 @@
 
 		mat-icon {
 			flex-shrink: 0;
-			width: 20px;
-			height: 20px;
-			font-size: 20px;
+			width: 18px;
+			height: 18px;
+			font-size: 18px;
 		}
 
 		span {
