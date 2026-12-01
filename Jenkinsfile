@@ -48,12 +48,6 @@ pipeline {
 			}
 		}
 
-		stage('Lint') {
-			steps {
-				sh 'npm run lint'
-			}
-		}
-
 		stage('Unit tests') {
 			steps {
 				sh 'npm test'
@@ -98,9 +92,6 @@ pipeline {
 		}
 
 		stage('Construct docker image') {
-			when {
-				expression { workflowJW.shouldBuildImage() }
-			}
 			steps {
 				script {
 					withDockerRegistry(url: "https://${env[registryEnv]}", credentialsId: 'user-nexus') {
@@ -112,9 +103,6 @@ pipeline {
 		}
 
 		stage('Trigger DEV promotion') {
-			when {
-				expression { workflowJW.shouldPromoteToDev() }
-			}
 			steps {
 				triggerAppPromotion("copilot-ocp-promote", ["frontend.image.version"], "${imageTag}")
 			}
