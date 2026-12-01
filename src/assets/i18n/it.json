@@ -179,6 +179,8 @@
   "sourceList.notify.fetchWarning": "Impossibile recuperare i tuoi feedback esistenti.",
   "sourceList.download.error": "Errore durante il download del file",
   "sourceViewer.close": "Chiudi il pannello delle fonti",
+  "sourceViewer.resize": "Ridimensiona il pannello delle fonti",
+  "sourceViewer.resize.hint": "Trascinare per ridimensionare, doppio clic per tornare alla larghezza predefinita",
   "sourceViewer.previous": "Fonte precedente",
   "sourceViewer.next": "Fonte successiva",
   "sourceViewer.loading": "Caricamento della fonte…",

@@ -179,6 +179,8 @@
   "sourceList.notify.fetchWarning": "Vorhandenes Feedback konnte nicht abgerufen werden.",
   "sourceList.download.error": "Fehler beim Herunterladen der Datei",
   "sourceViewer.close": "Quellenbereich schliessen",
+  "sourceViewer.resize": "Grösse des Quellenbereichs ändern",
+  "sourceViewer.resize.hint": "Ziehen, um die Grösse zu ändern, Doppelklick für die Standardbreite",
   "sourceViewer.previous": "Vorherige Quelle",
   "sourceViewer.next": "Nächste Quelle",
   "sourceViewer.loading": "Quelle wird geladen…",

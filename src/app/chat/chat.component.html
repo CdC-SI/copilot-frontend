@@ -2,7 +2,7 @@
 <ob-column-layout class="h100" [left]="store.isRegistered() ? 'OPENED' : 'NONE'" right="NONE">
 	<zco-chat-sidebar column-left-content class="h100"></zco-chat-sidebar>
 
-	<div column-main-content class="chat-main" [class.viewer-open]="viewer.isOpen()">
+	<div column-main-content #main class="chat-main" [class.viewer-open]="viewer.isOpen()">
 		<div
 			class="chat-container"
 			[attr.inert]="viewerOverlay() ? '' : null"
@@ -22,7 +22,23 @@
 			<zco-chat-composer></zco-chat-composer>
 		</div>
 		@if (viewer.isOpen()) {
-			<zco-source-viewer-panel class="chat-source-viewer" [overlay]="viewerOverlay()"></zco-source-viewer-panel>
+			@if (!viewerOverlay()) {
+				<div
+					class="viewer-resizer"
+					zcoPanelResizer
+					[container]="main"
+					[(width)]="viewerWidth"
+					aria-controls="source-viewer-panel"
+					[attr.aria-label]="'sourceViewer.resize' | translate"
+					[title]="'sourceViewer.resize.hint' | translate"
+				></div>
+			}
+			<zco-source-viewer-panel
+				id="source-viewer-panel"
+				class="chat-source-viewer"
+				[style.flex-basis.px]="viewerOverlay() ? null : viewerWidth()"
+				[overlay]="viewerOverlay()"
+			></zco-source-viewer-panel>
 		}
 	</div>
 </ob-column-layout>
