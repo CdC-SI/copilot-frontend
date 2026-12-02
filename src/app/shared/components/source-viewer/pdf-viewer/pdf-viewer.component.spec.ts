@@ -258,16 +258,17 @@ describe('PdfViewerComponent', () => {
 
 		afterEach(() => delete (globalThis as {ResizeObserver?: unknown}).ResizeObserver);
 
-		it('réajuste la page à la nouvelle largeur du conteneur, et cesse d’observer à la destruction', async () => {
+		it('réajuste la page à la nouvelle largeur utile du conteneur, et cesse d’observer à la destruction', async () => {
 			await create();
-			const host = fixture.nativeElement as HTMLElement;
+			// Largeur utile de la zone de défilement (gouttière de la barre verticale exclue).
+			const scrollArea = query<HTMLElement>('.pdf-scroll');
 			const renders = render.mock.calls.length;
 
 			resize();
 			await settle();
 			expect(render.mock.calls.length).toBe(renders);
 
-			Object.defineProperty(host, 'clientWidth', {configurable: true, value: 500});
+			Object.defineProperty(scrollArea, 'clientWidth', {configurable: true, value: 500});
 			resize();
 			await settle();
 			expect(render.mock.calls.length).toBe(renders + 1);

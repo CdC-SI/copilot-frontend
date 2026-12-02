@@ -12,7 +12,7 @@ const MAX_ZOOM = 3;
 const ZOOM_STEP = 0.25;
 /** Largeur retenue si le composant n'est pas encore mis en page (rendu masqué). */
 const FALLBACK_WIDTH = 640;
-/** Marge intérieure de la zone de défilement (px, voir le style). */
+/** Marge intérieure de la zone de défilement, hors gouttière de la barre verticale (px, voir le style). */
 const HORIZONTAL_PADDING = 32;
 
 /**
@@ -42,6 +42,7 @@ export class PdfViewerComponent {
 	private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
 	private readonly textLayer = viewChild.required<ElementRef<HTMLElement>>('textLayer');
 	private readonly pageView = viewChild.required<ElementRef<HTMLElement>>('pageView');
+	private readonly scroll = viewChild.required<ElementRef<HTMLElement>>('scroll');
 	private readonly pdfJs = inject(PdfJsService);
 	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 	private pdf?: PDFDocumentProxy;
@@ -143,7 +144,7 @@ export class PdfViewerComponent {
 		try {
 			const page = await pdf.getPage(this.currentPage());
 			if (renderId !== this.renderId) return;
-			this.renderedWidth = this.host.nativeElement.clientWidth;
+			this.renderedWidth = this.availableWidth();
 			const width = (this.renderedWidth || FALLBACK_WIDTH) - HORIZONTAL_PADDING;
 			const scale = (Math.max(width, 200) / page.getViewport({scale: 1}).width) * this.zoom();
 			const viewport = page.getViewport({scale});
@@ -186,9 +187,14 @@ export class PdfViewerComponent {
 	}
 
 	private onResize(): void {
-		const width = this.host.nativeElement.clientWidth;
+		const width = this.availableWidth();
 		if (!this.pdf || !width || Math.abs(width - this.renderedWidth) < 1) return;
 		void this.render();
+	}
+
+	/** Largeur utile de la zone de défilement, gouttière de la barre verticale exclue (la page ne déborde pas). */
+	private availableWidth(): number {
+		return this.scroll().nativeElement.clientWidth;
 	}
 
 	private releaseDocument(): void {
