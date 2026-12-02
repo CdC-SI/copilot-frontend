@@ -41,6 +41,8 @@
 .pdf-scroll {
 	flex: 1 1 auto;
 	overflow: auto;
+	// Place de la barre verticale réservée : la largeur de rendu ne varie pas selon qu'elle apparaît ou non.
+	scrollbar-gutter: stable;
 	padding: 16px;
 	background: palette.$ob-secondary-50;
 }

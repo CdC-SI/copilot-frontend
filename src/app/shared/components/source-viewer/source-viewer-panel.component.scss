@@ -133,6 +133,8 @@
 }
 
 .viewer-pdf {
-	flex: 1 0 480px;
+	// Occupe la hauteur restante sans faire défiler le panneau (la page défile dans la visionneuse).
+	flex: 1 1 0;
+	min-height: 280px;
 	margin: 0 -16px -12px;
 }

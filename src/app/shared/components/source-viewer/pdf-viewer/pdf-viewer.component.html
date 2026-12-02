@@ -55,7 +55,7 @@
 	<p class="pdf-status hint">{{ "sourceViewer.pdf.notHighlighted" | translate }}</p>
 }
 
-<div class="pdf-scroll">
+<div #scroll class="pdf-scroll">
 	<div #pageView class="pdf-page-view" [class.hidden]="status() !== 'ready'">
 		<canvas #canvas aria-hidden="true"></canvas>
 		<div #textLayer class="textLayer"></div>
