@@ -109,6 +109,54 @@ test.describe('Approbation d’un outil', () => {
 		await expect(steps.getByRole('listitem')).toContainText('refusé');
 	});
 
+	test('documents d’un assuré : autorisation pour la conversation, puis liste des documents en tableau', async ({page, backend}) => {
+		const documentsTool = 'Documents du dossier (GED)';
+		const stream = await backend.manualStream();
+		const chat = new ChatPage(page);
+		await chat.open();
+		await chat.ask('Quels documents pour 756.1234.5678.97 ?');
+
+		await stream.send(
+			streamEvents.start(),
+			streamEvents.approvalRequired('t1', 'ap-4', 'list_insured_documents', {navs: '7561234567897'}, {conversationGrantAllowed: true})
+		);
+		const steps = chat.toolSteps(chat.answers.last());
+		await expect(steps.getByRole('listitem')).toContainText(documentsTool);
+		const card = steps.getByRole('region', {name: 'Autorisation requise'});
+		await expect(card).toContainText(`L’assistant souhaite utiliser l’outil « ${documentsTool} ».`);
+		await expect(card.getByRole('definition')).toHaveText('756.1234.5678.97');
+		await expect(card.getByRole('button')).toHaveCount(3);
+
+		await card.getByRole('button', {name: `Autoriser l’outil « ${documentsTool} » pour toute la conversation`}).click();
+
+		await expect(card.getByRole('status')).toHaveText('Autorisé pour cette conversation');
+		expect(backend.approvalDecisions).toEqual([expect.objectContaining({approvalId: 'ap-4', decision: 'APPROVE_FOR_CONVERSATION'})]);
+
+		await stream.send(
+			streamEvents.toolResult('t1', 'list_insured_documents'),
+			streamEvents.text('| Date | Titre |\n|---|---|\n| 2024-03-01 | Décision de rente |\n| 2023-11-15 | Demande AI |\n'),
+			streamEvents.done()
+		);
+		await stream.close();
+
+		const table = chat.answers.last().getByRole('table');
+		await expect(table.getByRole('columnheader')).toHaveText(['Date', 'Titre']);
+		await expect(table.getByRole('row')).toHaveCount(3);
+		await expect(steps.getByRole('listitem')).toContainText('terminé');
+	});
+
+	test('sans autorisation possible pour la conversation, seuls Refuser et Autoriser sont proposés', async ({page, backend}) => {
+		const stream = await backend.manualStream();
+		const chat = new ChatPage(page);
+		await chat.open();
+		await chat.ask('Résume le contrat joint');
+
+		await stream.send(streamEvents.start(), streamEvents.approvalRequired('t1', 'ap-5', 'get_attachment_content'));
+		const card = chat.toolSteps(chat.answers.last()).getByRole('region', {name: 'Autorisation requise'});
+		await expect(card.getByRole('button')).toHaveCount(2);
+		await expect(card.getByRole('button', {name: /pour toute la conversation/})).toHaveCount(0);
+	});
+
 	test('une demande inconnue du backend (404) est signalée expirée ou déjà traitée', async ({page, backend}) => {
 		backend.approvalStatus = 404;
 		const stream = await backend.manualStream();

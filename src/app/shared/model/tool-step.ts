@@ -4,7 +4,10 @@ export type ToolResultStatus = 'ok' | 'no_result' | 'invalid_arguments' | 'budge
 /** `running` : outil en cours d'exécution ; `awaiting_approval` : suspendu jusqu'à la décision de l'utilisateur. */
 export type ToolStepStatus = 'running' | 'awaiting_approval' | ToolResultStatus;
 
-export type ToolApprovalDecision = 'APPROVE' | 'REJECT';
+import {formatNavs} from '../utils/navs';
+
+/** `APPROVE_FOR_CONVERSATION` : autorise aussi les appels suivants de cet outil dans la conversation. */
+export type ToolApprovalDecision = 'APPROVE' | 'REJECT' | 'APPROVE_FOR_CONVERSATION';
 
 /** Décision demandée depuis la carte d'approbation d'une étape. */
 export interface ToolApprovalRequest {
@@ -16,6 +19,8 @@ export interface ToolApproval {
 	approvalId: string;
 	/** Instant ISO-8601 (UTC) au-delà duquel le backend refuse l'appel d'office. */
 	expiresAt: string;
+	/** L'outil peut être autorisé pour toute la conversation (`APPROVE_FOR_CONVERSATION`). */
+	conversationGrantAllowed?: boolean;
 	/** Décision choisie par l'utilisateur. */
 	decision?: ToolApprovalDecision;
 	/** Décision en cours d'envoi au backend. */
@@ -41,7 +46,8 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set([
 	'search_social_insurance_documentation',
 	'get_documents',
 	'list_conversation_attachments',
-	'get_attachment_content'
+	'get_attachment_content',
+	'list_insured_documents'
 ]);
 
 /** Clé de traduction du nom d'un outil ; libellé générique (avec `{{name}}`) pour un outil inconnu. */
@@ -55,7 +61,12 @@ export function cancelPendingToolSteps(steps: ToolStep[] | undefined): ToolStep[
 	return steps.map(step => (isToolStepPending(step) ? {...step, status: 'cancelled'} : step));
 }
 
-/** Arguments affichables : texte tel quel, autres valeurs en JSON. */
+/** Arguments affichables : texte tel quel (NAVS au format `756.XXXX.XXXX.XX`), autres valeurs en JSON. */
 export function formatToolArguments(args: Record<string, unknown> | undefined): {key: string; value: string}[] {
-	return Object.entries(args ?? {}).map(([key, value]) => ({key, value: typeof value === 'string' ? value : JSON.stringify(value)}));
+	return Object.entries(args ?? {}).map(([key, value]) => ({key, value: formatArgument(key, value)}));
+}
+
+function formatArgument(key: string, value: unknown): string {
+	if (typeof value !== 'string') return JSON.stringify(value);
+	return key === 'navs' ? formatNavs(value) : value;
 }
