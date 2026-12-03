@@ -3,14 +3,14 @@
 		<mat-chip-listbox>
 			@for (attachment of store.attachments(); track attachment.file ?? attachment.id) {
 				<mat-chip
-					[class.uploading]="attachment.isUploading"
-					[class.failed]="attachment.status === 'FAILED'"
-					[class.downloadable]="attachment.status === 'PROCESSED'"
+					[class.uploading]="isBusy(attachment)"
+					[class.failed]="attachment.status === 'FAILED' && !attachment.isCancelling"
+					[class.downloadable]="attachment.status === 'PROCESSED' && !attachment.isCancelling"
 					(click)="download(attachment)"
 					(keydown.enter)="download(attachment)"
 					(keydown.space)="download(attachment)"
 				>
-					@if (attachment.isUploading) {
+					@if (isBusy(attachment)) {
 						<div class="loading-stripes"></div>
 					}
 					<span class="attachment-content">
@@ -20,10 +20,11 @@
 								<span class="attachment-size"> ({{ attachment.fileSize / 1000 | number: "1.0-0" }} Ko) </span>
 							}
 						</span>
-						@if (attachment.isUploading) {
+						@if (attachment.isCancelling) {
+							<span class="upload-status">{{ "attachment.cancelling" | translate }}</span>
+						} @else if (attachment.isUploading) {
 							<span class="upload-status">{{ "attachment.uploading" | translate }}</span>
-						}
-						@if (attachment.status === "FAILED") {
+						} @else if (attachment.status === "FAILED") {
 							<span class="upload-status failed-status" [title]="failureKey(attachment) | translate" role="alert">{{
 								failureKey(attachment) | translate
 							}}</span>
@@ -39,7 +40,16 @@
 							{{ "attachment.retry" | translate }}
 						</button>
 					}
-					@if (!attachment.isUploading) {
+					@if (isBusy(attachment)) {
+						<button
+							matChipRemove
+							(click)="$event.stopPropagation(); cancel(attachment)"
+							[disabled]="attachment.isCancelling"
+							[attr.aria-label]="'attachment.cancel' | translate"
+						>
+							<mat-icon svgIcon="xmark"></mat-icon>
+						</button>
+					} @else {
 						<button matChipRemove (click)="$event.stopPropagation(); store.removeAttachment(attachment.id)" aria-label="Remove attachment">
 							<mat-icon svgIcon="xmark"></mat-icon>
 						</button>

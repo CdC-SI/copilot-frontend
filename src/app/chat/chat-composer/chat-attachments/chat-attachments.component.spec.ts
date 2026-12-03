@@ -20,6 +20,7 @@ describe('ChatAttachmentsComponent', () => {
 		downloadAttachment: jest.Mock;
 		retryAttachment: jest.Mock;
 		removeAttachment: jest.Mock;
+		cancelAttachment: jest.Mock;
 		refreshAttachmentsStatus: jest.Mock;
 	};
 
@@ -38,6 +39,7 @@ describe('ChatAttachmentsComponent', () => {
 			downloadAttachment: jest.fn(),
 			retryAttachment: jest.fn(),
 			removeAttachment: jest.fn(),
+			cancelAttachment: jest.fn(),
 			refreshAttachmentsStatus: jest.fn()
 		};
 		TestBed.configureTestingModule({imports: [ChatAttachmentsComponent], providers: [provideTranslateService(), {provide: ChatStore, useValue: store}]});
@@ -51,12 +53,34 @@ describe('ChatAttachmentsComponent', () => {
 		expect(el().querySelector('.attachments-container')).toBeNull();
 	});
 
-	it('affiche l’envoi en cours sans bouton de suppression', () => {
+	it('affiche l’envoi en cours avec un bouton d’annulation', () => {
 		render([{fileName: 'a.pdf', file, isUploading: true}]);
 
 		expect(chips()[0].classList).toContain('uploading');
 		expect(chips()[0].querySelector('.upload-status').textContent).toBe('attachment.uploading');
-		expect(chips()[0].querySelector('[matChipRemove]')).toBeNull();
+
+		chips()[0].querySelector<HTMLButtonElement>('[matChipRemove]').click();
+
+		expect(store.cancelAttachment).toHaveBeenCalledWith({fileName: 'a.pdf', file, isUploading: true});
+		expect(store.removeAttachment).not.toHaveBeenCalled();
+	});
+
+	it('affiche l’annulation en cours, bouton désactivé, sans téléchargement ni nouvel essai', () => {
+		render([{id: 7, fileName: 'a.pdf', file, status: 'FAILED', errorCode: 'EMBEDDING_TIMEOUT', isCancelling: true}]);
+
+		expect(chips()[0].classList).toContain('uploading');
+		expect(chips()[0].classList).not.toContain('failed');
+		expect(chips()[0].querySelector('.upload-status').textContent).toBe('attachment.cancelling');
+		expect(chips()[0].querySelector('.retry-button')).toBeNull();
+		expect(chips()[0].querySelector<HTMLButtonElement>('[matChipRemove]').disabled).toBe(true);
+	});
+
+	it('ne télécharge pas une pièce jointe traitée en cours d’annulation', () => {
+		render([{id: 7, fileName: 'a.pdf', status: 'PROCESSED', isCancelling: true}]);
+
+		chips()[0].click();
+
+		expect(store.downloadAttachment).not.toHaveBeenCalled();
 	});
 
 	it('affiche la taille d’une pièce jointe traitée et la télécharge au clic, à Entrée ou à Espace', () => {
