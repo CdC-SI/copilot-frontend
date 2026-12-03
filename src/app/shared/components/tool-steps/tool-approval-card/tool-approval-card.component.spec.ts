@@ -1,5 +1,5 @@
 import {TestBed} from '@angular/core/testing';
-import {ToolStep} from '../../../model/tool-step';
+import {ToolApprovalDecision, ToolStep, ToolStepStatus} from '../../../model/tool-step';
 import {ToolApprovalCardComponent} from './tool-approval-card.component';
 
 describe('ToolApprovalCardComponent', () => {
@@ -61,6 +61,7 @@ describe('ToolApprovalCardComponent', () => {
 
 	it.each([
 		[{approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'APPROVE'}}, 'approved'],
+		[{approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'APPROVE_FOR_CONVERSATION'}}, 'approved'],
 		[{approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'REJECT'}}, 'rejected'],
 		[{approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', unavailable: true}}, 'unavailable'],
 		[{status: 'ok'}, 'approved'],
@@ -71,5 +72,29 @@ describe('ToolApprovalCardComponent', () => {
 		[{status: 'ok', approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'APPROVE', sending: true}}, 'approved']
 	] as [Partial<ToolStep>, string][])('affiche l’état final %j → %s', (patch, state) => {
 		expect(create(step(patch)).componentInstance.state()).toBe(state);
+	});
+
+	it.each([
+		[undefined, false],
+		[false, false],
+		[true, true]
+	])('autorisation pour la conversation acceptée par le backend : %s → proposée : %s', (allowed, expected) => {
+		const card = create(step({approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', conversationGrantAllowed: allowed}})).componentInstance;
+		expect(card.conversationGrantAllowed()).toBe(expected);
+	});
+
+	it.each([
+		['APPROVE', 'awaiting_approval', 'chat.tools.approval.outcome.approved'],
+		['APPROVE_FOR_CONVERSATION', 'awaiting_approval', 'chat.tools.approval.outcome.approved-for-conversation'],
+		['APPROVE_FOR_CONVERSATION', 'ok', 'chat.tools.approval.outcome.approved-for-conversation'],
+		['APPROVE_FOR_CONVERSATION', 'expired', 'chat.tools.approval.outcome.expired']
+	] as [ToolApprovalDecision, ToolStepStatus, string][])('décision %s, étape %s → %s', (decision, status, key) => {
+		const card = create(step({status, approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision}})).componentInstance;
+		expect(card.outcomeKey()).toBe(key);
+	});
+
+	it('formate le NAVS des arguments', () => {
+		const card = create(step({name: 'list_insured_documents', arguments: {navs: '7561234567897'}})).componentInstance;
+		expect(card.args()).toEqual([{key: 'navs', value: '756.1234.5678.97'}]);
 	});
 });

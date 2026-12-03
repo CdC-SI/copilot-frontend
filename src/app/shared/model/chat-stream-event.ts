@@ -23,8 +23,14 @@ export type ChatStreamEvent =
 	/** Appel d'outil annoncé avant son exécution ; toujours suivi d'un `tool_result` de même `id` (sauf interruption). */
 	| {type: 'tool_call'; data: {id: string; name: string; arguments: Record<string, unknown>}}
 	| {type: 'tool_result'; data: {id: string; name: string; status: ToolResultStatus; durationMs: number; documentCount: number}}
-	/** Outil suspendu jusqu'à la décision de l'utilisateur, au plus tard jusqu'à `expiresAt` (ISO-8601 UTC). */
-	| {type: 'approval_required'; data: {id: string; approvalId: string; name: string; arguments: Record<string, unknown>; expiresAt: string}}
+	/**
+	 * Outil suspendu jusqu'à la décision de l'utilisateur, au plus tard jusqu'à `expiresAt` (ISO-8601 UTC) ;
+	 * `conversationGrantAllowed` : la décision `APPROVE_FOR_CONVERSATION` est acceptée.
+	 */
+	| {
+			type: 'approval_required';
+			data: {id: string; approvalId: string; name: string; arguments: Record<string, unknown>; expiresAt: string; conversationGrantAllowed?: boolean};
+	  }
 	| {type: 'done'; data: {messageId: string; interrupted: boolean}}
 	| {type: 'error'; data: {code: string; message?: string}};
 

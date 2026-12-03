@@ -33,6 +33,18 @@
 			>
 				{{ "chat.tools.approval.reject" | translate }}
 			</button>
+			@if (conversationGrantAllowed()) {
+				<button
+					type="button"
+					mat-button
+					obButton="secondary"
+					[disabled]="state() === 'sending'"
+					(click)="decide('APPROVE_FOR_CONVERSATION')"
+					[attr.aria-label]="'chat.tools.approval.approve-for-conversation.aria' | translate: { tool: toolLabel }"
+				>
+					{{ "chat.tools.approval.approve-for-conversation" | translate }}
+				</button>
+			}
 			<button
 				type="button"
 				mat-button
@@ -45,6 +57,6 @@
 			</button>
 		</div>
 	} @else {
-		<p class="tool-approval-outcome" role="status">{{ "chat.tools.approval.outcome." + state() | translate }}</p>
+		<p class="tool-approval-outcome" role="status">{{ outcomeKey() | translate }}</p>
 	}
 </section>

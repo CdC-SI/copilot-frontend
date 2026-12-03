@@ -9,7 +9,7 @@ export type ToolApprovalState = 'pending' | 'sending' | 'approved' | 'rejected' 
 
 let nextCardId = 0;
 
-/** Carte d'approbation d'un appel d'outil : arguments, compte à rebours, Autoriser / Refuser, puis état final. */
+/** Carte d'approbation d'un appel d'outil : arguments, compte à rebours, Autoriser (une fois ou pour la conversation) / Refuser, puis état final. */
 @Component({
 	selector: 'zco-tool-approval-card',
 	templateUrl: './tool-approval-card.component.html',
@@ -33,8 +33,14 @@ export class ToolApprovalCardComponent {
 		if (!isToolStepPending(step)) return 'approved';
 		if (approval?.sending) return 'sending';
 		if (approval?.unavailable) return 'unavailable';
-		if (approval?.decision) return approval.decision === 'APPROVE' ? 'approved' : 'rejected';
+		if (approval?.decision) return approval.decision === 'REJECT' ? 'rejected' : 'approved';
 		return this.secondsLeft() > 0 ? 'pending' : 'expired';
+	});
+	readonly conversationGrantAllowed = computed(() => this.step().approval?.conversationGrantAllowed === true);
+	readonly outcomeKey = computed(() => {
+		const state = this.state();
+		const forConversation = state === 'approved' && this.step().approval?.decision === 'APPROVE_FOR_CONVERSATION';
+		return `chat.tools.approval.outcome.${forConversation ? 'approved-for-conversation' : state}`;
 	});
 	private readonly now = signal(Date.now());
 
