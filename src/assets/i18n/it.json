@@ -261,6 +261,7 @@
   "chat.tools.name.list_conversation_attachments": "Elenco degli allegati",
   "chat.tools.name.get_attachment_content": "Lettura di un allegato",
   "chat.tools.name.list_insured_documents": "Documenti dell’incarto (GED)",
+  "chat.tools.name.read_insured_document": "Lettura di un documento dell’incarto (GED)",
   "chat.tools.name.generic": "Strumento «{{name}}»",
   "chat.tools.status.running": "in corso",
   "chat.tools.status.awaiting_approval": "in attesa di autorizzazione",
