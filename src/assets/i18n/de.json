@@ -261,6 +261,7 @@
   "chat.tools.name.list_conversation_attachments": "Liste der Anhänge",
   "chat.tools.name.get_attachment_content": "Anhang lesen",
   "chat.tools.name.list_insured_documents": "Dokumente des Dossiers (GED)",
+  "chat.tools.name.read_insured_document": "Lesen eines Dokuments des Dossiers (GED)",
   "chat.tools.name.generic": "Werkzeug «{{name}}»",
   "chat.tools.status.running": "läuft",
   "chat.tools.status.awaiting_approval": "wartet auf Freigabe",

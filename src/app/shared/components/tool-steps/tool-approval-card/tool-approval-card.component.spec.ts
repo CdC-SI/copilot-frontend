@@ -97,4 +97,13 @@ describe('ToolApprovalCardComponent', () => {
 		const card = create(step({name: 'list_insured_documents', arguments: {navs: '7561234567897'}})).componentInstance;
 		expect(card.args()).toEqual([{key: 'navs', value: '756.1234.5678.97'}]);
 	});
+
+	it('affiche le document et la page de reprise de la lecture d’un document du dossier', () => {
+		const card = create(step({name: 'read_insured_document', arguments: {externalId: 'doc-42', fromPage: 3}})).componentInstance;
+		expect(card.labelKey()).toBe('chat.tools.name.read_insured_document');
+		expect(card.args()).toEqual([
+			{key: 'externalId', value: 'doc-42'},
+			{key: 'fromPage', value: '3'}
+		]);
+	});
 });
