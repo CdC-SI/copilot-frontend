@@ -6,14 +6,12 @@ import {MatButton} from '@angular/material/button';
 import {ObButtonDirective, ObIconButtonDirective} from '@oblique/oblique';
 import {MatIcon} from '@angular/material/icon';
 import {DocumentAnalysisComponent} from '../document-analysis/document-analysis.component';
-import {IdentityCheckComponent} from '../identity-check/identity-check.component';
 import {SumexComponent} from '../sumex/sumex.component';
 import {CareerSummaryComponent} from '../career-summary/career-summary.component';
 import {TranslatePipe} from '@ngx-translate/core';
 
 export enum ToolsComponentType {
 	DocumentAnalysis = 'document-analysis',
-	IdentityCheck = 'identity-check',
 	Sumex = 'sumex',
 	CareerSummary = 'career-summary'
 }
@@ -30,7 +28,6 @@ export enum ToolsComponentType {
 		ObButtonDirective,
 		MatIcon,
 		DocumentAnalysisComponent,
-		IdentityCheckComponent,
 		SumexComponent,
 		CareerSummaryComponent,
 		TranslatePipe
