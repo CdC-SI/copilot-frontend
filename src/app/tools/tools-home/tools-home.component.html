@@ -8,12 +8,6 @@
 			</button>
 		}
 		@if (hasAdminRole()) {
-			<button class="fixed-button" mat-button [obButton]="'primary'" (click)="selectComponent(TOOLS_COMPONENT_TYPE.IdentityCheck)">
-				<mat-icon svgIcon="arrow_right"></mat-icon>
-				{{ "identityCheck" | translate }}
-			</button>
-		}
-		@if (hasAdminRole()) {
 			<button class="fixed-button" mat-button [obButton]="'primary'" (click)="selectComponent(TOOLS_COMPONENT_TYPE.Sumex)">
 				<mat-icon svgIcon="arrow_right"></mat-icon>
 				{{ "Sumex" | translate }}
@@ -30,16 +24,6 @@
 
 @if (selectedComponent === TOOLS_COMPONENT_TYPE.DocumentAnalysis) {
 	<zco-document-analysis></zco-document-analysis>
-	<div class="button-container">
-		<button class="fixed-button" mat-button [obButton]="'secondary'" (click)="closeComponent()">
-			<mat-icon svgIcon="arrow_left"></mat-icon>
-			{{ "back" | translate }}
-		</button>
-	</div>
-}
-
-@if (selectedComponent === TOOLS_COMPONENT_TYPE.IdentityCheck) {
-	<zco-identity-check></zco-identity-check>
 	<div class="button-container">
 		<button class="fixed-button" mat-button [obButton]="'secondary'" (click)="closeComponent()">
 			<mat-icon svgIcon="arrow_left"></mat-icon>

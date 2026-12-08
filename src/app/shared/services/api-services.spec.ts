@@ -10,7 +10,6 @@ import {AuthenticationServiceV2} from './auth.service';
 import {CatalogService} from './catalog.service';
 import {ConversationService} from './conversation.service';
 import {FaqItemsService} from './faq-items.service';
-import {IdentityCheckService} from './identity-check.service';
 import {RetentionConfigService} from './retention-config.service';
 import {SettingsService} from './settings.service';
 import {SourceRequestService} from './source-request.service';
@@ -157,14 +156,6 @@ describe('Services d’API', () => {
 			url: '/admin/catalog/export',
 			check: r => expect(r.responseType).toBe('blob')
 		},
-		// Vérification d'identité
-		{
-			name: 'identité: démarrage',
-			call: () => svc(IdentityCheckService).startIdentyCheck({} as never),
-			method: 'POST',
-			url: '/identity-check/start'
-		},
-		{name: 'identité: état', call: () => svc(IdentityCheckService).getIdentityCheckStatus(), method: 'GET', url: '/identity-check/status'},
 		// Rétention
 		{name: 'rétention: lecture', call: () => svc(RetentionConfigService).get(), method: 'GET', url: '/documents/retention-config'},
 		{name: 'rétention: mise à jour', call: () => svc(RetentionConfigService).update({} as never), method: 'PUT', url: '/documents/retention-config'},

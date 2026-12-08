@@ -1,7 +1,7 @@
 # AGENTS.md — copilot-frontend
 
 Frontend Angular de ZIA (ZAS/EAK-Copilot) : chat RAG en streaming, gestion des corpus/sources,
-outils métier (`/tools` : résumé de carrière, analyse de documents, identity check, Sumex) et
+outils métier (`/tools` : résumé de carrière, analyse de documents, Sumex) et
 administration (workspaces, FAQ, sources, alertes, feedback/KPI, comptes, rétention).
 
 ## Stack
