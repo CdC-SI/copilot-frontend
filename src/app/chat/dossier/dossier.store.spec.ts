@@ -176,16 +176,44 @@ describe('DossierStore', () => {
 		expect(store.status()).toBe('none');
 	});
 
-	it('retire le dossier et revient à la saisie ; un échec laisse le dossier affiché', () => {
+	it('retire le dossier et revient à la saisie', () => {
 		open();
-		service.unpin.mockReturnValue(throwError(() => httpError(500)));
-		store.unpin();
-		expect(store.status()).toBe('pinned');
 
 		service.unpin.mockReturnValue(of(undefined));
 		store.unpin();
 		expect(service.unpin).toHaveBeenCalledWith('c1');
 		expect(store.status()).toBe('none');
+	});
+
+	it('relit le dossier si le retrait échoue, même si la personne et les documents étaient en cours de lecture', () => {
+		service.person.mockReturnValue(new Subject());
+		service.documents.mockReturnValue(new Subject());
+		open();
+		expect(store.person()).toEqual({status: 'loading'});
+		service.person.mockReturnValue(of({person}));
+		service.documents.mockReturnValue(of(documents));
+		service.unpin.mockReturnValue(throwError(() => httpError(500)));
+
+		store.unpin();
+
+		expect(service.get).toHaveBeenCalledTimes(2);
+		expect(store.status()).toBe('pinned');
+		expect(store.person()).toEqual({status: 'ready', value: person});
+		expect(store.documents()).toEqual({status: 'ready', value: documents});
+	});
+
+	it('termine l’enregistrement si l’épinglage en cours est annulé (fermeture du panneau)', () => {
+		service.get.mockReturnValue(of(null));
+		open();
+		const pending = new Subject<{navs: string}>();
+		service.pin.mockReturnValue(pending);
+		store.pin('756.1234.5678.97');
+		expect(store.saving()).toBe(true);
+
+		store.close();
+
+		expect(pending.observed).toBe(false);
+		expect(store.saving()).toBe(false);
 	});
 
 	it('ne retire rien sans conversation', () => {

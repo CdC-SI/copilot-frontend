@@ -127,10 +127,14 @@ export class DossierPanelComponent {
 		this.viewer.openFile(`${this.label(document)}.pdf`, () => this.service.file(conversationId, document.externalId));
 	}
 
-	/** Prépare une question sur le document dans la saisie (sans l'envoyer) ; en surcouche, le panneau se ferme. */
+	/**
+	 * Prépare une question sur le document dans la saisie (sans l'envoyer), après fermeture d'un éventuel formulaire de
+	 * suggestion qui masquerait la saisie ; en surcouche, le panneau se ferme.
+	 */
 	ask(document: DossierDocument): void {
 		const date = document.date ? formatDate(document.date, 'dd.MM.yyyy', this.locale) : null;
 		const params = {title: this.label(document), date, id: document.externalId};
+		this.chat.closeForm();
 		this.chat.searchCtrl.setValue(this.translate.instant(date ? 'dossier.document.askPrompt' : 'dossier.document.askPromptNoDate', params));
 		if (this.overlay()) this.store.close(false);
 		this.chat.focusRequests.next();

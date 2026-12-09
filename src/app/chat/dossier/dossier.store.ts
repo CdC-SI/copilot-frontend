@@ -1,6 +1,6 @@
 import {Injectable, computed, effect, inject, signal, untracked} from '@angular/core';
 import {HttpErrorResponse} from '@angular/common/http';
-import {Observable, Subscription} from 'rxjs';
+import {Observable, Subscription, finalize} from 'rxjs';
 import {DossierDocuments, InsuredPerson} from '../../shared/model/dossier';
 import {DossierService} from '../../shared/services/dossier.service';
 import {ChatConversationsStore} from '../chat-conversations.store';
@@ -83,24 +83,21 @@ export class DossierStore {
 		this.loadedFor = conversationId;
 		this.saving.set(true);
 		this.saveError.set(null);
-		this.track(this.service.pin(conversationId, navs), {
-			next: dossier => {
-				this.saving.set(false);
-				this.showDossier(conversationId, dossier.navs);
-			},
+		// `finalize` : aussi à l'annulation (fermeture du panneau, changement de conversation).
+		this.track(this.service.pin(conversationId, navs).pipe(finalize(() => this.saving.set(false))), {
+			next: dossier => this.showDossier(conversationId, dossier.navs),
 			error: error => {
-				this.saving.set(false);
 				this.saveError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error));
 			}
 		});
 	}
 
-	/** Retire le dossier de la conversation : retour à la saisie du NAVS (échec : notification générique d'Oblique). */
+	/** Retire le dossier de la conversation : retour à la saisie du NAVS (échec : notification générique d'Oblique, dossier relu). */
 	unpin(): void {
 		const conversationId = this.conversationId();
 		if (!conversationId) return;
 		this.cancel();
-		this.track(this.service.unpin(conversationId), {next: () => this.showNone(), error: () => undefined});
+		this.track(this.service.unpin(conversationId), {next: () => this.showNone(), error: () => this.load(conversationId)});
 	}
 
 	private load(conversationId: string | null): void {

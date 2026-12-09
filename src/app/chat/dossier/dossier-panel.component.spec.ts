@@ -54,7 +54,7 @@ describe('DossierPanelComponent', () => {
 		unpin: jest.Mock;
 		reload: jest.Mock;
 	};
-	let chat: {searchCtrl: FormControl; focusRequests: Subject<void>};
+	let chat: {searchCtrl: FormControl; focusRequests: Subject<void>; closeForm: jest.Mock};
 	let viewer: {openFile: jest.Mock};
 	let service: {file: jest.Mock};
 	const element = (): HTMLElement => fixture.nativeElement;
@@ -84,7 +84,7 @@ describe('DossierPanelComponent', () => {
 			unpin: jest.fn(),
 			reload: jest.fn()
 		};
-		chat = {searchCtrl: new FormControl(''), focusRequests: new Subject<void>()};
+		chat = {searchCtrl: new FormControl(''), focusRequests: new Subject<void>(), closeForm: jest.fn()};
 		viewer = {openFile: jest.fn()};
 		service = {file: jest.fn(() => of(new Blob()))};
 		TestBed.configureTestingModule({
@@ -237,6 +237,16 @@ describe('DossierPanelComponent', () => {
 		queryAll('.dossier-document-ask')[1].click();
 		expect(chat.searchCtrl.value).toBe('dossier.document.askPromptNoDate');
 		expect(store.close).toHaveBeenCalledWith(false);
+	});
+
+	it('ferme le formulaire de suggestion actif, qui masquerait la saisie, avant d’y préparer la question', () => {
+		pinned([aDocument()]);
+		chat.closeForm.mockImplementation(() => expect(chat.searchCtrl.value).toBe(''));
+
+		query('.dossier-document-ask')?.click();
+
+		expect(chat.closeForm).toHaveBeenCalledTimes(1);
+		expect(chat.searchCtrl.value).toBe('dossier.document.askPrompt');
 	});
 
 	it('se ferme par le bouton ou par Échap', () => {
