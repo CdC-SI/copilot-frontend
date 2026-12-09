@@ -131,6 +131,35 @@ describe('DossierPanelComponent', () => {
 		expect(store.pin).toHaveBeenCalledWith('756.1234.5678.97');
 	});
 
+	it('efface le NAVS saisi au changement de conversation', () => {
+		store.status.set('none');
+		render();
+		fixture.componentInstance.navsCtrl.setValue('756.1234.5678.97');
+
+		store.conversationId.set('c2');
+		render();
+		expect(fixture.componentInstance.navsCtrl.value).toBe('');
+
+		fixture.componentInstance.navsCtrl.setValue('756.1234.5678.97');
+		store.conversationId.set(null);
+		render();
+		expect(fixture.componentInstance.navsCtrl.value).toBe('');
+	});
+
+	it('garde le NAVS saisi quand l’épinglage crée la conversation (nouvelle discussion)', () => {
+		store.status.set('none');
+		store.conversationId.set(null);
+		render();
+		store.pin.mockImplementation(() => store.conversationId.set('new'));
+		fixture.componentInstance.navsCtrl.setValue('756.1234.5678.97');
+
+		query<HTMLFormElement>('form')?.dispatchEvent(new Event('submit'));
+		render();
+
+		expect(store.pin).toHaveBeenCalledWith('756.1234.5678.97');
+		expect(fixture.componentInstance.navsCtrl.value).toBe('756.1234.5678.97');
+	});
+
 	it('signale l’échec de l’épinglage et désactive l’envoi pendant l’enregistrement', () => {
 		store.status.set('none');
 		store.saveError.set('unavailable');

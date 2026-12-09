@@ -12,6 +12,7 @@ import {
 	inject,
 	input,
 	linkedSignal,
+	untracked,
 	viewChild
 } from '@angular/core';
 import {AbstractControl, FormControl, ReactiveFormsModule, ValidationErrors, Validators} from '@angular/forms';
@@ -90,10 +91,19 @@ export class DossierPanelComponent {
 	private readonly translate = inject(TranslateService);
 	private readonly locale = inject(LOCALE_ID);
 	private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+	/** Conversation du NAVS saisi : la saisie est effacée quand la conversation change (pas celle créée par l'épinglage). */
+	private draftFor?: string | null;
 
 	constructor() {
 		const focusTrap = inject(CdkTrapFocus, {self: true});
 		effect(() => (focusTrap.enabled = this.overlay()));
+		effect(() => {
+			const conversationId = this.store.conversationId();
+			untracked(() => {
+				if (conversationId !== this.draftFor) this.navsCtrl.reset();
+				this.draftFor = conversationId;
+			});
+		});
 		afterNextRender(() => this.heading()?.nativeElement.focus({preventScroll: true}));
 	}
 
@@ -109,6 +119,7 @@ export class DossierPanelComponent {
 		this.navsCtrl.markAsTouched();
 		if (this.navsCtrl.invalid) return;
 		this.store.pin(formatNavs(this.navsCtrl.value.trim()));
+		this.draftFor = this.store.conversationId();
 	}
 
 	remove(): void {
