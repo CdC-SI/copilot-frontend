@@ -94,6 +94,21 @@ administration (workspaces, FAQ, sources, alertes, feedback/KPI, comptes, réten
   Tests : remplacer `PdfJsService` par un faux (jsdom n'a ni canvas ni `Blob.arrayBuffer`) ; le rendu réel
   est couvert par l'e2e `source-viewer.spec.ts` (PDF généré par `e2e/support/pdf.ts`).
 
+## Principes d'ingénierie (sobriété)
+
+Les agents de code produisent souvent bien plus de code que nécessaire, sans gain de réussite
+(« Don't Over-Engineer It », arXiv:2612.04613). Pour toute tâche :
+
+- Faire le plus petit changement qui satisfait entièrement le besoin.
+- Réutiliser les abstractions et les patterns d'architecture existants.
+- Pas de fonctionnalité spéculative ni de dépendance inutile.
+- Pas de refactoring ni de reformatage sans lien avec la demande.
+- Ajouter ou mettre à jour les tests nécessaires pour vérifier le comportement demandé (seuils de couverture compris).
+- Préserver les garanties existantes de sécurité et de gestion des erreurs.
+- Demander l'accord avant d'élargir le périmètre d'une tâche.
+- Justifier chaque fichier modifié (corps de PR).
+- Préférer la simplicité à l'extensibilité prématurée.
+
 ## Conventions de code
 
 - Style Prettier : **tabulations**, guillemets simples, point-virgule, pas d'espace dans les accolades
