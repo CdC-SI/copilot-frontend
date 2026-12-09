@@ -8,11 +8,13 @@ import {SourceViewerStore} from '../shared/components/source-viewer/source-viewe
 import {UserAuthDialogService} from './services';
 import {ChatComponent} from './chat.component';
 import {ChatStore} from './chat.store';
+import {DossierStore} from './dossier/dossier.store';
 
 /** Logique de la page (raccourcis, dépôt de fichiers), sans rendu du gabarit. */
 describe('ChatComponent', () => {
 	let component: ChatComponent;
 	let viewer: SourceViewerStore;
+	let dossierOpen: WritableSignal<boolean>;
 	let dialog: {openDialogs: unknown[]};
 	let narrowScreen: BehaviorSubject<BreakpointState>;
 	let chatStore: {
@@ -34,12 +36,14 @@ describe('ChatComponent', () => {
 			stopGeneration: jest.fn(),
 			addAttachments: jest.fn()
 		};
+		dossierOpen = signal(false);
 		dialog = {openDialogs: []};
 		narrowScreen = new BehaviorSubject<BreakpointState>({matches: false, breakpoints: {}});
 		TestBed.configureTestingModule({
 			providers: [
 				SourceViewerStore,
 				{provide: ChatStore, useValue: chatStore},
+				{provide: DossierStore, useValue: {isOpen: dossierOpen}},
 				{provide: MatDialog, useValue: dialog},
 				{provide: BreakpointObserver, useValue: {observe: () => narrowScreen}},
 				{provide: UserAuthDialogService, useValue: {}}
@@ -130,8 +134,8 @@ describe('ChatComponent', () => {
 		expect(chatStore.addAttachments).toHaveBeenCalledTimes(1);
 	});
 
-	it('place le panneau des sources en surcouche sur écran étroit seulement', () => {
-		const overlay = (): boolean => (component as unknown as {viewerOverlay: () => boolean}).viewerOverlay();
+	it('place le panneau des sources ou du dossier en surcouche sur écran étroit seulement', () => {
+		const overlay = (): boolean => (component as unknown as {panelOverlay: () => boolean}).panelOverlay();
 		viewer.open(aSource({documentId: 'doc-1'}));
 		expect(overlay()).toBe(false);
 
@@ -140,6 +144,9 @@ describe('ChatComponent', () => {
 
 		viewer.close();
 		expect(overlay()).toBe(false);
+
+		dossierOpen.set(true);
+		expect(overlay()).toBe(true);
 	});
 
 	describe('largeur du panneau des sources', () => {

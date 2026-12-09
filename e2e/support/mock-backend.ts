@@ -1,9 +1,11 @@
 import {Page, Request, Route, test as base} from '@playwright/test';
 import type {ChatStreamEvent} from '../../src/app/shared/model/chat-stream-event';
 import type {AttachmentUploadResponse, ChatTitle, Conversation} from '../../src/app/shared/model/chat-history';
+import type {DossierDocuments, InsuredPerson} from '../../src/app/shared/model/dossier';
 import type {IUser} from '../../src/app/shared/model/user';
 import type {SourceView} from '../../src/app/shared/model/source-view';
 import type {ToolApprovalDecision} from '../../src/app/shared/model/tool-step';
+import {formatNavs, isValidNavs} from '../../src/app/shared/utils/navs';
 import {aUser} from '../../src/testing/fixtures';
 import {toSse} from '../../src/testing/stream-events';
 import {ApiRequest, MockCollection, MockResponse, escapeRegExp, fulfill, requestBody} from './mock-rest';
@@ -54,6 +56,14 @@ export class MockBackend {
 	readonly sourceFiles = new Map<string, MockFile>();
 	/** Documents téléchargés par nom (`GET /documents?filename=`, source sans identifiant) ; absent : 404. */
 	readonly documents = new Map<string, MockFile>();
+	/** NAVS épinglé par conversation (`/conversations/{id}/dossier`) ; absent : pas de dossier (204, sinon 404). */
+	readonly dossiers = new Map<string, string>();
+	/** Personne du dossier (`GET …/dossier/person`). */
+	dossierPerson: {person: InsuredPerson | null} = {person: null};
+	/** Documents du dossier (`GET …/dossier/documents`). */
+	dossierDocuments: DossierDocuments = {total: 0, truncated: false, documents: []};
+	/** Fichiers des documents du dossier (`GET …/dossier/documents/{externalId}/file`) ; absent : 404. */
+	readonly dossierFiles = new Map<string, MockFile>();
 	/** Réponses des prochaines questions (flux SSE ou erreur HTTP), consommées dans l'ordre. */
 	readonly replies: (ChatStreamEvent[] | HttpErrorReply)[] = [];
 	readonly chatRequests: ChatRequestRecord[] = [];
@@ -178,6 +188,7 @@ export class MockBackend {
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/attachments$/, route => this.attachmentsStatus(route));
 		await this.page.route(/\/zia\/api\/source-documents\/[^/?]+(\/file)?$/, route => this.sourceDocument(route));
 		await this.page.route(/\/zia\/api\/documents\?/, route => this.document(route));
+		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/dossier(\/.*)?$/, route => this.dossier(route));
 	}
 
 	/** `GET` : conversation enregistrée ; `DELETE` : retirée de l'historique (`titles`) ; autres méthodes : 204. */
@@ -277,6 +288,32 @@ export class MockBackend {
 		const filename = new URL(route.request().url()).searchParams.get('filename') ?? '';
 		const content = this.documents.get(filename);
 		return content ? route.fulfill({body: content.body, contentType: content.contentType}) : route.fulfill({status: 404});
+	}
+
+	/** Dossier de la conversation : lecture (204 sans dossier), épinglage (400 si NAVS invalide), retrait, personne, documents. */
+	private async dossier(route: Route): Promise<void> {
+		const request = route.request();
+		const [, id, rest] = /\/conversations\/([^/]+)\/dossier(.*)$/.exec(new URL(request.url()).pathname) ?? [];
+		const conversationId = decodeURIComponent(id);
+		const navs = this.dossiers.get(conversationId);
+		if (!rest) {
+			if (request.method() === 'PUT') {
+				const body = request.postDataJSON() as {navs: string};
+				if (!isValidNavs(body.navs)) return route.fulfill({status: 400, json: {MESSAGE: 'INVALID_NAVS'}});
+				this.dossiers.set(conversationId, formatNavs(body.navs));
+				return route.fulfill({json: {navs: this.dossiers.get(conversationId)}});
+			}
+			if (request.method() === 'DELETE') {
+				this.dossiers.delete(conversationId);
+				return route.fulfill({status: 204});
+			}
+			return navs ? route.fulfill({json: {navs}}) : route.fulfill({status: 204});
+		}
+		if (!navs) return route.fulfill({status: 404, json: {MESSAGE: 'NOT_FOUND'}});
+		if (rest === '/person') return route.fulfill({json: this.dossierPerson});
+		if (rest === '/documents') return route.fulfill({json: this.dossierDocuments});
+		const file = this.dossierFiles.get(decodeURIComponent(/^\/documents\/([^/]+)\/file$/.exec(rest)?.[1] ?? ''));
+		return file ? route.fulfill({body: file.body, contentType: file.contentType}) : route.fulfill({status: 404});
 	}
 
 	private async fallback(route: Route): Promise<void> {

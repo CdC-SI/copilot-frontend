@@ -7,3 +7,11 @@ export function formatNavs(value: string): string {
 	if (!NAVS.test(digits)) return value;
 	return `${digits.slice(0, 3)}.${digits.slice(3, 7)}.${digits.slice(7, 11)}.${digits.slice(11)}`;
 }
+
+/** NAVS valide : 13 chiffres commençant par 756 (séparateurs tolérés) dont le dernier est le chiffre de contrôle EAN-13. */
+export function isValidNavs(value: string): boolean {
+	const digits = value.replace(/[.\s-]/g, '');
+	if (!NAVS.test(digits)) return false;
+	const sum = [...digits.slice(0, 12)].reduce((total, digit, index) => total + Number(digit) * (index % 2 ? 3 : 1), 0);
+	return (10 - (sum % 10)) % 10 === Number(digits[12]);
+}
