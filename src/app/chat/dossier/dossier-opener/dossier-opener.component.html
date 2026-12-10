@@ -1,7 +1,7 @@
-<form class="opener-form" (submit)="submit($event)" (keydown.escape)="cancel($event)">
+<form class="opener-form" (submit)="submit($event)" (keydown.escape)="cancel($event)" (focusout)="dismiss($event)">
 	<mat-form-field class="opener-field" subscriptSizing="dynamic">
 		<mat-label>{{ "dossier.navs.label" | translate }}</mat-label>
-		<input matInput #navsInput [formControl]="navsCtrl" autocomplete="off" placeholder="756.XXXX.XXXX.XX" />
+		<input matInput #navsInput [formControl]="navsCtrl" [errorStateMatcher]="errorMatcher" autocomplete="off" placeholder="756.XXXX.XXXX.XX" />
 		<mat-error>{{ "dossier.navs.invalid" | translate }}</mat-error>
 	</mat-form-field>
 	@if (store.openError(); as error) {

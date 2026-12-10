@@ -21,8 +21,8 @@ export class ChatSidebarComponent {
 	private readonly dossierToggle = viewChild<ElementRef<HTMLButtonElement>>('dossierToggle');
 	private readonly injector = inject(Injector);
 
-	/** Saisie refermée : le focus revient au bouton après une annulation (le dossier ouvert, il va au chat). */
-	closeOpener(reason: 'cancelled' | 'opened'): void {
+	/** Saisie refermée : le focus revient au bouton après une annulation (dossier ouvert : il va au chat ; focus parti ailleurs : il y reste). */
+	closeOpener(reason: 'cancelled' | 'dismissed' | 'opened'): void {
 		this.openingDossier.set(false);
 		if (reason === 'cancelled') afterNextRender(() => this.dossierToggle()?.nativeElement.focus(), {injector: this.injector});
 	}
