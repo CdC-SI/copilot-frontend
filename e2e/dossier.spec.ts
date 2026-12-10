@@ -202,6 +202,11 @@ test.describe('Mode Dossier', () => {
 		const chat = new ChatPage(page);
 		await chat.open();
 		await openDossier(page);
+		// Document ouvert puis conversation affichée, visionneuse laissée ouverte.
+		await documents(page)
+			.getByRole('button', {name: /Décision de rente/})
+			.first()
+			.click();
 		const panes = page.getByRole('group', {name: 'Affichage du dossier'});
 		await panes.getByRole('button', {name: 'Conversation'}).click();
 		await chat.ask('Quel est le délai ?');
