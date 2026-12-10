@@ -43,6 +43,7 @@ describe('DossierDocumentsComponent', () => {
 		closeForm: jest.Mock;
 		send: jest.Mock;
 		isGenerating: ReturnType<typeof signal<boolean>>;
+		isUploading: ReturnType<typeof signal<boolean>>;
 	};
 	let viewer: {openFile: jest.Mock};
 	let service: {file: jest.Mock};
@@ -75,7 +76,8 @@ describe('DossierDocumentsComponent', () => {
 			focusRequests: new Subject<void>(),
 			closeForm: jest.fn(),
 			send: jest.fn(),
-			isGenerating: signal(false)
+			isGenerating: signal(false),
+			isUploading: signal(false)
 		};
 		viewer = {openFile: jest.fn()};
 		service = {file: jest.fn(() => of(new Blob()))};
@@ -238,5 +240,13 @@ describe('DossierDocumentsComponent', () => {
 		expect(query<HTMLButtonElement>('.document-summarize').disabled).toBe(true);
 		expect(query<HTMLButtonElement>('.document-ask').disabled).toBe(true);
 		expect(query<HTMLButtonElement>('.document-open').disabled).toBe(false);
+	});
+
+	it('désactive le résumé pendant l’envoi d’une pièce jointe (la demande ne partirait pas)', () => {
+		chat.isUploading.set(true);
+		ready([aDocument()]);
+
+		expect(query<HTMLButtonElement>('.document-summarize').disabled).toBe(true);
+		expect(query<HTMLButtonElement>('.document-ask').disabled).toBe(false);
 	});
 });

@@ -39,6 +39,8 @@ export class DossierStore {
 	private readonly service = inject(DossierService);
 	private requests = new Subscription();
 	private openRequest?: Subscription;
+	/** Volet à rétablir à la fermeture de la visionneuse (source ouverte depuis le chat sur écran étroit). */
+	private paneBeforeViewer: DossierPane | null = null;
 
 	constructor() {
 		effect(() => {
@@ -88,6 +90,18 @@ export class DossierStore {
 		this.chat.newChat();
 	}
 
+	/** Visionneuse ouverte : elle s'affiche dans le volet des documents ; le volet d'origine est retenu. */
+	viewerOpened(): void {
+		this.paneBeforeViewer ??= this.pane();
+		this.pane.set('documents');
+	}
+
+	/** Visionneuse fermée : retour au volet d'origine (où le focus revient). */
+	viewerClosed(): void {
+		if (this.paneBeforeViewer) this.pane.set(this.paneBeforeViewer);
+		this.paneBeforeViewer = null;
+	}
+
 	reload(): void {
 		this.load(this.conversationId(), this.navs());
 	}
@@ -97,6 +111,7 @@ export class DossierStore {
 		this.person.set(LOADING);
 		this.documents.set(LOADING);
 		this.pane.set('documents');
+		this.paneBeforeViewer = null;
 		if (!conversationId || !navs) return;
 		this.track(this.service.person(conversationId), {
 			next: ({person}) => this.person.set({status: 'ready', value: person}),

@@ -271,6 +271,7 @@ describe('ChatStore', () => {
 
 			store.addAttachments([new File(['x'], 'a.pdf')]);
 			expect(store.canSend()).toBe(false);
+			expect(store.isUploading()).toBe(true);
 		});
 
 		it('ignore send() tant que canSend() est faux (ex. pièce jointe encore en cours)', () => {

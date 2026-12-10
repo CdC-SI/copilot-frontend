@@ -14,7 +14,7 @@ import {DossierStore} from './dossier/dossier.store';
 describe('ChatComponent', () => {
 	let component: ChatComponent;
 	let viewer: SourceViewerStore;
-	let dossier: {active: WritableSignal<boolean>; pane: WritableSignal<'documents' | 'chat'>};
+	let dossier: {active: WritableSignal<boolean>; viewerOpened: jest.Mock; viewerClosed: jest.Mock};
 	let dialog: {openDialogs: unknown[]};
 	let narrowScreen: BehaviorSubject<BreakpointState>;
 	let chatStore: {
@@ -36,7 +36,7 @@ describe('ChatComponent', () => {
 			stopGeneration: jest.fn(),
 			addAttachments: jest.fn()
 		};
-		dossier = {active: signal(false), pane: signal<'documents' | 'chat'>('chat')};
+		dossier = {active: signal(false), viewerOpened: jest.fn(), viewerClosed: jest.fn()};
 		dialog = {openDialogs: []};
 		narrowScreen = new BehaviorSubject<BreakpointState>({matches: false, breakpoints: {}});
 		TestBed.configureTestingModule({
@@ -151,20 +151,23 @@ describe('ChatComponent', () => {
 		expect(overlay()).toBe(false);
 	});
 
-	it('en mode Dossier, affiche le volet des documents à l’ouverture d’une source', () => {
+	it('en mode Dossier, signale au dossier chaque source ouverte puis la fermeture de la visionneuse', () => {
 		viewer.open(aSource({documentId: 'doc-1'}));
 		TestBed.tick();
-		expect(dossier.pane()).toBe('chat');
+		expect(dossier.viewerOpened).not.toHaveBeenCalled();
 
 		dossier.active.set(true);
 		TestBed.tick();
+		expect(dossier.viewerOpened).toHaveBeenCalledTimes(1);
 
-		expect(dossier.pane()).toBe('documents');
-
-		dossier.pane.set('chat');
 		viewer.open(aSource({documentId: 'doc-2'}));
 		TestBed.tick();
-		expect(dossier.pane()).toBe('documents');
+		expect(dossier.viewerOpened).toHaveBeenCalledTimes(2);
+
+		dossier.viewerClosed.mockClear();
+		viewer.close();
+		TestBed.tick();
+		expect(dossier.viewerClosed).toHaveBeenCalledTimes(1);
 	});
 
 	describe('largeur du panneau des sources', () => {

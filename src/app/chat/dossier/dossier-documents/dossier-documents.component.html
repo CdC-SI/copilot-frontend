@@ -74,7 +74,7 @@
 												mat-button
 												type="button"
 												class="document-summarize"
-												[disabled]="chat.isGenerating()"
+												[disabled]="chat.isGenerating() || chat.isUploading()"
 												[attr.aria-label]="'dossier.document.summarizeAbout' | translate: { title: label(document) }"
 												(click)="summarize(document)"
 											>

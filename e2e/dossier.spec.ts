@@ -2,7 +2,7 @@ import {Locator, Page} from '@playwright/test';
 import {expect, test} from './support/mock-backend';
 import {ChatPage} from './support/chat-page';
 import {textPdf} from './support/pdf';
-import {answerTurn} from '../src/testing/stream-events';
+import {answerTurn, streamEvents} from '../src/testing/stream-events';
 import type {DossierDocument} from '../src/app/shared/model/dossier';
 
 test.describe('Mode Dossier', () => {
@@ -177,5 +177,43 @@ test.describe('Mode Dossier', () => {
 
 		await panes.getByRole('button', {name: 'Dossier'}).click();
 		await expect(documents(page)).toBeVisible();
+	});
+
+	test('sur écran étroit, une source citée s’ouvre dans le volet du dossier puis rend la main à la conversation', async ({page, backend}) => {
+		const guide = {documentId: 'chunk-1', type: 'FILE', link: 'directives/guide-avs.pdf', pageNumber: '4'} as const;
+		backend.sourceViews.set('chunk-1', {
+			id: 'chunk-1',
+			origin: 'DOCUMENT',
+			display: 'PDF',
+			title: 'guide-avs.pdf',
+			excerptTruncated: false,
+			fileAvailable: true
+		});
+		backend.sourceFiles.set('chunk-1', {body: textPdf(['Délai de 30 jours']), contentType: 'application/pdf'});
+		backend.reply(
+			streamEvents.start(),
+			streamEvents.citation(1, guide),
+			streamEvents.text('Le délai est de 30 jours [^1].'),
+			streamEvents.source({...guide, citation: 1}),
+			streamEvents.done()
+		);
+		await page.setViewportSize({width: 1000, height: 800});
+		const chat = new ChatPage(page);
+		await chat.open();
+		await openDossier(page);
+		const panes = page.getByRole('group', {name: 'Affichage du dossier'});
+		await panes.getByRole('button', {name: 'Conversation'}).click();
+		await chat.ask('Quel est le délai ?');
+
+		const citation = chat.timeline.getByRole('button', {name: 'Source 1 : guide-avs.pdf'});
+		await citation.click();
+		const viewer = page.locator('zco-source-viewer-panel');
+		await expect(viewer.getByText('Délai de 30 jours')).toBeVisible();
+		await expect(panes.getByRole('button', {name: 'Dossier'})).toHaveAttribute('aria-pressed', 'true');
+
+		await page.keyboard.press('Escape');
+		await expect(viewer).toHaveCount(0);
+		await expect(panes.getByRole('button', {name: 'Conversation'})).toHaveAttribute('aria-pressed', 'true');
+		await expect(citation).toBeFocused();
 	});
 });

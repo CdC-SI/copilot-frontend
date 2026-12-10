@@ -86,6 +86,33 @@ describe('DossierStore', () => {
 		expect(store.person()).toEqual({status: 'loading'});
 	});
 
+	it('affiche la visionneuse dans le volet des documents puis rétablit le volet d’origine', () => {
+		TestBed.tick();
+		store.pane.set('chat');
+
+		store.viewerOpened();
+		store.viewerOpened();
+		expect(store.pane()).toBe('documents');
+
+		store.viewerClosed();
+		expect(store.pane()).toBe('chat');
+		store.pane.set('documents');
+		store.viewerClosed();
+		expect(store.pane()).toBe('documents');
+	});
+
+	it('oublie le volet d’origine au changement de dossier', () => {
+		TestBed.tick();
+		store.pane.set('chat');
+		store.viewerOpened();
+
+		current.set({conversationId: 'c2', navs: NAVS});
+		TestBed.tick();
+		store.viewerClosed();
+
+		expect(store.pane()).toBe('documents');
+	});
+
 	it('relit au changement de dossier, annule les lectures en cours et revient au volet des documents', () => {
 		const pending = new Subject<DossierDocuments>();
 		service.documents.mockReturnValueOnce(pending);
