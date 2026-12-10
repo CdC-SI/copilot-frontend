@@ -127,27 +127,33 @@ describe('DossierOpenerComponent', () => {
 			expect(closed).not.toHaveBeenCalled();
 		});
 
-		it('laisse un clic extérieur aboutir avant de se refermer', () => {
+		it('laisse un clic extérieur aboutir avant de se refermer, même si sa propagation est stoppée', () => {
+			jest.useFakeTimers();
 			const outside = document.body.appendChild(document.createElement('button'));
-			const clicked = jest.fn(() => expect(closed).not.toHaveBeenCalled());
+			const clicked = jest.fn((event: Event) => event.stopPropagation());
 			outside.addEventListener('click', clicked);
 
 			outside.dispatchEvent(new Event('pointerdown', {bubbles: true}));
 			leave(outside);
-			expect(closed).not.toHaveBeenCalled();
 			outside.click();
-
 			expect(clicked).toHaveBeenCalled();
+			expect(closed).not.toHaveBeenCalled();
+
+			jest.runAllTimers();
 			expect(closed).toHaveBeenCalledWith('dismissed');
 			outside.remove();
+			jest.useRealTimers();
 		});
 
 		it('ignore le clic qui l’a ouverte et une sélection relâchée hors de la saisie', () => {
+			jest.useFakeTimers();
 			document.body.click();
 			query('input').dispatchEvent(new Event('pointerdown', {bubbles: true}));
 			document.body.click();
+			jest.runAllTimers();
 
 			expect(closed).not.toHaveBeenCalled();
+			jest.useRealTimers();
 		});
 
 		it('ne signale le NAVS invalide qu’après une tentative d’ouverture', () => {

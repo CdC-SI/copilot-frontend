@@ -292,6 +292,7 @@ describe('ChatStore', () => {
 		expect(ragService.resume).toHaveBeenCalledWith('c1', 'g1');
 		expect(store.messages().map(m => m.message)).toEqual(['Bonjour', 'Salut', 'Capitale ?', '']);
 		expect(store.messages().at(-1).generationId).toBe('g1');
+		expect(store.messages().at(-1).replaceableId).toBe('a2');
 		expect(store.suggestions()).not.toContainEqual(expect.objectContaining({action: 'ii-salary'}));
 		expect(store.isGenerating()).toBe(true);
 

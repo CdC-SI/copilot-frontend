@@ -323,10 +323,11 @@ export class ChatStore {
 	}
 
 	/** Génération toujours en cours côté backend (T6) : son flux est rejoué dans une nouvelle paire question/réponse. */
-	private followGeneration(conversationId: string, {messageId, query}: ConversationGeneration): void {
+	private followGeneration(conversationId: string, {messageId, query, replaceMessageId}: ConversationGeneration): void {
 		const question = this.manager.addMessage(conversationId, ChatMessageSource.USER, query);
 		const answer = this.manager.addMessage(conversationId, ChatMessageSource.LLM, '', false, false);
-		this.manager.patchMessage(conversationId, answer.clientId, {generationId: messageId});
+		// Comme replayTurn : en cas d'échec, « Régénérer » remplace encore l'échange enregistré, masqué ici.
+		this.manager.patchMessage(conversationId, answer.clientId, {generationId: messageId, replaceableId: replaceMessageId ?? undefined});
 		this.suggestionService.clearSpecificSuggestions();
 		const target = {conversationId, questionId: question.clientId, answerId: answer.clientId};
 		this.generation.resume(target, messageId, this.streamingCallbacks(target));

@@ -21,8 +21,7 @@ const navsValidator = (control: AbstractControl<string>): ValidationErrors | nul
 	templateUrl: './dossier-opener.component.html',
 	styleUrl: './dossier-opener.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [ReactiveFormsModule, MatButton, MatFormField, MatLabel, MatError, MatInput, TranslatePipe],
-	host: {'(document:pointerdown)': 'trackPointer($event)', '(document:click)': 'dismissOnClick($event)'}
+	imports: [ReactiveFormsModule, MatButton, MatFormField, MatLabel, MatError, MatInput, TranslatePipe]
 })
 export class DossierOpenerComponent {
 	readonly closed = output<'cancelled' | 'dismissed' | 'opened'>();
@@ -35,11 +34,22 @@ export class DossierOpenerComponent {
 	private readonly input = viewChild<ElementRef<HTMLInputElement>>('navsInput');
 	private request?: Subscription;
 	private submitted = false;
+	private dismissTimer?: ReturnType<typeof setTimeout>;
 
 	constructor() {
 		this.store.openError.set(null);
 		afterNextRender(() => this.input()?.nativeElement.focus());
-		inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());
+		// Phase de capture : les clics dont la propagation est stoppée (ex. Renommer, Supprimer) sont aussi vus.
+		const trackPointer = (event: Event): void => this.trackPointer(event);
+		const dismissOnClick = (event: Event): void => this.dismissOnClick(event);
+		document.addEventListener('pointerdown', trackPointer, true);
+		document.addEventListener('click', dismissOnClick, true);
+		inject(DestroyRef).onDestroy(() => {
+			this.request?.unsubscribe();
+			clearTimeout(this.dismissTimer);
+			document.removeEventListener('pointerdown', trackPointer, true);
+			document.removeEventListener('click', dismissOnClick, true);
+		});
 	}
 
 	cancel(event?: Event): void {
@@ -61,15 +71,15 @@ export class DossierOpenerComponent {
 		this.request = this.store.open(formatNavs(this.navsCtrl.value.trim()), () => this.closed.emit('opened'));
 	}
 
-	protected trackPointer(event: PointerEvent): void {
+	private trackPointer(event: Event): void {
 		this.pointerDown = this.host.contains(event.target as Node) ? 'inside' : 'outside';
 	}
 
-	/** Clic extérieur terminé : son action a eu lieu, la saisie se referme. */
-	protected dismissOnClick(event: MouseEvent): void {
+	/** Clic extérieur : la saisie se referme une fois le clic traité par sa cible. */
+	private dismissOnClick(event: Event): void {
 		const started = this.pointerDown;
 		this.pointerDown = null;
-		if (started === 'outside' && !this.host.contains(event.target as Node)) this.dismissIfIdle();
+		if (started === 'outside' && !this.host.contains(event.target as Node)) this.dismissTimer = setTimeout(() => this.dismissIfIdle());
 	}
 
 	private dismissIfIdle(): void {
