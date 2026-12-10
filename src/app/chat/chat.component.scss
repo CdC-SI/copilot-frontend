@@ -13,7 +13,7 @@
 		height: 100%;
 	}
 
-	// Fil de discussion et panneau des sources côte à côte (panneau en surcouche sur écran étroit).
+	// Fil de discussion et panneau latéral (sources ou dossier) côte à côte (panneau en surcouche sur écran étroit).
 	.chat-main {
 		flex: 1 1 0;
 		min-height: 0;
@@ -22,7 +22,7 @@
 		position: relative;
 	}
 
-	.chat-source-viewer {
+	.chat-side-panel {
 		flex: 0 0 clamp(360px, 42%, 820px);
 		// Bornes de la poignée (`PANEL_MIN_WIDTH`, `THREAD_MIN_WIDTH`) : aussi appliquées si la fenêtre rétrécit.
 		min-width: 320px;
@@ -61,7 +61,7 @@
 	}
 
 	@media (max-width: 1100px) {
-		.chat-source-viewer {
+		.chat-side-panel {
 			position: absolute;
 			inset: 0 0 0 auto;
 			z-index: 110;
@@ -82,6 +82,14 @@
 		align-items: center;
 		position: relative;
 		overflow: hidden;
+
+		// Bouton « Dossier », discret, au-dessus du fil.
+		.chat-toolbar {
+			align-self: stretch;
+			display: flex;
+			justify-content: flex-end;
+			padding-top: 4px;
+		}
 
 		&.drag-over {
 			outline: 2px dashed palette.$ob-blue-900;

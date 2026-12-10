@@ -2,6 +2,7 @@ import {HttpRequest} from '@angular/common/http';
 import {HttpTestingController} from '@angular/common/http/testing';
 import {TestBed} from '@angular/core/testing';
 import {TranslateService} from '@ngx-translate/core';
+import {ObHttpApiInterceptorEvents} from '@oblique/oblique';
 import {BehaviorSubject, Observable} from 'rxjs';
 import {TEST_API, provideApiTesting, provideTranslateStub} from '../../../testing/angular';
 import {SettingsType} from '../model/settings';
@@ -9,6 +10,7 @@ import {IUser} from '../model/user';
 import {AuthenticationServiceV2} from './auth.service';
 import {CatalogService} from './catalog.service';
 import {ConversationService} from './conversation.service';
+import {DossierService} from './dossier.service';
 import {FaqItemsService} from './faq-items.service';
 import {RetentionConfigService} from './retention-config.service';
 import {SettingsService} from './settings.service';
@@ -130,6 +132,25 @@ describe('Services d’API', () => {
 			call: () => svc(ConversationService).downloadAttachment('c1', 7),
 			method: 'GET',
 			url: '/conversations/c1/attachments/7',
+			check: r => expect(r.responseType).toBe('blob')
+		},
+		// Dossier de la conversation (identifiants encodés)
+		{name: 'dossier: lecture', call: () => svc(DossierService).get('c1'), method: 'GET', url: '/conversations/c1/dossier'},
+		{
+			name: 'dossier: épinglage',
+			call: () => svc(DossierService).pin('c1', '756.1234.5678.97'),
+			method: 'PUT',
+			url: '/conversations/c1/dossier',
+			check: r => expect(r.body).toEqual({navs: '756.1234.5678.97'})
+		},
+		{name: 'dossier: retrait', call: () => svc(DossierService).unpin('c1'), method: 'DELETE', url: '/conversations/c1/dossier'},
+		{name: 'dossier: personne', call: () => svc(DossierService).person('c1'), method: 'GET', url: '/conversations/c1/dossier/person'},
+		{name: 'dossier: documents', call: () => svc(DossierService).documents('c1'), method: 'GET', url: '/conversations/c1/dossier/documents'},
+		{
+			name: 'dossier: fichier',
+			call: () => svc(DossierService).file('c 1', 'a/b'),
+			method: 'GET',
+			url: '/conversations/c%201/dossier/documents/a%2Fb/file',
 			check: r => expect(r.responseType).toBe('blob')
 		},
 		// FAQ
@@ -280,6 +301,19 @@ describe('Services d’API', () => {
 		expect(request.request.method).toBe(method);
 		check?.(request.request);
 		request.flush(null);
+	});
+
+	it('affiche les erreurs du dossier dans le panneau, sauf celles du retrait (notification générique)', () => {
+		const deactivate = jest.spyOn(TestBed.inject(ObHttpApiInterceptorEvents), 'deactivateNotificationOnNextAPICalls');
+		const dossier = svc(DossierService);
+
+		dossier.get('c1').subscribe();
+		expect(deactivate).toHaveBeenCalledWith(1);
+		http.expectOne(`${TEST_API}/conversations/c1/dossier`).flush(null, {status: 204, statusText: 'No Content'});
+		dossier.unpin('c1').subscribe();
+		http.expectOne(`${TEST_API}/conversations/c1/dossier`).flush(null);
+
+		expect(deactivate).toHaveBeenCalledTimes(1);
 	});
 
 	it('publie l’utilisateur authentifié rechargé', () => {

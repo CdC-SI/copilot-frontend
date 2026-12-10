@@ -5,7 +5,7 @@
 	<div column-main-content #main class="chat-main" [class.viewer-open]="viewer.isOpen()">
 		<div
 			class="chat-container"
-			[attr.inert]="viewerOverlay() ? '' : null"
+			[attr.inert]="panelOverlay() ? '' : null"
 			[class.drag-over]="isDragOver()"
 			(paste)="onPaste($event)"
 			(dragover)="onDragOver($event)"
@@ -18,27 +18,54 @@
 					<span>{{ "attachment.drop.here" | translate }}</span>
 				</div>
 			}
+			@if (store.isRegistered()) {
+				<div class="chat-toolbar">
+					<button
+						mat-button
+						type="button"
+						class="dossier-toggle"
+						aria-controls="dossier-panel"
+						[attr.aria-expanded]="dossier.isOpen()"
+						(click)="dossier.toggle()"
+					>
+						<mat-icon svgIcon="folder" />
+						{{ "dossier.toggle" | translate }}
+					</button>
+				</div>
+			}
 			<zco-chat-timeline></zco-chat-timeline>
 			<zco-chat-composer></zco-chat-composer>
 		</div>
-		@if (viewer.isOpen()) {
-			@if (!viewerOverlay()) {
+		@if (viewer.isOpen() || dossier.isOpen()) {
+			@if (!panelOverlay()) {
 				<div
 					class="viewer-resizer"
 					zcoPanelResizer
 					[container]="main"
 					[(width)]="viewerWidth"
-					aria-controls="source-viewer-panel"
-					[attr.aria-label]="'sourceViewer.resize' | translate"
+					[attr.aria-controls]="viewer.isOpen() ? 'source-viewer-panel' : 'dossier-panel'"
+					[attr.aria-label]="(viewer.isOpen() ? 'sourceViewer.resize' : 'dossier.resize') | translate"
 					[title]="'sourceViewer.resize.hint' | translate"
 				></div>
 			}
-			<zco-source-viewer-panel
-				id="source-viewer-panel"
-				class="chat-source-viewer"
-				[style.flex-basis.px]="viewerOverlay() ? null : viewerWidth()"
-				[overlay]="viewerOverlay()"
-			></zco-source-viewer-panel>
+			<!-- Le dossier reste en place (masqué) sous le panneau des sources : on y revient à la fermeture de la source. -->
+			@if (dossier.isOpen()) {
+				<zco-dossier-panel
+					id="dossier-panel"
+					class="chat-side-panel"
+					[style.display]="viewer.isOpen() ? 'none' : null"
+					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
+					[overlay]="panelOverlay() && !viewer.isOpen()"
+				></zco-dossier-panel>
+			}
+			@if (viewer.isOpen()) {
+				<zco-source-viewer-panel
+					id="source-viewer-panel"
+					class="chat-side-panel"
+					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
+					[overlay]="panelOverlay()"
+				></zco-source-viewer-panel>
+			}
 		}
 	</div>
 </ob-column-layout>

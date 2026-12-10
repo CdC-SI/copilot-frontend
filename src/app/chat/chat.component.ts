@@ -3,6 +3,7 @@ import {MatDialog, MatDialogContent, MatDialogTitle} from '@angular/material/dia
 import {BreakpointObserver} from '@angular/cdk/layout';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {map} from 'rxjs';
+import {MatButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
 import {CdkScrollable} from '@angular/cdk/scrolling';
 import {TranslatePipe} from '@ngx-translate/core';
@@ -19,6 +20,8 @@ import {ChatComposerComponent} from './chat-composer/chat-composer.component';
 import {SourceViewerStore} from '../shared/components/source-viewer/source-viewer.store';
 import {SourceViewerPanelComponent} from '../shared/components/source-viewer/source-viewer-panel.component';
 import {PANEL_MIN_WIDTH, PanelResizerDirective} from '../shared/components/source-viewer/panel-resizer.directive';
+import {DossierStore} from './dossier/dossier.store';
+import {DossierPanelComponent} from './dossier/dossier-panel.component';
 
 const VIEWER_OVERLAY_QUERY = '(max-width: 1100px)';
 const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
@@ -32,7 +35,7 @@ const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
 	templateUrl: './chat.component.html',
 	styleUrls: ['./chat.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	providers: [ChatStore, ChatConversationsStore, ChatGenerationStore, ChatAttachmentsStore, SourceViewerStore],
+	providers: [ChatStore, ChatConversationsStore, ChatGenerationStore, ChatAttachmentsStore, SourceViewerStore, DossierStore],
 	imports: [
 		AlertBannerComponent,
 		ObColumnLayoutComponent,
@@ -40,7 +43,9 @@ const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
 		ChatTimelineComponent,
 		ChatComposerComponent,
 		SourceViewerPanelComponent,
+		DossierPanelComponent,
 		PanelResizerDirective,
+		MatButton,
 		MatIcon,
 		MatDialogTitle,
 		CdkScrollable,
@@ -57,10 +62,11 @@ export class ChatComponent {
 
 	protected readonly store = inject(ChatStore);
 	protected readonly viewer = inject(SourceViewerStore);
-	/** Largeur choisie pour le panneau des sources (px, conservée d'une session à l'autre) ; `null` : par défaut. */
+	protected readonly dossier = inject(DossierStore);
+	/** Largeur choisie pour le panneau latéral (sources ou dossier, px, conservée d'une session à l'autre) ; `null` : par défaut. */
 	protected readonly viewerWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView));
-	/** Panneau des sources ouvert en surcouche : fil inerte, focus confiné au panneau. */
-	protected readonly viewerOverlay = computed(() => this.viewer.isOpen() && this.narrow());
+	/** Panneau latéral (sources, ou dossier) ouvert en surcouche : fil inerte, focus confiné au panneau. */
+	protected readonly panelOverlay = computed(() => (this.viewer.isOpen() || this.dossier.isOpen()) && this.narrow());
 	private readonly authDialogService = inject(UserAuthDialogService);
 	private readonly dialog = inject(MatDialog);
 	private readonly conversationId = computed(() => this.store.currentConversation()?.conversationId ?? null);
