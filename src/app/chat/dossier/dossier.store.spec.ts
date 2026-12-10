@@ -201,16 +201,21 @@ describe('DossierStore', () => {
 		expect(chat.newChat).not.toHaveBeenCalled();
 	});
 
-	it('abandonne une ouverture en cours à la demande', () => {
+	it('abandonne une ouverture en cours à la demande, sans toucher à une demande qui l’a remplacée', () => {
 		const pending = new Subject<{navs: string}>();
 		service.pin.mockReturnValue(pending);
-		store.open(NAVS);
-
-		store.cancelOpening();
+		store.open(NAVS).unsubscribe();
 
 		expect(pending.observed).toBe(false);
 		expect(store.opening()).toBe(false);
 		expect(chat.newChat).not.toHaveBeenCalled();
+
+		const replaced = store.open(NAVS);
+		store.attach(NAVS);
+		replaced.unsubscribe();
+
+		expect(pending.observed).toBe(true);
+		expect(store.opening()).toBe(true);
 	});
 
 	it('annule une ouverture en cours si une autre est demandée', () => {

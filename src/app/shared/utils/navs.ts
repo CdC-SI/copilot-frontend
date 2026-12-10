@@ -18,8 +18,12 @@ export function isValidNavs(value: string): boolean {
 	return (10 - (sum % 10)) % 10 === Number(digits[12]);
 }
 
-/** Premier NAVS valide du texte, formaté (`null` : aucun). */
+/** Premier NAVS valide du texte, formaté (`null` : aucun) ; un candidat invalide peut en masquer un valide qui commence en son sein. */
 export function findNavs(text: string): string | null {
-	const found = text.match(NAVS_IN_TEXT)?.find(isValidNavs);
-	return found ? formatNavs(found) : null;
+	const candidates = new RegExp(NAVS_IN_TEXT);
+	for (let match = candidates.exec(text); match; match = candidates.exec(text)) {
+		if (isValidNavs(match[0])) return formatNavs(match[0]);
+		candidates.lastIndex = match.index + 1;
+	}
+	return null;
 }

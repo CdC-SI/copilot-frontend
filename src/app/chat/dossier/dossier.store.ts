@@ -52,9 +52,12 @@ export class DossierStore {
 		});
 	}
 
-	/** Ouvre le dossier dans une nouvelle conversation, une fois le NAVS épinglé (accepté par le backend) ; `opened` : succès. */
-	open(navs: string, opened?: () => void): void {
-		this.pin(uuidv4(), navs, conversationId => {
+	/**
+	 * Ouvre le dossier dans une nouvelle conversation, une fois le NAVS épinglé (accepté par le backend) ; `opened` : succès.
+	 * La souscription rendue permet d'abandonner cette ouverture seulement (sans effet si une autre demande l'a remplacée).
+	 */
+	open(navs: string, opened?: () => void): Subscription {
+		return this.pin(uuidv4(), navs, conversationId => {
 			this.chat.newChat();
 			this.conversations.ensureCurrent('', conversationId);
 			opened?.();
@@ -73,11 +76,6 @@ export class DossierStore {
 			this.paneOnLoad = 'chat';
 			attached?.();
 		});
-	}
-
-	/** Abandonne l'ouverture en cours (saisie refermée avant la réponse du backend). */
-	cancelOpening(): void {
-		this.openRequest?.unsubscribe();
 	}
 
 	/** Retire le dossier : la conversation reste ouverte, en mode classique (échec : notification générique d'Oblique). */
@@ -115,11 +113,11 @@ export class DossierStore {
 	}
 
 	/** Épingle le NAVS ; accepté, `pinned` prépare l'affichage puis la conversation, si elle est courante, passe en mode Dossier. */
-	private pin(conversationId: string, navs: string, pinned: (conversationId: string) => void): void {
+	private pin(conversationId: string, navs: string, pinned: (conversationId: string) => void): Subscription {
 		this.openRequest?.unsubscribe();
 		this.opening.set(true);
 		this.openError.set(null);
-		this.openRequest = this.service
+		return (this.openRequest = this.service
 			.pin(conversationId, navs)
 			.pipe(finalize(() => this.opening.set(false)))
 			.subscribe({
@@ -128,7 +126,7 @@ export class DossierStore {
 					this.conversations.setNavs(conversationId, dossier.navs);
 				},
 				error: error => this.openError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error))
-			});
+			}));
 	}
 
 	private load(conversationId: string | null, navs: string | null): void {

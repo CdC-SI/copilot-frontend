@@ -223,6 +223,14 @@ describe('ChatComposerComponent', () => {
 			expect(document.activeElement).toBe(input());
 		});
 
+		it('ignore un épinglage abouti après la fermeture de la page', () => {
+			type('756.1234.5678.97');
+			chip().click();
+			fixture.destroy();
+
+			expect(() => (dossier.attach.mock.calls[0] as [string, () => void])[1]()).not.toThrow();
+		});
+
 		it('bloque l’envoi pendant l’épinglage du dossier', () => {
 			dossier.opening.set(true);
 			fixture.detectChanges();

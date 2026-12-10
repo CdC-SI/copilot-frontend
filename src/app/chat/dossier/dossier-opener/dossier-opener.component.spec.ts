@@ -2,6 +2,7 @@ import {signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {provideTranslateService} from '@ngx-translate/core';
+import {Subscription} from 'rxjs';
 import {DossierStore} from '../dossier.store';
 import {DossierOpenerComponent} from './dossier-opener.component';
 
@@ -11,8 +12,8 @@ describe('DossierOpenerComponent', () => {
 		opening: ReturnType<typeof signal<boolean>>;
 		openError: ReturnType<typeof signal<'invalid' | 'unavailable' | 'error' | null>>;
 		open: jest.Mock;
-		cancelOpening: jest.Mock;
 	};
+	let request: Subscription;
 	let closed: jest.Mock;
 	const element = (): HTMLElement => fixture.nativeElement;
 	const query = <T extends HTMLElement = HTMLElement>(selector: string): T => element().querySelector<T>(selector);
@@ -26,9 +27,9 @@ describe('DossierOpenerComponent', () => {
 		store = {
 			opening: signal(false),
 			openError: signal<'invalid' | 'unavailable' | 'error' | null>('error'),
-			open: jest.fn(),
-			cancelOpening: jest.fn()
+			open: jest.fn(() => request)
 		};
+		request = new Subscription();
 		TestBed.configureTestingModule({
 			imports: [DossierOpenerComponent],
 			providers: [provideTranslateService(), provideNoopAnimations(), {provide: DossierStore, useValue: store}]
@@ -86,19 +87,12 @@ describe('DossierOpenerComponent', () => {
 		expect(closed).toHaveBeenCalledWith('cancelled');
 	});
 
-	it('abandonne à sa fermeture l’ouverture qu’elle a demandée, si elle est en cours', () => {
-		store.opening.set(true);
-		fixture.destroy();
-		expect(store.cancelOpening).not.toHaveBeenCalled();
-		element().remove();
-
-		fixture = TestBed.createComponent(DossierOpenerComponent);
-		fixture.detectChanges();
-		store.opening.set(false);
+	it('abandonne à sa fermeture l’ouverture qu’elle a demandée, et seulement elle', () => {
 		submit('756.1234.5678.97');
-		store.opening.set(true);
+		expect(request.closed).toBe(false);
+
 		fixture.destroy();
 
-		expect(store.cancelOpening).toHaveBeenCalledTimes(1);
+		expect(request.closed).toBe(true);
 	});
 });
