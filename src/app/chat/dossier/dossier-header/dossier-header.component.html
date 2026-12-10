@@ -1,0 +1,105 @@
+<div class="dossier-identity">
+	<mat-icon class="dossier-icon" svgIcon="folder_open" />
+	<div class="dossier-identity-text">
+		<h2 id="dossier-title" class="dossier-name" aria-live="polite">
+			@switch (store.person().status) {
+				@case ("loading") {
+					<span class="dossier-muted">{{ "dossier.person.loading" | translate }}</span>
+				}
+				@case ("ready") {
+					@if (person(); as person) {
+						{{ person.lastName }} {{ person.firstName }}
+					} @else {
+						{{ "dossier.person.unknown" | translate }}
+					}
+				}
+				@default {
+					{{ "dossier.title" | translate }}
+				}
+			}
+		</h2>
+		<dl class="dossier-facts">
+			<div class="dossier-fact">
+				<dt>{{ "dossier.navs" | translate }}</dt>
+				<dd class="dossier-navs">
+					{{ store.navs() }}
+					<button
+						mat-icon-button
+						type="button"
+						class="dossier-copy"
+						[cdkCopyToClipboard]="store.navs() ?? ''"
+						(cdkCopyToClipboardCopied)="copied($event)"
+						[matTooltip]="'dossier.navs.copy' | translate"
+						[attr.aria-label]="'dossier.navs.copy' | translate"
+					>
+						<mat-icon svgIcon="copy" />
+					</button>
+				</dd>
+			</div>
+			@if (person(); as person) {
+				<div class="dossier-fact">
+					<dt>{{ "dossier.person.birthDate" | translate }}</dt>
+					<dd>
+						{{ person.birthDate | date: "dd.MM.yyyy" }}
+						@if (age() !== null) {
+							({{ "dossier.person.age" | translate: { count: age() } }})
+						}
+					</dd>
+				</div>
+				<div class="dossier-fact">
+					<dt>{{ "dossier.person.sex" | translate }}</dt>
+					<dd>{{ person.sex }}</dd>
+				</div>
+				<div class="dossier-fact">
+					<dt>{{ "dossier.person.nationality" | translate }}</dt>
+					<dd>{{ person.nationality }}</dd>
+				</div>
+			}
+		</dl>
+		@if (person(); as person) {
+			@if (!person.navsActive || person.fictitious) {
+				<p class="dossier-badges">
+					@if (!person.navsActive) {
+						<span class="dossier-badge">{{ "dossier.person.navsInactive" | translate }}</span>
+					}
+					@if (person.fictitious) {
+						<span class="dossier-badge" role="note">
+							<mat-icon svgIcon="exclamation_triangle" />
+							{{ "dossier.person.fictitious" | translate }}
+						</span>
+					}
+				</p>
+			}
+		}
+		@if (store.person().status === "unavailable" || store.person().status === "error") {
+			<p class="dossier-error" role="alert">{{ "dossier." + store.person().status | translate }}</p>
+		}
+	</div>
+</div>
+
+<div class="dossier-actions">
+	<button
+		mat-icon-button
+		type="button"
+		class="dossier-reload"
+		[matTooltip]="'dossier.reload' | translate"
+		[attr.aria-label]="'dossier.reload' | translate"
+		(click)="store.reload()"
+	>
+		<mat-icon svgIcon="refresh" />
+	</button>
+	<button
+		mat-icon-button
+		type="button"
+		class="dossier-detach"
+		[matTooltip]="'dossier.detach.hint' | translate"
+		[attr.aria-label]="'dossier.detach' | translate"
+		(click)="store.detach()"
+	>
+		<mat-icon svgIcon="link_disconnect" />
+	</button>
+	<button mat-stroked-button type="button" class="dossier-leave" (click)="store.leave()">
+		<mat-icon svgIcon="xmark" />
+		{{ "dossier.close" | translate }}
+	</button>
+</div>

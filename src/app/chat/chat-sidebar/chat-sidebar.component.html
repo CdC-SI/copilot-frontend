@@ -4,6 +4,16 @@
 			<mat-icon svgIcon="pencil" aria-hidden="true"></mat-icon>
 			<span>{{ "chat.new-conversation" | translate }}</span>
 		</button>
+		@if (store.isRegistered()) {
+			@if (openingDossier()) {
+				<zco-dossier-opener (closed)="closeOpener($event)"></zco-dossier-opener>
+			} @else {
+				<button #dossierToggle type="button" class="new-conversation open-dossier" (click)="openingDossier.set(true)">
+					<mat-icon svgIcon="folder_open" aria-hidden="true"></mat-icon>
+					<span>{{ "dossier.open" | translate }}</span>
+				</button>
+			}
+		}
 	</div>
 	<mat-card-header>
 		<mat-card-title>{{ "chat_history" | translate }}</mat-card-title>

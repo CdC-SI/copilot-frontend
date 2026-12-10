@@ -1,0 +1,24 @@
+@use "@oblique/oblique/styles/scss/core/palette";
+
+.opener-form {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+}
+
+.opener-field {
+	width: 100%;
+}
+
+.opener-error {
+	margin: 0;
+	font-size: 0.875rem;
+	color: palette.$ob-red-700;
+}
+
+.opener-buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}

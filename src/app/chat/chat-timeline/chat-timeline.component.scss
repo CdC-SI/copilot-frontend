@@ -1,4 +1,4 @@
-@use '@oblique/oblique/styles/scss/core/palette';
+@use "@oblique/oblique/styles/scss/core/palette";
 
 // Les éléments du fil sont des éléments flex directs du conteneur du chat, comme avant le découpage.
 :host {
@@ -30,7 +30,9 @@
 		align-items: center;
 		justify-content: center;
 		cursor: pointer;
-		transition: box-shadow 0.2s ease, transform 0.2s ease;
+		transition:
+			box-shadow 0.2s ease,
+			transform 0.2s ease;
 
 		&:hover {
 			box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
@@ -49,7 +51,8 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		padding: 0 20% 0 20%;
+		// Marges réduites dans la colonne du chat du mode Dossier (cf. chat.component.scss).
+		padding: 0 var(--zco-thread-gutter, 20%);
 		flex: 1 1 0;
 		min-height: 0;
 		width: 100%;
@@ -125,7 +128,9 @@
 		font: inherit;
 		font-size: 0.9rem;
 		cursor: pointer;
-		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+		transition:
+			border-color 0.15s ease,
+			box-shadow 0.15s ease;
 
 		&:hover,
 		&:focus-visible {
@@ -149,7 +154,7 @@
 		border-radius: 1.5rem;
 		padding: 16px;
 		background: palette.$ob-white;
-		max-width: 48%;
+		max-width: var(--zco-question-width, 48%);
 		justify-self: end;
 		margin: 16px 0;
 	}

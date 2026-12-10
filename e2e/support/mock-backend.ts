@@ -56,7 +56,7 @@ export class MockBackend {
 	readonly sourceFiles = new Map<string, MockFile>();
 	/** Documents téléchargés par nom (`GET /documents?filename=`, source sans identifiant) ; absent : 404. */
 	readonly documents = new Map<string, MockFile>();
-	/** NAVS épinglé par conversation (`/conversations/{id}/dossier`) ; absent : pas de dossier (204, sinon 404). */
+	/** NAVS épinglé par conversation (`/conversations/{id}/dossier`, et `navs` des titres) ; absent : pas de dossier (204, sinon 404). */
 	readonly dossiers = new Map<string, string>();
 	/** Personne du dossier (`GET …/dossier/person`). */
 	dossierPerson: {person: InsuredPerson | null} = {person: null};
@@ -177,7 +177,10 @@ export class MockBackend {
 		// Playwright : la dernière route déclarée est prioritaire ; le filet générique est donc déclaré en premier.
 		await this.page.route(`${API}**`, route => this.fallback(route));
 		await this.page.route(`${API}users/authenticated`, route => route.fulfill({json: this.user}));
-		await this.page.route(`${API}conversations/titles`, route => route.fulfill({json: this.titles}));
+		// Titres avec le NAVS épinglé (`dossiers`), comme le backend.
+		await this.page.route(`${API}conversations/titles`, route =>
+			route.fulfill({json: this.titles.map(title => ({...title, navs: this.dossiers.get(title.conversationId)}))})
+		);
 		await this.page.route(/\/zia\/api\/conversations\/titles\/[^/?]+$/, route => this.renameConversation(route));
 		await this.page.route(/\/zia\/api\/conversations\/(?!titles|attachments|feedbacks)[^/?]+$/, route => this.conversation(route));
 		await this.page.route(`${API}conversations`, route => this.chat(route));

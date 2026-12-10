@@ -7,6 +7,8 @@ export interface ChatTitle {
 	selected?: boolean;
 	/** Conversation créée localement dont le titre n'a pas encore été généré par le backend. */
 	provisional?: boolean;
+	/** NAVS du dossier épinglé à la conversation (formaté) : la conversation s'affiche en mode Dossier. */
+	navs?: string;
 }
 
 export interface Conversation {

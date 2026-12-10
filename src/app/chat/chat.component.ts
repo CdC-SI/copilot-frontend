@@ -1,4 +1,17 @@
-import {ChangeDetectionStrategy, Component, DOCUMENT, HostListener, TemplateRef, ViewChild, computed, effect, inject, signal, untracked} from '@angular/core';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	DOCUMENT,
+	HostListener,
+	TemplateRef,
+	ViewChild,
+	computed,
+	effect,
+	inject,
+	signal,
+	untracked,
+	viewChild
+} from '@angular/core';
 import {MatDialog, MatDialogContent, MatDialogTitle} from '@angular/material/dialog';
 import {BreakpointObserver} from '@angular/cdk/layout';
 import {toSignal} from '@angular/core/rxjs-interop';
@@ -21,14 +34,16 @@ import {SourceViewerStore} from '../shared/components/source-viewer/source-viewe
 import {SourceViewerPanelComponent} from '../shared/components/source-viewer/source-viewer-panel.component';
 import {PANEL_MIN_WIDTH, PanelResizerDirective} from '../shared/components/source-viewer/panel-resizer.directive';
 import {DossierStore} from './dossier/dossier.store';
-import {DossierPanelComponent} from './dossier/dossier-panel.component';
+import {DossierHeaderComponent} from './dossier/dossier-header/dossier-header.component';
+import {DossierDocumentsComponent} from './dossier/dossier-documents/dossier-documents.component';
 
 const VIEWER_OVERLAY_QUERY = '(max-width: 1100px)';
 const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
+const DOSSIER_CHAT_WIDTH_KEY = 'zco.dossier.chatWidth';
 
 /**
- * Page de chat : mise en page (fil et panneau des sources), dépôt/collage de pièces jointes, raccourci Échap et
- * dialogues d'inscription.
+ * Page de chat : mise en page (fil et panneau des sources ; en mode Dossier, poste de travail de l'assuré avec le chat
+ * en colonne secondaire), dépôt/collage de pièces jointes, raccourci Échap et dialogues d'inscription.
  */
 @Component({
 	selector: 'zco-chat',
@@ -43,7 +58,8 @@ const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
 		ChatTimelineComponent,
 		ChatComposerComponent,
 		SourceViewerPanelComponent,
-		DossierPanelComponent,
+		DossierHeaderComponent,
+		DossierDocumentsComponent,
 		PanelResizerDirective,
 		MatButton,
 		MatIcon,
@@ -63,20 +79,26 @@ export class ChatComponent {
 	protected readonly store = inject(ChatStore);
 	protected readonly viewer = inject(SourceViewerStore);
 	protected readonly dossier = inject(DossierStore);
-	/** Largeur choisie pour le panneau latéral (sources ou dossier, px, conservée d'une session à l'autre) ; `null` : par défaut. */
-	protected readonly viewerWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView));
-	/** Panneau latéral (sources, ou dossier) ouvert en surcouche : fil inerte, focus confiné au panneau. */
-	protected readonly panelOverlay = computed(() => (this.viewer.isOpen() || this.dossier.isOpen()) && this.narrow());
-	private readonly authDialogService = inject(UserAuthDialogService);
-	private readonly dialog = inject(MatDialog);
-	private readonly conversationId = computed(() => this.store.currentConversation()?.conversationId ?? null);
-	/** Écran étroit : le panneau des sources recouvre le fil (même seuil que `chat.component.scss`). */
-	private readonly narrow = toSignal(
+	/** Largeur choisie pour le panneau des sources (px, conservée d'une session à l'autre) ; `null` : par défaut. */
+	protected readonly viewerWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView, VIEWER_WIDTH_KEY));
+	/** Largeur choisie pour le chat en mode Dossier (px, conservée) ; `null` : par défaut. */
+	protected readonly chatWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView, DOSSIER_CHAT_WIDTH_KEY));
+	/** Panneau des sources ouvert en surcouche (mode classique, écran étroit) : fil inerte, focus confiné au panneau. */
+	protected readonly panelOverlay = computed(() => this.viewer.isOpen() && this.narrow() && !this.dossier.active());
+	/**
+	 * Écran étroit (même seuil que `chat.component.scss`) : le panneau des sources recouvre le fil ; en mode Dossier,
+	 * documents et chat s'affichent l'un ou l'autre.
+	 */
+	protected readonly narrow = toSignal(
 		inject(BreakpointObserver)
 			.observe(VIEWER_OVERLAY_QUERY)
 			.pipe(map(state => state.matches)),
 		{initialValue: false}
 	);
+	private readonly authDialogService = inject(UserAuthDialogService);
+	private readonly dialog = inject(MatDialog);
+	private readonly conversationId = computed(() => this.store.currentConversation()?.conversationId ?? null);
+	private readonly layout = viewChild(ObColumnLayoutComponent);
 
 	constructor() {
 		// Les sources affichées appartiennent à la conversation : le panneau se ferme quand on en change.
@@ -84,8 +106,19 @@ export class ChatComponent {
 			this.conversationId();
 			untracked(() => this.viewer.close());
 		});
+		// Mode Dossier : l'historique se replie (toujours accessible par sa poignée) et se rouvre au retour.
+		effect(() => {
+			const layout = this.layout();
+			const active = this.dossier.active();
+			untracked(() => layout?.leftCollapsed.set(active));
+		});
+		// Une source ouverte depuis le chat (écran étroit) s'affiche dans le volet des documents.
+		effect(() => {
+			if (this.viewer.isOpen() && this.dossier.active()) untracked(() => this.dossier.pane.set('documents'));
+		});
 		const view = inject(DOCUMENT).defaultView;
-		effect(() => storeWidth(view, this.viewerWidth()));
+		effect(() => storeWidth(view, VIEWER_WIDTH_KEY, this.viewerWidth()));
+		effect(() => storeWidth(view, DOSSIER_CHAT_WIDTH_KEY, this.chatWidth()));
 	}
 
 	/**
@@ -134,19 +167,19 @@ export class ChatComponent {
 	}
 }
 
-function readStoredWidth(view: Window | null): number | null {
+function readStoredWidth(view: Window | null, key: string): number | null {
 	try {
-		const width = Number(view?.localStorage.getItem(VIEWER_WIDTH_KEY));
+		const width = Number(view?.localStorage.getItem(key));
 		return width >= PANEL_MIN_WIDTH ? width : null;
 	} catch {
 		return null;
 	}
 }
 
-function storeWidth(view: Window | null, width: number | null): void {
+function storeWidth(view: Window | null, key: string, width: number | null): void {
 	try {
-		if (width === null) view?.localStorage.removeItem(VIEWER_WIDTH_KEY);
-		else view?.localStorage.setItem(VIEWER_WIDTH_KEY, String(width));
+		if (width === null) view?.localStorage.removeItem(key);
+		else view?.localStorage.setItem(key, String(width));
 	} catch {
 		// Stockage indisponible (navigation privée, quota) : la largeur vaut pour la session seulement.
 	}

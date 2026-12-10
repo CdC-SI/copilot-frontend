@@ -77,6 +77,20 @@ describe('ChatConversationsStore', () => {
 		expect(store.current().title).toBe('Renommée');
 	});
 
+	it('épingle ou retire le dossier dans la liste et la conversation courante', () => {
+		store.loadTitles();
+		store.open(newer);
+
+		store.setNavs('new', '756.1234.5678.97');
+		store.setNavs('old', '756.9217.0769.85');
+		expect(store.titles().map(title => title.navs)).toEqual(['756.1234.5678.97', '756.9217.0769.85']);
+		expect(store.current().navs).toBe('756.1234.5678.97');
+
+		store.setNavs('new', null);
+		expect(store.titles()[0].navs).toBeUndefined();
+		expect(store.current().navs).toBeUndefined();
+	});
+
 	describe('conversation provisoire', () => {
 		it('est créée une seule fois, avec les messages saisis avant sa création', () => {
 			manager.addMessage(null, ChatMessageSource.USER, 'Question');

@@ -53,6 +53,14 @@ export class ChatConversationsStore {
 		if (current?.conversationId === conversationId) this.currentTitle.set({...current, title});
 	}
 
+	/** Dossier épinglé à la conversation (`null` : retiré), dans l'historique et la conversation courante. */
+	setNavs(conversationId: string, navs: string | null): void {
+		const patch = (title: ChatTitle): ChatTitle => ({...title, navs: navs ?? undefined});
+		this.titleList.update(titles => titles.map(t => (t.conversationId === conversationId ? patch(t) : t)));
+		const current = this.currentTitle();
+		if (current?.conversationId === conversationId) this.currentTitle.set(patch(current));
+	}
+
 	/**
 	 * Crée localement la conversation courante si elle n'existe pas encore : le front est propriétaire de son
 	 * identifiant (ou réutilise celui fourni par le backend), ce qui permet de rattacher les questions suivantes

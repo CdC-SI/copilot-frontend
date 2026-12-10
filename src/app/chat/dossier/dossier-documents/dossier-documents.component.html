@@ -1,0 +1,111 @@
+<div class="documents-toolbar">
+	<h2 id="dossier-documents-title" class="documents-title">
+		{{ "dossier.documents.title" | translate }}
+		@if (list(); as list) {
+			<span class="documents-count">{{ list.total }}</span>
+		}
+	</h2>
+	@if (list()?.documents?.length) {
+		<mat-form-field class="documents-search" subscriptSizing="dynamic">
+			<mat-icon matPrefix svgIcon="search" />
+			<mat-label>{{ "dossier.documents.search" | translate }}</mat-label>
+			<input matInput type="search" autocomplete="off" [value]="query()" (input)="query.set($any($event.target).value)" />
+		</mat-form-field>
+	}
+</div>
+
+<div class="documents-body" aria-live="polite">
+	@switch (store.documents().status) {
+		@case ("loading") {
+			<p class="documents-status">{{ "dossier.documents.loading" | translate }}</p>
+		}
+		@case ("ready") {
+			@if (list(); as list) {
+				@if (list.documents.length === 0) {
+					<p class="documents-status">{{ "dossier.documents.empty" | translate }}</p>
+				} @else {
+					@if (types().length > 1) {
+						<div class="documents-types" role="group" [attr.aria-label]="'dossier.documents.filter' | translate">
+							<button type="button" class="documents-type" [attr.aria-pressed]="typeFilter() === null" (click)="typeFilter.set(null)">
+								{{ "dossier.documents.filter.all" | translate }}
+								<span class="documents-type-count">{{ list.documents.length }}</span>
+							</button>
+							@for (entry of types(); track entry.type) {
+								<button
+									type="button"
+									class="documents-type"
+									[attr.aria-pressed]="typeFilter() === entry.type"
+									(click)="typeFilter.set(typeFilter() === entry.type ? null : entry.type)"
+								>
+									{{ entry.type }}
+									<span class="documents-type-count">{{ entry.count }}</span>
+								</button>
+							}
+						</div>
+					}
+					@if (list.truncated) {
+						<p class="documents-status">{{ "dossier.documents.truncated" | translate: { count: list.documents.length, total: list.total } }}</p>
+					}
+					@for (group of groups(); track group.year) {
+						<section class="documents-group">
+							<h3 class="documents-year">{{ group.year ?? ("dossier.documents.undated" | translate) }}</h3>
+							<ul class="documents-list">
+								@for (document of group.documents; track document.externalId) {
+									<li class="document">
+										<button type="button" class="document-open" (click)="open(document)">
+											<mat-icon class="document-icon" svgIcon="file_pdf" />
+											<span class="document-text">
+												<span class="document-title">{{ label(document) }}</span>
+												<span class="document-meta">
+													@if (document.date) {
+														<span>{{ document.date | date: "dd.MM.yyyy" }}</span>
+													}
+													@if (document.type) {
+														<span>{{ document.type }}</span>
+													}
+													@if (document.pages) {
+														<span>{{ "dossier.document.pages" | translate: { count: document.pages } }}</span>
+													}
+												</span>
+											</span>
+										</button>
+										<span class="document-actions">
+											<button
+												mat-button
+												type="button"
+												class="document-summarize"
+												[disabled]="chat.isGenerating()"
+												[attr.aria-label]="'dossier.document.summarizeAbout' | translate: { title: label(document) }"
+												(click)="summarize(document)"
+											>
+												<mat-icon svgIcon="list_paragraph" />
+												{{ "dossier.document.summarize" | translate }}
+											</button>
+											<button
+												mat-button
+												type="button"
+												class="document-ask"
+												[disabled]="chat.isGenerating()"
+												[attr.aria-label]="'dossier.document.askAbout' | translate: { title: label(document) }"
+												(click)="ask(document)"
+											>
+												<mat-icon svgIcon="message" />
+												{{ "dossier.document.ask" | translate }}
+											</button>
+										</span>
+									</li>
+								}
+							</ul>
+						</section>
+					} @empty {
+						<p class="documents-status">{{ "dossier.documents.noMatch" | translate }}</p>
+					}
+				}
+			}
+		}
+		@default {
+			<p class="documents-status documents-error">{{ "dossier." + store.documents().status | translate }}</p>
+			<button mat-button type="button" class="documents-retry" (click)="store.reload()">{{ "dossier.retry" | translate }}</button>
+		}
+	}
+</div>

@@ -13,7 +13,7 @@
 		height: 100%;
 	}
 
-	// Fil de discussion et panneau latéral (sources ou dossier) côte à côte (panneau en surcouche sur écran étroit).
+	// Fil de discussion et panneau des sources côte à côte (panneau en surcouche sur écran étroit).
 	.chat-main {
 		flex: 1 1 0;
 		min-height: 0;
@@ -83,14 +83,6 @@
 		position: relative;
 		overflow: hidden;
 
-		// Bouton « Dossier », discret, au-dessus du fil.
-		.chat-toolbar {
-			align-self: stretch;
-			display: flex;
-			justify-content: flex-end;
-			padding-top: 4px;
-		}
-
 		&.drag-over {
 			outline: 2px dashed palette.$ob-blue-900;
 			outline-offset: -4px;
@@ -120,6 +112,99 @@
 			font-size: 1.2rem;
 			font-weight: 500;
 			color: palette.$ob-blue-900;
+		}
+	}
+
+	// Mode Dossier : bandeau en tête, documents (ou document ouvert) à gauche, chat à droite (largeur réglable, au moins
+	// `THREAD_MIN_WIDTH` laissés aux documents).
+	.chat-main.mode-dossier {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 0 max(320px, min(var(--zco-dossier-chat-width, clamp(360px, 36%, 520px)), calc(100% - 400px)));
+		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-areas:
+			"header header header"
+			"workspace resizer chat";
+
+		.dossier-header-area {
+			grid-area: header;
+		}
+
+		.dossier-workspace {
+			grid-area: workspace;
+			display: flex;
+			flex-direction: column;
+			min-height: 0;
+			min-width: 0;
+			overflow: hidden;
+			background: palette.$ob-secondary-50;
+		}
+
+		.dossier-back {
+			align-self: flex-start;
+			margin: 4px 8px;
+		}
+
+		.dossier-viewer {
+			flex: 1 1 auto;
+			min-height: 0;
+		}
+
+		.dossier-resizer {
+			grid-area: resizer;
+			width: 8px;
+			justify-self: center;
+		}
+
+		.chat-container {
+			grid-area: chat;
+			padding: 0 12px;
+			border-left: 1px solid palette.$ob-secondary-100;
+		}
+	}
+
+	.dossier-panes {
+		display: none;
+	}
+
+	// Colonne du chat du mode Dossier, étroite : fil et saisie sur toute sa largeur.
+	@media (min-width: 1101px) {
+		.chat-main.mode-dossier .chat-container {
+			--zco-thread-gutter: 0;
+			--zco-composer-width: 100%;
+			--zco-question-width: 85%;
+		}
+	}
+
+	@media (max-width: 1100px) {
+		.chat-main.mode-dossier {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: auto auto minmax(0, 1fr);
+			grid-template-areas:
+				"header"
+				"panes"
+				"main";
+
+			.dossier-panes {
+				grid-area: panes;
+				display: flex;
+				gap: 4px;
+				padding: 4px 8px;
+				border-bottom: 1px solid palette.$ob-secondary-100;
+
+				[aria-pressed="true"] {
+					background: palette.$ob-secondary-100;
+				}
+			}
+
+			.dossier-workspace,
+			.chat-container {
+				grid-area: main;
+				border-left: none;
+			}
+
+			.pane-hidden {
+				display: none;
+			}
 		}
 	}
 }
