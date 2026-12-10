@@ -11,7 +11,7 @@ import {ChatMessage, ChatMessageSource} from '../shared/model/chat-message';
 import {Feedback} from '../shared/model/feedback';
 import {FormDef} from '../shared/model/form-definition';
 import {ToolApprovalRequest} from '../shared/model/tool-step';
-import {UserStatus} from '../shared/model/user';
+import {DOSSIER_FEATURE, UserStatus} from '../shared/model/user';
 import {AuthenticationServiceV2} from '../shared/services/auth.service';
 import {ConversationService} from '../shared/services/conversation.service';
 import {DynamicFormService} from '../shared/services/dynamic-form.service';
@@ -34,6 +34,8 @@ export class ChatStore {
 	readonly currentConversation = computed(() => this.conversations.current());
 	readonly messages = computed(() => this.manager.messages(this.currentConversation()?.conversationId ?? null)());
 	readonly isRegistered = computed(() => this.user()?.status === UserStatus.ACTIVE);
+	/** Dossiers des assurés offerts (F9g) : sinon, aucun point d'entrée et les conversations s'ouvrent en mode classique. */
+	readonly canUseDossiers = computed(() => this.isRegistered() && !!this.user()?.features?.includes(DOSSIER_FEATURE));
 	readonly commandMode = computed(() => this.isCommandMode());
 	readonly activeForm = computed(() => this.form());
 	readonly suggestions = computed(() => this.suggestionService.suggestions());

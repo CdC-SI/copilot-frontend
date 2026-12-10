@@ -326,6 +326,16 @@ describe('ChatStore', () => {
 			user$.next(aUser({firstName: '  '}));
 			expect(store.userFirstName()).toBeNull();
 		});
+
+		it('n’offre les dossiers qu’aux inscrits ayant la fonction DOSSIER', () => {
+			expect(store.canUseDossiers()).toBe(false);
+
+			user$.next(aUser({features: ['DOSSIER']}));
+			expect(store.canUseDossiers()).toBe(true);
+
+			user$.next(aUser({features: ['DOSSIER'], status: UserStatus.PENDING_ACTIVATION}));
+			expect(store.canUseDossiers()).toBe(false);
+		});
 	});
 
 	describe('question de la FAQ', () => {

@@ -19,7 +19,7 @@
 						</li>
 					}
 				</ul>
-				@if (store.isRegistered() && !dossier.active()) {
+				@if (store.canUseDossiers() && !dossier.active()) {
 					@if (openingDossier()) {
 						<zco-dossier-opener class="empty-dossier-opener" (closed)="closeOpener($event)"></zco-dossier-opener>
 					} @else {

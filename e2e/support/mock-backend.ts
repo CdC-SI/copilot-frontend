@@ -47,7 +47,8 @@ export interface AttachmentUploadRecord {
  * Une requête non prévue reçoit une réponse vide (`[]` en GET, 204 sinon) et est notée dans `unexpected`.
  */
 export class MockBackend {
-	user: IUser = aUser();
+	/** Utilisateur connecté ; les dossiers des assurés lui sont offerts (F9g). */
+	user: IUser = aUser({features: ['DOSSIER']});
 	titles: ChatTitle[] = [];
 	readonly conversations = new Map<string, Conversation>();
 	/** Vues des sources (`GET /source-documents/{id}`), par identifiant ; absente : 404. */

@@ -33,6 +33,7 @@ describe('ChatSidebarComponent', () => {
 	const titles = [aChatTitle()];
 	const store = {
 		isRegistered: signal(true),
+		canUseDossiers: signal(true),
 		conversationTitles: signal(titles),
 		newChat: jest.fn(),
 		selectConversation: jest.fn(),
@@ -44,6 +45,7 @@ describe('ChatSidebarComponent', () => {
 
 	beforeEach(() => {
 		store.isRegistered.set(true);
+		store.canUseDossiers.set(true);
 		TestBed.configureTestingModule({imports: [ChatSidebarComponent], providers: [provideTranslateService(), {provide: ChatStore, useValue: store}]});
 		TestBed.overrideComponent(ChatSidebarComponent, {
 			remove: {imports: [MatIcon, ChatHistoryComponent, DossierOpenerComponent]},
@@ -71,8 +73,17 @@ describe('ChatSidebarComponent', () => {
 		expect(store.renameConversation).toHaveBeenCalledWith(rename);
 	});
 
+	it('sans accès aux dossiers, garde l’historique mais masque l’ouverture d’un dossier', () => {
+		store.canUseDossiers.set(false);
+		fixture.detectChanges();
+
+		expect(history()).toBeDefined();
+		expect(fixture.nativeElement.querySelector('.open-dossier')).toBeNull();
+	});
+
 	it('masque l’historique et l’ouverture d’un dossier aux utilisateurs non inscrits', () => {
 		store.isRegistered.set(false);
+		store.canUseDossiers.set(false);
 		fixture.detectChanges();
 
 		expect(history()).toBeUndefined();

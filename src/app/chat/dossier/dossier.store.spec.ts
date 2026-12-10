@@ -31,7 +31,7 @@ describe('DossierStore', () => {
 	let store: DossierStore;
 	let current: ReturnType<typeof signal<Title | null>>;
 	let conversations: {current: typeof current; ensureCurrent: jest.Mock; setNavs: jest.Mock};
-	let chat: {newChat: jest.Mock};
+	let chat: {newChat: jest.Mock; canUseDossiers: ReturnType<typeof signal<boolean>>};
 	let service: {pin: jest.Mock; unpin: jest.Mock; person: jest.Mock; documents: jest.Mock};
 
 	beforeEach(() => {
@@ -48,7 +48,7 @@ describe('DossierStore', () => {
 				if (current()?.conversationId === id) current.set({conversationId: id, navs: navs ?? undefined});
 			})
 		};
-		chat = {newChat: jest.fn(() => current.set(null))};
+		chat = {newChat: jest.fn(() => current.set(null)), canUseDossiers: signal(true)};
 		service = {
 			pin: jest.fn((_id: string, navs: string) => of({navs})),
 			unpin: jest.fn(() => of(undefined)),
@@ -86,6 +86,15 @@ describe('DossierStore', () => {
 		expect(store.conversationId()).toBeNull();
 		expect(service.person).not.toHaveBeenCalled();
 		expect(store.person()).toEqual({status: 'loading'});
+	});
+
+	it('sans accès aux dossiers, ouvre une conversation épinglée en mode classique, sans rien lire', () => {
+		chat.canUseDossiers.set(false);
+		TestBed.tick();
+
+		expect(store.active()).toBe(false);
+		expect(store.navs()).toBeNull();
+		expect(service.person).not.toHaveBeenCalled();
 	});
 
 	it('affiche la visionneuse dans le volet des documents puis rétablit le volet d’origine', () => {

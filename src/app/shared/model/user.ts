@@ -7,7 +7,12 @@ export interface IUser {
 	organizations?: string[];
 	internalUser: boolean;
 	actions?: IUserAction[];
+	/** Fonctions offertes par le backend selon le jeton Blue (`/api/users/authenticated`), ex. `DOSSIER`. */
+	features?: string[];
 }
+
+/** Fonction « dossiers des assurés » : rôle Gaime dans le jeton Blue (F9g). */
+export const DOSSIER_FEATURE = 'DOSSIER';
 
 export enum UserStatus {
 	PENDING_ACTIVATION = 'PENDING_ACTIVATION',
