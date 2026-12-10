@@ -58,6 +58,7 @@ describe('ChatTimelineComponent', () => {
 		messages: signal<ChatMessage[]>([]),
 		userFirstName: signal<string | null>(null),
 		isRegistered: signal(true),
+		canUseDossiers: signal(true),
 		currentConversation: signal<{conversationId: string} | null>({conversationId: 'c1'}),
 		scrollRequests: new Subject<ChatScrollRequest>(),
 		focusRequests: new Subject<void>(),
@@ -191,8 +192,8 @@ describe('ChatTimelineComponent', () => {
 				expect(document.activeElement).not.toBe(toggle());
 			});
 
-			it('n’est pas proposée aux non-inscrits', () => {
-				store.isRegistered.set(false);
+			it('n’est pas proposée sans accès aux dossiers', () => {
+				store.canUseDossiers.set(false);
 				fixture.detectChanges();
 
 				expect(opener()).toBeUndefined();

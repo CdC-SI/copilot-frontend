@@ -49,6 +49,7 @@ describe('ChatComposerComponent', () => {
 	const createStore = () => ({
 		activeForm: signal<{def: unknown; group: FormGroup} | null>(null),
 		isRegistered: signal(true),
+		canUseDossiers: signal(true),
 		suggestions: signal([{text: 'Calculer', action: 'calc'}]),
 		isGenerating: signal(false),
 		isStopping: signal(false),
@@ -245,7 +246,7 @@ describe('ChatComposerComponent', () => {
 			expect(store.send).toHaveBeenCalledTimes(1);
 		});
 
-		it('ne propose rien pour un NAVS invalide, en mode Dossier, sous un formulaire ou pour un non-inscrit', () => {
+		it('ne propose rien pour un NAVS invalide, en mode Dossier, sous un formulaire ou sans accès aux dossiers', () => {
 			type('756.1234.5678.98');
 			expect(chip()).toBeNull();
 
@@ -260,7 +261,7 @@ describe('ChatComposerComponent', () => {
 			expect(chip()).toBeNull();
 
 			store.activeForm.set(null);
-			store.isRegistered.set(false);
+			store.canUseDossiers.set(false);
 			fixture.detectChanges();
 			expect(chip()).toBeNull();
 		});

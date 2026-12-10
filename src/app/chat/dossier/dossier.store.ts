@@ -26,7 +26,7 @@ const LOADING = {status: 'loading'} as const;
 @Injectable()
 export class DossierStore {
 	readonly conversationId = computed(() => this.conversations.current()?.conversationId ?? null);
-	readonly navs = computed(() => this.conversations.current()?.navs ?? null);
+	readonly navs = computed(() => (this.chat.canUseDossiers() ? (this.conversations.current()?.navs ?? null) : null));
 	readonly active = computed(() => !!this.navs());
 	readonly person = signal<Loadable<InsuredPerson | null>>(LOADING);
 	readonly documents = signal<Loadable<DossierDocuments>>(LOADING);

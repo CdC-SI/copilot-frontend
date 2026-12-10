@@ -45,7 +45,7 @@ export class ChatComposerComponent {
 	/** NAVS détecté dans la question, hors mode Dossier et formulaire dynamique, pour un utilisateur inscrit. */
 	protected readonly detectedNavs = computed(() => {
 		const question: unknown = this.question();
-		return this.store.isRegistered() && !this.dossier.active() && !this.store.activeForm() && typeof question === 'string' ? findNavs(question) : null;
+		return this.store.canUseDossiers() && !this.dossier.active() && !this.store.activeForm() && typeof question === 'string' ? findNavs(question) : null;
 	});
 	private readonly question = toSignal(this.store.searchCtrl.valueChanges, {initialValue: this.store.searchCtrl.value});
 	private readonly input = viewChild(AutocompleteInputComponent);

@@ -4,7 +4,7 @@
 			<mat-icon svgIcon="pencil" aria-hidden="true"></mat-icon>
 			<span>{{ "chat.new-conversation" | translate }}</span>
 		</button>
-		@if (store.isRegistered()) {
+		@if (store.canUseDossiers()) {
 			@if (openingDossier()) {
 				<zco-dossier-opener (closed)="closeOpener($event)"></zco-dossier-opener>
 			} @else {

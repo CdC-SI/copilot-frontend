@@ -292,4 +292,22 @@ test.describe('Mode Dossier', () => {
 		await expect(page.getByRole('heading', {name: 'Muster Anna'})).toBeVisible();
 		await expect(chat.answers.last()).toContainText('Une rente de vieillesse.');
 	});
+
+	test('sans rôle Gaime, aucun dossier n’est proposé et la conversation d’un dossier s’ouvre en mode classique', async ({page, backend}) => {
+		backend.user = {...backend.user, features: []};
+		backend.titles = [aChatTitle({conversationId: 'c1', title: 'Rente de Mme Muster', timestamp: new Date()})];
+		backend.conversations.set('c1', aConversation('c1', 'Quelle rente ?', 'Une rente de vieillesse.'));
+		backend.dossiers.set('c1', '756.1234.5678.97');
+		const chat = new ChatPage(page);
+		await chat.open();
+
+		await expect(page.getByRole('button', {name: /Ouvrir (un|le) dossier/})).toHaveCount(0);
+		await chat.composer.fill('Quelles décisions pour 7561234567897 ?');
+		await expect(page.getByRole('button', {name: 'Ouvrir le dossier 756.1234.5678.97'})).toHaveCount(0);
+
+		await chat.openConversation('Rente de Mme Muster');
+		await expect(chat.answers.last()).toContainText('Une rente de vieillesse.');
+		await expect(header(page)).toHaveCount(0);
+		expect(backend.requestsTo('GET', /\/dossier\//)).toHaveLength(0);
+	});
 });

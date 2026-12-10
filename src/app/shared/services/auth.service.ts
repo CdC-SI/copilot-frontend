@@ -6,7 +6,8 @@ import {BehaviorSubject, EMPTY, Observable, catchError, mergeMap, of} from 'rxjs
 import {HttpClient, HttpErrorResponse, HttpParams, HttpStatusCode} from '@angular/common/http';
 import {IUser, Role, UserStatus} from '../model/user';
 
-export const FULLTOKEN_FILTERING_ROLES: Role[] = [Role.ADMIN, Role.EXPERT, Role.TRANSLATOR];
+/** Applications dont les rôles sont conservés dans le jeton Blue : ZIA et Gaime (dossiers des assurés, F9g). */
+export const FULLTOKEN_FILTERING_APPLICATIONS = ['ZAS_877_ZIA', 'ZAS_840_Gaime'];
 
 @Injectable({providedIn: 'root'})
 export class AuthenticationServiceV2 {
@@ -69,8 +70,8 @@ export class AuthenticationServiceV2 {
 
 	getFullToken(): Observable<string> {
 		let params = new HttpParams();
-		FULLTOKEN_FILTERING_ROLES.forEach(role => {
-			params = params.append('filtering', role);
+		FULLTOKEN_FILTERING_APPLICATIONS.forEach(application => {
+			params = params.append('filtering', application);
 		});
 
 		return this.http
