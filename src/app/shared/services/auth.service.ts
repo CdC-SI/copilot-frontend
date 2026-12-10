@@ -7,7 +7,7 @@ import {HttpClient, HttpErrorResponse, HttpParams, HttpStatusCode} from '@angula
 import {IUser, Role, UserStatus} from '../model/user';
 
 /** Applications dont les rôles sont conservés dans le jeton Blue : ZIA et Gaime (dossiers des assurés, F9g). */
-export const FULLTOKEN_FILTERING_APPLICATIONS = ['ZAS_877_ZIA', 'ZAS_840_Gaime'];
+export const FULLTOKEN_FILTERING_APPLICATIONS = ['ZAS_077_ZIA', 'ZAS_840_Gaime'];
 
 @Injectable({providedIn: 'root'})
 export class AuthenticationServiceV2 {
