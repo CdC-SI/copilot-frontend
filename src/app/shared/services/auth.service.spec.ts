@@ -9,7 +9,7 @@ import {Role, UserStatus} from '../model/user';
 import {AuthenticationServiceV2, cleanUri} from './auth.service';
 
 const GATEWAY = 'https://gateway.test';
-const FULLTOKEN_URL = `${GATEWAY}/v2/fulltoken?filtering=ZAS_877_ZIA&filtering=ZAS_840_Gaime`;
+const FULLTOKEN_URL = `${GATEWAY}/v2/fulltoken?filtering=ZAS_077_ZIA&filtering=ZAS_840_Gaime`;
 
 describe('AuthenticationServiceV2', () => {
 	let service: AuthenticationServiceV2;
