@@ -4,6 +4,7 @@ import {ConfigurationService} from '../../core/app-configuration/configuration.s
 import {Observable, filter, map} from 'rxjs';
 import {SseClientService} from './sse-client.service';
 import {ChatStreamEvent, toChatStreamEvent} from '../model/chat-stream-event';
+import {SseEvent} from '../utils/sse-parser';
 
 @Injectable({
 	providedIn: 'root'
@@ -14,7 +15,20 @@ export class RagService {
 
 	/** Flux des événements typés de la réponse ; se désabonner annule la génération côté client. */
 	process(ragRequest: ChatRequest): Observable<ChatStreamEvent> {
-		return this.sseClient.post(this.config.backendApi('/conversations'), this.buildFormDataFromChatRequest(ragRequest)).pipe(
+		return this.typed(this.sseClient.post(this.config.backendApi('/conversations'), this.buildFormDataFromChatRequest(ragRequest)));
+	}
+
+	/**
+	 * Reprise du flux d'une génération en cours (T6) après l'événement `lastEventId` (depuis le début s'il est absent).
+	 * Erreur 404 si la génération est terminée ou inconnue : relire alors la conversation.
+	 */
+	resume(conversationId: string, messageId: string, lastEventId?: string): Observable<ChatStreamEvent> {
+		const url = this.config.backendApi(`/conversations/${encodeURIComponent(conversationId)}/generations/${encodeURIComponent(messageId)}/events`);
+		return this.typed(this.sseClient.get(url, lastEventId === undefined ? {} : {'Last-Event-ID': lastEventId}));
+	}
+
+	private typed(events: Observable<SseEvent>): Observable<ChatStreamEvent> {
+		return events.pipe(
 			map(toChatStreamEvent),
 			filter((event): event is ChatStreamEvent => event !== null)
 		);

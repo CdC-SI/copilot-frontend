@@ -76,6 +76,19 @@ describe('SseClientService', () => {
 		expect(gateway.checkSession).toHaveBeenCalled();
 	});
 
+	it('reprise en GET : en-têtes supplémentaires et identifiants des événements', async () => {
+		fetchMock.mockResolvedValue(fakeResponse({chunks: ['id:4\nevent:done\ndata:{}\n\n']}));
+		const received: SseEvent[] = [];
+
+		client.get('/api/events', {'Last-Event-ID': '3'}).subscribe(d => received.push(d));
+		await flush();
+
+		expect(received).toEqual([{event: 'done', data: '{}', id: '4'}]);
+		const init = fetchMock.mock.calls[0][1];
+		expect(init.method).toBe('GET');
+		expect(init.headers).toEqual(expect.objectContaining({Accept: 'text/event-stream', 'Last-Event-ID': '3', 'X-Correlation-Id': 'id'}));
+	});
+
 	it('remonte une StreamHttpError si la réponse est en erreur', async () => {
 		fetchMock.mockResolvedValue(fakeResponse({status: 500}));
 		let error: unknown;

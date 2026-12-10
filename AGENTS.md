@@ -40,7 +40,8 @@ administration (workspaces, FAQ, sources, alertes, feedback/KPI, comptes, réten
 - e2e : **Playwright** (`playwright.config.ts`, dossier `e2e/`, hors Jest). `ng serve` est lancé sur le port 4300
   (réutilisé s'il tourne déjà) et le backend est simulé par `page.route` (`e2e/support/mock-backend.ts` :
   utilisateur, historique, réponses SSE scriptées ou erreurs HTTP (`reply`, `replyHttpError`), flux piloté étape par
-  étape (`manualStream`), arrêt, décisions d'approbation, pièces jointes (envoi retenu par `gate()`, suivi), vues et
+  étape (`manualStream`), arrêt, reprise des générations en cours (`generations`, `resumeRequests`), décisions
+  d'approbation, pièces jointes (envoi retenu par `gate()`, suivi), vues et
   fichiers des sources ; requêtes reçues notées pour les assertions ; requête non prévue → réponse vide notée dans `unexpected`).
   Routes génériques (`mock-rest.ts`) : `on(méthode, chemin, réponse)` (prioritaire sur les routes déjà déclarées), `collection(chemin, clé,
   éléments)` (ressource REST en mémoire : liste, création, modification, suppression) ; journal `requests` interrogé par
@@ -72,6 +73,11 @@ administration (workspaces, FAQ, sources, alertes, feedback/KPI, comptes, réten
   (+ `chat-attachments`) ; état dans `ChatStore` (façade signals, fournie par la page) et ses stores
   (conversations, génération, pièces jointes) ; `chat/services/` (stream processor, conversation manager, suggestions,
   autocomplete). Les messages sont immuables (remplacés, identifiés par `clientId`). Polling : `shared/utils/poll-until.ts`.
+- Génération détachée (T6) : la génération se poursuit côté backend malgré une coupure (seul Stop l'interrompt). Les
+  événements SSE portent un `id` ; `ChatGenerationStore` reprend un flux coupé avant `done` par
+  `GET /api/conversations/{cid}/generations/{messageId}/events` + `Last-Event-ID` (délais `RESUME_DELAYS_MS`), et relit
+  la conversation sur 404 (génération terminée). À l'ouverture d'une conversation, `generation` (réponse en cours)
+  est suivie par `ChatStore` (l'échange qu'elle remplace est masqué).
 - `corpus/`, `tools/<outil>/`, `admin/<écran>/`, `tips/`.
 - `shared/` : `components`, `services` (API, auth…), `interceptors`, `model`, `pipes`, `utils`,
   `constants`.

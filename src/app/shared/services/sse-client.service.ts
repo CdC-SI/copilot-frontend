@@ -17,7 +17,7 @@ export class StreamHttpError extends Error {
 }
 
 /**
- * Client de streaming SSE en POST (fetch), avec les mêmes en-têtes que les appels HttpClient.
+ * Client de streaming SSE (fetch), avec les mêmes en-têtes que les appels HttpClient.
  * Se désabonner de l'Observable annule la requête (AbortController).
  */
 @Injectable({providedIn: 'root'})
@@ -25,9 +25,18 @@ export class SseClientService {
 	private readonly gatewayAuth = inject(GatewayAuthService);
 
 	post(url: string, body: FormData): Observable<SseEvent> {
+		return this.open(url, {method: 'POST', body});
+	}
+
+	/** Flux en GET (T6 : reprise d'une génération), avec des en-têtes supplémentaires (`Last-Event-ID`). */
+	get(url: string, headers: Record<string, string> = {}): Observable<SseEvent> {
+		return this.open(url, {method: 'GET', headers});
+	}
+
+	private open(url: string, init: RequestInit): Observable<SseEvent> {
 		return new Observable<SseEvent>(subscriber => {
 			const controller = new AbortController();
-			this.stream(url, body, controller.signal, subscriber).catch((error: unknown) => {
+			this.stream(url, init, controller.signal, subscriber).catch((error: unknown) => {
 				if (!controller.signal.aborted) {
 					subscriber.error(error);
 				}
@@ -36,9 +45,9 @@ export class SseClientService {
 		});
 	}
 
-	private async stream(url: string, body: FormData, signal: AbortSignal, subscriber: Subscriber<SseEvent>): Promise<void> {
-		const headers = {Accept: 'text/event-stream', ...this.gatewayAuth.requestHeaders()};
-		const response = await fetch(url, {method: 'POST', headers, body, signal});
+	private async stream(url: string, init: RequestInit, signal: AbortSignal, subscriber: Subscriber<SseEvent>): Promise<void> {
+		const headers = {...(init.headers as Record<string, string>), Accept: 'text/event-stream', ...this.gatewayAuth.requestHeaders()};
+		const response = await fetch(url, {...init, headers, signal});
 		await this.checkResponse(response);
 
 		const reader = response.body.getReader();

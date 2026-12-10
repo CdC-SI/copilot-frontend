@@ -70,6 +70,13 @@ export class MockBackend {
 	readonly chatRequests: ChatRequestRecord[] = [];
 	/** Demandes d'arrêt reçues (`POST /conversations/{id}/generations/{messageId}/stop`, réponse 202). */
 	readonly stopRequests: {conversationId: string; generationId: string}[] = [];
+	/**
+	 * Flux des générations en cours (T6), par identifiant de génération : `GET …/generations/{messageId}/events` rejoue
+	 * les événements dont l'`id` suit l'en-tête `Last-Event-ID` (tous sans lui) ; absente : 404 (génération terminée).
+	 */
+	readonly generations = new Map<string, ChatStreamEvent[]>();
+	/** Reprises reçues, avec l'en-tête `Last-Event-ID` éventuel. */
+	readonly resumeRequests: {conversationId: string; generationId: string; lastEventId?: string}[] = [];
 	/** Décisions d'approbation d'outil reçues (`POST /conversations/{id}/approvals/{approvalId}`). */
 	readonly approvalDecisions: {conversationId: string; approvalId: string; decision: ToolApprovalDecision}[] = [];
 	/** Statut HTTP de la réponse aux décisions d'approbation : 204, ou 404 (demande expirée ou déjà tranchée). */
@@ -186,6 +193,7 @@ export class MockBackend {
 		await this.page.route(/\/zia\/api\/conversations\/(?!titles|attachments|feedbacks)[^/?]+$/, route => this.conversation(route));
 		await this.page.route(`${API}conversations`, route => this.chat(route));
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/generations\/[^/?]+\/stop$/, route => this.stop(route));
+		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/generations\/[^/?]+\/events$/, route => this.resume(route));
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/approvals\/[^/?]+$/, route => this.approval(route));
 		await this.page.route(/\/zia\/api\/conversations\/attachments(\?.*)?$/, route => this.uploadAttachments(route));
 		await this.page.route(/\/zia\/api\/conversations\/attachments\/[^/?]+$/, route => this.deleteAttachment(route));
@@ -250,6 +258,16 @@ export class MockBackend {
 		const [, conversationId, generationId] = /\/conversations\/([^/]+)\/generations\/([^/]+)/.exec(route.request().url()) ?? [];
 		this.stopRequests.push({conversationId, generationId});
 		return route.fulfill({status: 202});
+	}
+
+	private async resume(route: Route): Promise<void> {
+		const [, conversationId, generationId] = /\/conversations\/([^/]+)\/generations\/([^/]+)\/events/.exec(route.request().url()) ?? [];
+		const lastEventId = (await route.request().headerValue('last-event-id')) ?? undefined;
+		this.resumeRequests.push({conversationId, generationId, ...(lastEventId !== undefined && {lastEventId})});
+		const events = this.generations.get(generationId);
+		if (!events) return route.fulfill({status: 404, json: {MESSAGE: 'NOT_FOUND'}});
+		const after = lastEventId === undefined ? -1 : Number(lastEventId);
+		return route.fulfill({status: 200, headers: {'Content-Type': 'text/event-stream'}, body: toSse(events.filter(event => Number(event.id) > after))});
 	}
 
 	private async approval(route: Route): Promise<void> {

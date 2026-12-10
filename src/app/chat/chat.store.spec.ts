@@ -21,12 +21,12 @@ import {IUser, UserStatus} from '../shared/model/user';
 import {FormGroup} from '@angular/forms';
 import {NotificationMock, notificationMock, provideNotificationMock, provideTranslateStub} from '../../testing/angular';
 import {aUser} from '../../testing/fixtures';
-import {answerTurn} from '../../testing/stream-events';
+import {answerTurn, streamEvents as ev} from '../../testing/stream-events';
 
 describe('ChatStore', () => {
 	let store: ChatStore;
 	let stream: Subject<ChatStreamEvent>;
-	let ragService: {process: jest.Mock};
+	let ragService: {process: jest.Mock; resume: jest.Mock};
 	let conversationService: {
 		getConversationTitles: jest.Mock;
 		getConversation: jest.Mock;
@@ -63,7 +63,8 @@ describe('ChatStore', () => {
 
 	beforeEach(() => {
 		jest.useFakeTimers();
-		ragService = {process: jest.fn(() => (stream = new Subject<ChatStreamEvent>()))};
+		const next = () => (stream = new Subject<ChatStreamEvent>());
+		ragService = {process: jest.fn(next), resume: jest.fn(next)};
 		conversationService = {
 			getConversationTitles: jest.fn(() => of([])),
 			getConversation: jest.fn(),
@@ -261,6 +262,42 @@ describe('ChatStore', () => {
 		expect(store.messages().map(message => message.message)).toEqual(['Capitale ?', 'Paris']);
 		expect(store.suggestions().at(-1)).toEqual({text: 'action_suggestions.ii-salary', action: 'ii-salary'});
 		expect(store.replayableTurn()?.answer.id).toBe('a1');
+	});
+
+	it('suit la génération en cours d’une conversation ouverte, à la place de l’échange qu’elle remplace (T6)', () => {
+		const title: ChatTitle = {conversationId: 'c1', title: 'Capitale', timestamp: new Date()};
+		const message = (messageId: string, text: string, role: string) => ({
+			messageId,
+			conversationId: 'c1',
+			message: text,
+			role,
+			timestamp: new Date(),
+			language: 'fr'
+		});
+		conversationService.getConversation.mockReturnValue(
+			of({
+				messages: [
+					message('q1', 'Bonjour', 'user'),
+					message('a1', 'Salut', 'assistant'),
+					message('q2', 'Capitale ?', 'user'),
+					message('a2', 'Lyon', 'assistant')
+				],
+				attachments: [],
+				generation: {messageId: 'g1', query: 'Capitale ?', replaceMessageId: 'a2'}
+			})
+		);
+
+		store.selectConversation(title);
+
+		expect(ragService.resume).toHaveBeenCalledWith('c1', 'g1');
+		expect(store.messages().map(m => m.message)).toEqual(['Bonjour', 'Salut', 'Capitale ?', '']);
+		expect(store.messages().at(-1).generationId).toBe('g1');
+		expect(store.isGenerating()).toBe(true);
+
+		emit(ev.text('Paris'), ev.done('g1'));
+
+		expect(store.messages().at(-1)).toEqual(expect.objectContaining({message: 'Paris', isCompleted: true}));
+		expect(store.isGenerating()).toBe(false);
 	});
 
 	describe('saisie', () => {

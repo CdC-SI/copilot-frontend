@@ -6,9 +6,12 @@ import {ToolResultStatus} from './tool-step';
  * Événements du flux de réponse du backend (T1), envoyés en SSE sous la forme `event: <type>` + `data: <json>`.
  * Ordre : `start`, puis le contenu (dont les appels d'outils), puis un seul événement terminal : `done` (émis après
  * l'enregistrement de l'échange) ou `error` (rien n'est enregistré). Le flux peut rester ouvert après `done`
- * (génération du titre).
+ * (génération du titre). Chaque événement porte un identifiant (`id`, T6) : le dernier reçu permet de reprendre le flux
+ * d'une génération en cours après une coupure (`Last-Event-ID`).
  */
-export type ChatStreamEvent =
+export type ChatStreamEvent = ChatStreamEventBody & {id?: string};
+
+type ChatStreamEventBody =
 	| {type: 'start'; data: {conversationId?: string; messageId: string}}
 	| {type: 'status'; data: {code: string; label: string}}
 	| {type: 'text_delta'; data: {text: string}}
@@ -52,5 +55,5 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<ChatStreamEventType>([
 ]);
 
 /** Convertit un événement SSE en événement typé ; `null` pour un type inconnu (ignoré, compatibilité ascendante). */
-export const toChatStreamEvent = ({event, data}: SseEvent): ChatStreamEvent | null =>
-	EVENT_TYPES.has(event) ? ({type: event, data: JSON.parse(data)} as ChatStreamEvent) : null;
+export const toChatStreamEvent = ({event, data, id}: SseEvent): ChatStreamEvent | null =>
+	EVENT_TYPES.has(event) ? ({type: event, data: JSON.parse(data), ...(id !== undefined && {id})} as ChatStreamEvent) : null;
