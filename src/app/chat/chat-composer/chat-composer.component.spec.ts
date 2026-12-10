@@ -205,8 +205,35 @@ describe('ChatComposerComponent', () => {
 			chip().click();
 
 			expect(chip().textContent.trim()).toBe('dossier.detected');
-			expect(dossier.attach).toHaveBeenCalledWith('756.1234.5678.97');
+			expect(dossier.attach).toHaveBeenCalledWith('756.1234.5678.97', expect.any(Function));
 			expect(store.searchCtrl.value).toBe('Rente de 756 1234 5678 97 ?');
+		});
+
+		it('rend le focus à la question une fois le dossier épinglé', () => {
+			jest.runOnlyPendingTimers();
+			type('756.1234.5678.97');
+			chip().focus();
+			chip().click();
+
+			(dossier.attach.mock.calls[0] as [string, () => void])[1]();
+			fixture.detectChanges();
+			jest.runOnlyPendingTimers();
+
+			expect(document.activeElement).toBe(input());
+		});
+
+		it('bloque l’envoi pendant l’épinglage du dossier', () => {
+			dossier.opening.set(true);
+			fixture.detectChanges();
+
+			autocomplete().submitMessage.emit();
+			expect(action().disabled).toBe(true);
+			expect(store.send).not.toHaveBeenCalled();
+
+			dossier.opening.set(false);
+			fixture.detectChanges();
+			autocomplete().submitMessage.emit();
+			expect(store.send).toHaveBeenCalledTimes(1);
 		});
 
 		it('ne propose rien pour un NAVS invalide, en mode Dossier, sous un formulaire ou pour un non-inscrit', () => {

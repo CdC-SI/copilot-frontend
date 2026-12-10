@@ -41,6 +41,8 @@ export class DossierStore {
 	private openRequest?: Subscription;
 	/** Volet à rétablir à la fermeture de la visionneuse (source ouverte depuis le chat sur écran étroit). */
 	private paneBeforeViewer: DossierPane | null = null;
+	/** Volet affiché au chargement du dossier : les documents, sauf après `attach` (la question en cours reste visible). */
+	private paneOnLoad: DossierPane = 'documents';
 
 	constructor() {
 		effect(() => {
@@ -59,9 +61,12 @@ export class DossierStore {
 		});
 	}
 
-	/** Épingle le dossier à la conversation courante (créée si besoin) : la saisie en cours est conservée. */
-	attach(navs: string): void {
-		this.pin(this.conversationId() ?? uuidv4(), navs);
+	/** Épingle le dossier à la conversation courante (créée si besoin) : la saisie en cours est conservée ; `attached` : succès. */
+	attach(navs: string, attached?: () => void): void {
+		this.pin(this.conversationId() ?? uuidv4(), navs, () => {
+			this.paneOnLoad = 'chat';
+			attached?.();
+		});
 	}
 
 	/** Abandonne l'ouverture en cours (saisie refermée avant la réponse du backend). */
@@ -122,7 +127,8 @@ export class DossierStore {
 		this.cancel();
 		this.person.set(LOADING);
 		this.documents.set(LOADING);
-		this.pane.set('documents');
+		this.pane.set(this.paneOnLoad);
+		this.paneOnLoad = 'documents';
 		this.paneBeforeViewer = null;
 		if (!conversationId || !navs) return;
 		this.track(this.service.person(conversationId), {

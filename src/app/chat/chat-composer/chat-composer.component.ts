@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, afterNextRender, computed, effect, inject, viewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, effect, inject, viewChild} from '@angular/core';
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormsModule, ReactiveFormsModule} from '@angular/forms';
 import {MatIconButton} from '@angular/material/button';
@@ -49,6 +49,7 @@ export class ChatComposerComponent {
 	});
 	private readonly question = toSignal(this.store.searchCtrl.valueChanges, {initialValue: this.store.searchCtrl.value});
 	private readonly input = viewChild(AutocompleteInputComponent);
+	private readonly injector = inject(Injector);
 	private wasGenerating = false;
 
 	constructor() {
@@ -63,6 +64,16 @@ export class ChatComposerComponent {
 	}
 
 	readonly searchOptionLabelFn = (option: AutocompleteType): string => this.store.optionLabel(option);
+
+	/** Pas d'envoi pendant l'ouverture d'un dossier : la question irait dans une autre conversation que le dossier. */
+	protected send(): void {
+		if (!this.dossier.opening()) this.store.send();
+	}
+
+	/** Dossier épinglé : la puce disparaît, le focus revient à la question (affichée une fois le mode Dossier rendu). */
+	protected attach(navs: string): void {
+		this.dossier.attach(navs, () => afterNextRender(() => this.focusInput(), {injector: this.injector}));
+	}
 
 	/** Donne le focus à la saisie, sauf si l'utilisateur est en train d'écrire dans un autre champ. */
 	private focusInput(): void {

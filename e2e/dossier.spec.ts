@@ -230,6 +230,7 @@ test.describe('Mode Dossier', () => {
 
 		await expect(page.getByRole('heading', {name: 'Muster Anna'})).toBeVisible();
 		await expect(chat.composer).toHaveValue('Quelles décisions pour 7561234567897 ?');
+		await expect(chat.composer).toBeFocused();
 		await expect(detected).toHaveCount(0);
 		expect(backend.requestsTo('PUT', /\/dossier$/)[0].body).toEqual({navs: '756.1234.5678.97'});
 
@@ -237,6 +238,20 @@ test.describe('Mode Dossier', () => {
 		await chat.sendButton.click();
 		await expect(chat.answers.last()).toContainText('Une décision de rente.');
 		expect(backend.dossiers.get(backend.chatRequests[0].conversationId!)).toBe('756.1234.5678.97');
+	});
+
+	test('sur écran étroit, le dossier épinglé depuis la saisie garde la conversation affichée', async ({page}) => {
+		await page.setViewportSize({width: 1000, height: 800});
+		const chat = new ChatPage(page);
+		await chat.open();
+
+		await chat.composer.fill('Rente de 756.1234.5678.97 ?');
+		await page.getByRole('button', {name: 'Ouvrir le dossier 756.1234.5678.97'}).click();
+
+		const panes = page.getByRole('group', {name: 'Affichage du dossier'});
+		await expect(panes.getByRole('button', {name: 'Conversation'})).toHaveAttribute('aria-pressed', 'true');
+		await expect(chat.composer).toBeFocused();
+		await expect(documents(page)).toBeHidden();
 	});
 
 	test('ouvre un dossier depuis l’écran d’accueil, avec des exemples propres au dossier', async ({page}) => {

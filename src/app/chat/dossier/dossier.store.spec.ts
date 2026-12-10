@@ -213,9 +213,13 @@ describe('DossierStore', () => {
 
 	it('épingle le dossier à la conversation courante, sans en changer', () => {
 		current.set({conversationId: 'c1'});
+		TestBed.tick();
+		const attached = jest.fn();
+		store.attach(NAVS, attached);
+		TestBed.tick();
 
-		store.attach(NAVS);
-
+		expect(attached).toHaveBeenCalled();
+		expect(store.pane()).toBe('chat');
 		expect(service.pin).toHaveBeenCalledWith('c1', NAVS);
 		expect(chat.newChat).not.toHaveBeenCalled();
 		expect(conversations.setNavs).toHaveBeenCalledWith('c1', NAVS);
