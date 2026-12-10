@@ -280,7 +280,7 @@ describe('ChatStore', () => {
 					message('q1', 'Bonjour', 'user'),
 					message('a1', 'Salut', 'assistant'),
 					message('q2', 'Capitale ?', 'user'),
-					message('a2', 'Lyon', 'assistant')
+					{...message('a2', 'Lyon', 'assistant'), suggestions: ['ii-salary']}
 				],
 				attachments: [],
 				generation: {messageId: 'g1', query: 'Capitale ?', replaceMessageId: 'a2'}
@@ -292,6 +292,7 @@ describe('ChatStore', () => {
 		expect(ragService.resume).toHaveBeenCalledWith('c1', 'g1');
 		expect(store.messages().map(m => m.message)).toEqual(['Bonjour', 'Salut', 'Capitale ?', '']);
 		expect(store.messages().at(-1).generationId).toBe('g1');
+		expect(store.suggestions()).not.toContainEqual(expect.objectContaining({action: 'ii-salary'}));
 		expect(store.isGenerating()).toBe(true);
 
 		emit(ev.text('Paris'), ev.done('g1'));

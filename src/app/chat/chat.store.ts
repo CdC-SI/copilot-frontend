@@ -327,6 +327,7 @@ export class ChatStore {
 		const question = this.manager.addMessage(conversationId, ChatMessageSource.USER, query);
 		const answer = this.manager.addMessage(conversationId, ChatMessageSource.LLM, '', false, false);
 		this.manager.patchMessage(conversationId, answer.clientId, {generationId: messageId});
+		this.suggestionService.clearSpecificSuggestions();
 		const target = {conversationId, questionId: question.clientId, answerId: answer.clientId};
 		this.generation.resume(target, messageId, this.streamingCallbacks(target));
 	}

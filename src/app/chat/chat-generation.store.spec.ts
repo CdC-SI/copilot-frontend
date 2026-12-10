@@ -246,7 +246,17 @@ describe('ChatGenerationStore', () => {
 			emit(ev.start('g1'), ev.text('Sal'));
 			conversationService.getConversation.mockReturnValue(
 				of({
-					messages: [{messageId: 'g1', conversationId: CONVERSATION, message: 'Salut complet', role: 'assistant', timestamp: new Date(), language: 'fr'}],
+					messages: [
+						{
+							messageId: 'g1',
+							conversationId: CONVERSATION,
+							message: 'Salut complet',
+							role: 'assistant',
+							timestamp: new Date(),
+							language: 'fr',
+							suggestions: ['ii-salary']
+						}
+					],
 					attachments: []
 				})
 			);
@@ -257,6 +267,7 @@ describe('ChatGenerationStore', () => {
 
 			expect(conversationService.getConversation).toHaveBeenCalledWith(CONVERSATION);
 			expect(answerOf(target)).toEqual(expect.objectContaining({id: 'g1', message: 'Salut complet', isCompleted: true}));
+			expect(TestBed.inject(ChatSuggestionService).getSpecificSuggestions()).toEqual([{text: 'action_suggestions.ii-salary', action: 'ii-salary'}]);
 			expect(store.isGenerating()).toBe(false);
 			expect(closed).toHaveBeenCalled();
 		});
