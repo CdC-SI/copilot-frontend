@@ -41,6 +41,8 @@ export class DossierStore {
 	private openRequest?: Subscription;
 	/** Volet à rétablir à la fermeture de la visionneuse (source ouverte depuis le chat sur écran étroit). */
 	private paneBeforeViewer: DossierPane | null = null;
+	/** Volet affiché au chargement du dossier : les documents, sauf après `attach` (la question en cours reste visible). */
+	private paneOnLoad: DossierPane = 'documents';
 
 	constructor() {
 		effect(() => {
@@ -50,29 +52,30 @@ export class DossierStore {
 		});
 	}
 
-	/** Ouvre le dossier dans une nouvelle conversation, une fois le NAVS épinglé (accepté par le backend) ; `opened` : succès. */
-	open(navs: string, opened?: () => void): void {
-		const conversationId = uuidv4();
-		this.openRequest?.unsubscribe();
-		this.opening.set(true);
-		this.openError.set(null);
-		this.openRequest = this.service
-			.pin(conversationId, navs)
-			.pipe(finalize(() => this.opening.set(false)))
-			.subscribe({
-				next: dossier => {
-					this.chat.newChat();
-					this.conversations.ensureCurrent('', conversationId);
-					this.conversations.setNavs(conversationId, dossier.navs);
-					opened?.();
-				},
-				error: error => this.openError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error))
-			});
+	/**
+	 * Ouvre le dossier dans une nouvelle conversation, une fois le NAVS épinglé (accepté par le backend) ; `opened` : succès.
+	 * La souscription rendue permet d'abandonner cette ouverture seulement (sans effet si une autre demande l'a remplacée).
+	 */
+	open(navs: string, opened?: () => void): Subscription {
+		return this.pin(uuidv4(), navs, conversationId => {
+			this.chat.newChat();
+			this.conversations.ensureCurrent('', conversationId);
+			opened?.();
+		});
 	}
 
-	/** Abandonne l'ouverture en cours (saisie refermée avant la réponse du backend). */
-	cancelOpening(): void {
-		this.openRequest?.unsubscribe();
+	/**
+	 * Épingle le dossier à la conversation courante, réservée dès la demande (une pièce jointe envoyée entre-temps s'y
+	 * rattache) : la saisie en cours est conservée ; `attached` : succès, conversation toujours affichée.
+	 */
+	attach(navs: string, attached?: () => void): void {
+		const conversationId = this.conversations.ensureCurrent('');
+		this.pin(conversationId, navs, () => {
+			// Conversation quittée entre-temps : le dossier lui reste attaché (historique), sans qu'elle redevienne courante.
+			if (this.conversationId() !== conversationId) return;
+			this.paneOnLoad = 'chat';
+			attached?.();
+		});
 	}
 
 	/** Retire le dossier : la conversation reste ouverte, en mode classique (échec : notification générique d'Oblique). */
@@ -109,11 +112,29 @@ export class DossierStore {
 		this.load(this.conversationId(), this.navs());
 	}
 
+	/** Épingle le NAVS ; accepté, `pinned` prépare l'affichage puis la conversation, si elle est courante, passe en mode Dossier. */
+	private pin(conversationId: string, navs: string, pinned: (conversationId: string) => void): Subscription {
+		this.openRequest?.unsubscribe();
+		this.opening.set(true);
+		this.openError.set(null);
+		return (this.openRequest = this.service
+			.pin(conversationId, navs)
+			.pipe(finalize(() => this.opening.set(false)))
+			.subscribe({
+				next: dossier => {
+					pinned(conversationId);
+					this.conversations.setNavs(conversationId, dossier.navs);
+				},
+				error: error => this.openError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error))
+			}));
+	}
+
 	private load(conversationId: string | null, navs: string | null): void {
 		this.cancel();
 		this.person.set(LOADING);
 		this.documents.set(LOADING);
-		this.pane.set('documents');
+		this.pane.set(this.paneOnLoad);
+		this.paneOnLoad = 'documents';
 		this.paneBeforeViewer = null;
 		if (!conversationId || !navs) return;
 		this.track(this.service.person(conversationId), {

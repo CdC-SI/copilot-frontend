@@ -8,6 +8,51 @@
 		width: 90%;
 	}
 
+	// NAVS détecté dans la question : proposition d'épingler son dossier, au-dessus de la saisie.
+	.dossier-detected {
+		width: var(--zco-composer-width, 60%);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 6px;
+	}
+
+	.dossier-detected-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 12px;
+		border: 1px solid palette.$ob-blue-100;
+		border-radius: 16px;
+		background: palette.$ob-white;
+		color: palette.$ob-blue-900;
+		font: inherit;
+		font-size: 0.85rem;
+		cursor: pointer;
+
+		mat-icon {
+			width: 18px;
+			height: 18px;
+			font-size: 18px;
+		}
+
+		&:hover:not(:disabled),
+		&:focus-visible {
+			border-color: palette.$ob-blue-700;
+		}
+
+		&:disabled {
+			cursor: progress;
+			opacity: 0.6;
+		}
+	}
+
+	.dossier-detected-error {
+		font-size: 0.8rem;
+		color: palette.$ob-red-700;
+	}
+
 	// Carte de saisie alignée sur la colonne des messages (60 % de la largeur, cf. .message-container).
 	.composer {
 		flex-shrink: 0;

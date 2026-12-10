@@ -67,6 +67,14 @@ describe('ChatHistoryComponent', () => {
 		expect(headings()).toEqual([]);
 	});
 
+	it('marque les conversations portant un dossier de leur NAVS', () => {
+		render([aChatTitle({conversationId: 'c1', title: 'Muster', timestamp: now, navs: '756.1234.5678.97'}), ...titles().slice(1)]);
+
+		const dossiers = el().querySelectorAll('.history-item-dossier');
+		expect(dossiers).toHaveLength(1);
+		expect(items()[0].querySelector('.history-item-dossier').textContent.replace(/\s+/g, ' ').trim()).toBe('dossier.title 756.1234.5678.97');
+	});
+
 	describe('groupes repliables', () => {
 		const toggles = (): HTMLButtonElement[] => Array.from(el().querySelectorAll('.history-group-toggle'));
 

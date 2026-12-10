@@ -3,7 +3,10 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	ElementRef,
+	Injector,
 	OnDestroy,
+	afterNextRender,
+	computed,
 	effect,
 	inject,
 	signal,
@@ -20,14 +23,22 @@ import {ChatMessageSource} from '../../shared/model/chat-message';
 import {ChatMessageComponent} from '../../shared/components/chat-message/chat-message.component';
 import {ChatScrollRequest} from '../chat.models';
 import {ChatStore} from '../chat.store';
+import {DossierOpenerComponent} from '../dossier/dossier-opener/dossier-opener.component';
+import {DossierStore} from '../dossier/dossier.store';
 
-/** Fil de la conversation : messages, état vide et défilement vers la dernière question. */
+/**
+ * Fil de la conversation : messages, état vide et défilement vers la dernière question. L'état vide propose d'ouvrir un
+ * dossier, ou des exemples propres au dossier en mode Dossier.
+ */
+const CHAT_EXAMPLES = ['chat.empty.example.1', 'chat.empty.example.2', 'chat.empty.example.3', 'chat.empty.example.4'];
+const DOSSIER_EXAMPLES = ['dossier.empty.example.1', 'dossier.empty.example.2', 'dossier.empty.example.3'];
+
 @Component({
 	selector: 'zco-chat-timeline',
 	templateUrl: './chat-timeline.component.html',
 	styleUrl: './chat-timeline.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [NgClass, ChatMessageComponent, MatMiniFabButton, MatIcon, TranslatePipe]
+	imports: [NgClass, ChatMessageComponent, DossierOpenerComponent, MatMiniFabButton, MatIcon, TranslatePipe]
 })
 export class ChatTimelineComponent implements AfterViewInit, OnDestroy {
 	readonly showScrollToLastMessage = signal(false);
@@ -36,12 +47,17 @@ export class ChatTimelineComponent implements AfterViewInit, OnDestroy {
 	 * la question en haut du fil, 0 si le tour remplit le fil ou si la conversation vient d'être ouverte.
 	 */
 	readonly bottomSpacerHeight = signal(0);
+	/** Saisie du NAVS dépliée dans l'état vide. */
+	readonly openingDossier = signal(false);
 	/** Exemples de l'état vide : ils pré-remplissent la saisie. */
-	readonly exampleKeys = ['chat.empty.example.1', 'chat.empty.example.2', 'chat.empty.example.3', 'chat.empty.example.4'];
+	readonly exampleKeys = computed(() => (this.dossier.active() ? DOSSIER_EXAMPLES : CHAT_EXAMPLES));
 	protected readonly store = inject(ChatStore);
+	protected readonly dossier = inject(DossierStore);
 	protected readonly ChatMessageSource = ChatMessageSource;
 	private readonly messageContainer = viewChild<ElementRef<HTMLElement>>('messageContainer');
 	private readonly messageElements = viewChildren<ElementRef<HTMLElement>>('messageEl');
+	private readonly dossierToggle = viewChild<ElementRef<HTMLButtonElement>>('dossierToggle');
+	private readonly injector = inject(Injector);
 	private scrollVisibilityPending = false;
 	private layoutObserver?: ResizeObserver;
 	private pinLastTurn = false;
@@ -70,6 +86,12 @@ export class ChatTimelineComponent implements AfterViewInit, OnDestroy {
 		this.store.closeForm();
 		this.store.searchCtrl.setValue(text);
 		this.store.focusRequests.next();
+	}
+
+	/** Saisie refermée : le focus revient au bouton après une annulation (le dossier ouvert, il va au chat). */
+	closeOpener(reason: 'cancelled' | 'opened'): void {
+		this.openingDossier.set(false);
+		if (reason === 'cancelled') afterNextRender(() => this.dossierToggle()?.nativeElement.focus(), {injector: this.injector});
 	}
 
 	updateScrollButtonVisibility(): void {

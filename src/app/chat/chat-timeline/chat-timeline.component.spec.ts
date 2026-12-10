@@ -1,5 +1,6 @@
 import {Component, input, output, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
 import {FormControl} from '@angular/forms';
 import {MatIcon} from '@angular/material/icon';
 import {provideTranslateService} from '@ngx-translate/core';
@@ -8,6 +9,8 @@ import {ChatMessageComponent} from '../../shared/components/chat-message/chat-me
 import {ChatMessage, ChatMessageSource} from '../../shared/model/chat-message';
 import {ChatScrollRequest} from '../chat.models';
 import {ChatStore} from '../chat.store';
+import {DossierOpenerComponent} from '../dossier/dossier-opener/dossier-opener.component';
+import {DossierStore} from '../dossier/dossier.store';
 import {ChatTimelineComponent} from './chat-timeline.component';
 
 @Component({selector: 'zco-chat-message', template: '{{ message().message }}'})
@@ -22,6 +25,11 @@ class ChatMessageStubComponent {
 	readonly editQuestion = output<string>();
 	readonly stop = output<void>();
 	readonly toolApproval = output<boolean>();
+}
+
+@Component({selector: 'zco-dossier-opener', template: ''})
+class DossierOpenerStubComponent {
+	readonly closed = output<'cancelled' | 'opened'>();
 }
 
 @Component({selector: 'mat-icon', template: ''})
@@ -41,6 +49,7 @@ describe('ChatTimelineComponent', () => {
 	let fixture: ComponentFixture<ChatTimelineComponent>;
 	let component: ChatTimelineComponent;
 	let store: ReturnType<typeof createStore>;
+	let dossier: {active: ReturnType<typeof signal<boolean>>};
 	let resizeCallbacks: (() => void)[];
 	let observed: Element[];
 	let disconnect: jest.Mock;
@@ -48,6 +57,7 @@ describe('ChatTimelineComponent', () => {
 	const createStore = () => ({
 		messages: signal<ChatMessage[]>([]),
 		userFirstName: signal<string | null>(null),
+		isRegistered: signal(true),
 		currentConversation: signal<{conversationId: string} | null>({conversationId: 'c1'}),
 		scrollRequests: new Subject<ChatScrollRequest>(),
 		focusRequests: new Subject<void>(),
@@ -99,10 +109,14 @@ describe('ChatTimelineComponent', () => {
 		observed = [];
 		disconnect = jest.fn();
 		store = createStore();
-		TestBed.configureTestingModule({imports: [ChatTimelineComponent], providers: [provideTranslateService(), {provide: ChatStore, useValue: store}]});
+		dossier = {active: signal(false)};
+		TestBed.configureTestingModule({
+			imports: [ChatTimelineComponent],
+			providers: [provideTranslateService(), {provide: ChatStore, useValue: store}, {provide: DossierStore, useValue: dossier}]
+		});
 		TestBed.overrideComponent(ChatTimelineComponent, {
-			remove: {imports: [ChatMessageComponent, MatIcon]},
-			add: {imports: [ChatMessageStubComponent, MatIconStubComponent]}
+			remove: {imports: [ChatMessageComponent, DossierOpenerComponent, MatIcon]},
+			add: {imports: [ChatMessageStubComponent, DossierOpenerStubComponent, MatIconStubComponent]}
 		});
 		fixture = TestBed.createComponent(ChatTimelineComponent);
 		component = fixture.componentInstance;
@@ -134,6 +148,56 @@ describe('ChatTimelineComponent', () => {
 			expect(store.closeForm).toHaveBeenCalled();
 			expect(store.searchCtrl.value).toBe('chat.empty.example.2');
 			expect(focus).toHaveBeenCalledTimes(1);
+		});
+
+		it('propose en mode Dossier des exemples propres au dossier, sans ouverture de dossier', () => {
+			dossier.active.set(true);
+			fixture.detectChanges();
+
+			const chips = Array.from(el().querySelectorAll('.example-chip'), chip => chip.textContent.trim());
+			expect(chips).toEqual(['dossier.empty.example.1', 'dossier.empty.example.2', 'dossier.empty.example.3']);
+			expect(el().querySelector('.empty-subtitle').textContent.trim()).toBe('dossier.empty.subtitle');
+			expect(el().querySelector('.empty-dossier')).toBeNull();
+		});
+
+		describe('ouverture d’un dossier', () => {
+			const toggle = (): HTMLButtonElement | null => el().querySelector('.empty-dossier');
+			const opener = (): DossierOpenerStubComponent | undefined =>
+				fixture.debugElement.query(By.directive(DossierOpenerStubComponent))?.componentInstance as DossierOpenerStubComponent | undefined;
+
+			beforeEach(() => {
+				document.body.appendChild(el());
+				toggle().click();
+				fixture.detectChanges();
+			});
+
+			afterEach(() => el().remove());
+
+			it('déplie la saisie du NAVS à la place du bouton, et rend le focus au bouton après une annulation', () => {
+				expect(toggle()).toBeNull();
+
+				opener().closed.emit('cancelled');
+				fixture.detectChanges();
+
+				expect(opener()).toBeUndefined();
+				expect(document.activeElement).toBe(toggle());
+			});
+
+			it('laisse le focus au chat une fois le dossier ouvert', () => {
+				opener().closed.emit('opened');
+				fixture.detectChanges();
+
+				expect(toggle()).not.toBeNull();
+				expect(document.activeElement).not.toBe(toggle());
+			});
+
+			it('n’est pas proposée aux non-inscrits', () => {
+				store.isRegistered.set(false);
+				fixture.detectChanges();
+
+				expect(opener()).toBeUndefined();
+				expect(toggle()).toBeNull();
+			});
 		});
 	});
 

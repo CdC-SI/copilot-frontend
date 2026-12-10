@@ -258,6 +258,12 @@
   "dossier.document.summarizeAbout": "Riassumi questo documento: {{title}}",
   "dossier.document.summarizePrompt": "Riassumi il documento «{{title}}» del {{date}} (identificativo {{id}}).",
   "dossier.document.summarizePromptNoDate": "Riassumi il documento «{{title}}» (identificativo {{id}}).",
+  "dossier.detected": "Aprire il dossier {{navs}}",
+  "dossier.empty.open": "Lavorare sul dossier di un assicurato",
+  "dossier.empty.subtitle": "Che cosa desidera sapere su questo dossier?",
+  "dossier.empty.example.1": "Quali documenti sono stati ricevuti di recente?",
+  "dossier.empty.example.2": "Riassumi l’ultima decisione del dossier",
+  "dossier.empty.example.3": "Quali decisioni figurano in questo dossier?",
   "add.attachments": "Aggiungi allegati",
   "attachment.uploading": "Caricamento in corso...",
   "attachment.cancel": "Annulla il caricamento",
@@ -279,12 +285,10 @@
   "chat.stream.error.conflict": "In questa conversazione è già in corso la generazione di una risposta. Attenda e riprovi.",
   "chat.stream.error.not-replaceable": "Questa risposta non può più essere rigenerata perché la conversazione è cambiata. Ricarichi la conversazione e riprovi.",
 
-
   "chat.generation.stop": "Interrompere la generazione",
   "chat.generation.stop.shortcut": "Interrompere la generazione (Esc)",
   "chat.generation.stop.inline": "Interrompi",
   "chat.generation.stopping": "Interruzione in corso…",
-
 
   "chat.answer.interrupted": "Risposta interrotta",
   "chat.answer.copy.sources": "Fonti:",
@@ -292,15 +296,11 @@
   "chat.citation.unknown": "Fonte {{n}}",
   "chat.citation.hint": "Fare clic per visualizzare la fonte",
 
-
   "chat.answer.regenerate": "Rigenerare la risposta",
-
 
   "chat.question.edit": "Modificare la domanda",
 
-
   "chat.question.edit.submit": "Inviare la domanda modificata",
-
 
   "chat.question.edit.cancel": "Annullare la modifica",
   "chat.tools.steps.aria": "Fasi di ricerca dell’assistente",

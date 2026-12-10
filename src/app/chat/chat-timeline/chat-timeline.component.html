@@ -10,15 +10,25 @@
 						{{ "chat.empty.greeting.anonymous" | translate }}
 					}
 				</h2>
-				<p class="empty-subtitle">{{ "chat.empty.subtitle" | translate }}</p>
+				<p class="empty-subtitle">{{ (dossier.active() ? "dossier.empty.subtitle" : "chat.empty.subtitle") | translate }}</p>
 				<ul class="empty-examples" [attr.aria-label]="'chat.empty.examples.label' | translate">
-					@for (key of exampleKeys; track key) {
+					@for (key of exampleKeys(); track key) {
 						@let example = key | translate;
 						<li>
 							<button type="button" class="example-chip" (click)="useExample(example)">{{ example }}</button>
 						</li>
 					}
 				</ul>
+				@if (store.isRegistered() && !dossier.active()) {
+					@if (openingDossier()) {
+						<zco-dossier-opener class="empty-dossier-opener" (closed)="closeOpener($event)"></zco-dossier-opener>
+					} @else {
+						<button #dossierToggle type="button" class="empty-dossier" (click)="openingDossier.set(true)">
+							<mat-icon svgIcon="folder_open" aria-hidden="true"></mat-icon>
+							<span>{{ "dossier.empty.open" | translate }}</span>
+						</button>
+					}
+				}
 			</div>
 		} @else {
 			<div class="message-spacer"></div>

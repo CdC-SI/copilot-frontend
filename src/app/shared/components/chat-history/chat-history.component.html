@@ -30,9 +30,18 @@
 						@if (editingTitle !== title) {
 							<div class="history-item-body" (click)="titleSelected(title)">
 								<span class="history-item-title">{{ title.title }}</span>
-								<span class="history-item-date">{{
-									title.timestamp | date: (group.period === "today" || group.period === "yesterday" ? "HH:mm" : "d MMM, HH:mm")
-								}}</span>
+								<span class="history-item-meta">
+									@if (title.navs) {
+										<span class="history-item-dossier">
+											<mat-icon svgIcon="folder_open" aria-hidden="true"></mat-icon>
+											<span class="cdk-visually-hidden">{{ "dossier.title" | translate }}</span>
+											{{ title.navs }}
+										</span>
+									}
+									<span class="history-item-date">{{
+										title.timestamp | date: (group.period === "today" || group.period === "yesterday" ? "HH:mm" : "d MMM, HH:mm")
+									}}</span>
+								</span>
 							</div>
 							<div class="actions">
 								<button mat-icon-button (click)="startRename(title, $event)" [attr.aria-label]="'chat.history.rename' | translate">

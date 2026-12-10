@@ -7,6 +7,17 @@
 		(closeForm)="store.closeForm()"
 	></zco-dynamic-form>
 }
+@if (detectedNavs(); as navs) {
+	<div class="dossier-detected">
+		<button type="button" class="dossier-detected-chip" [disabled]="dossier.opening() || store.isUploading()" (click)="attach(navs)">
+			<mat-icon svgIcon="folder_open" aria-hidden="true"></mat-icon>
+			<span>{{ "dossier.detected" | translate: { navs: navs } }}</span>
+		</button>
+		@if (dossier.openError(); as error) {
+			<span class="dossier-detected-error" role="alert">{{ "dossier.save." + error | translate }}</span>
+		}
+	</div>
+}
 @if (store.isRegistered() && !store.activeForm()) {
 	<zco-action-suggestions [suggestions]="store.suggestions()" (actionSelected)="store.handleSuggestionAction($event)"> </zco-action-suggestions>
 }
@@ -25,7 +36,7 @@
 				(optionSelected)="store.selectOption($event)"
 				(inputChange)="store.setCommandMode($event)"
 				(attachmentsSelected)="store.addAttachments($event)"
-				(submitMessage)="store.send()"
+				(submitMessage)="send()"
 			/>
 			@if (store.isGenerating()) {
 				<button
@@ -46,8 +57,8 @@
 					class="composer-action"
 					mat-icon-button
 					[obButton]="'primary'"
-					(click)="store.send()"
-					[disabled]="!store.canSend()"
+					(click)="send()"
+					[disabled]="!store.canSend() || dossier.opening()"
 					[attr.aria-label]="'chat.composer.send' | translate"
 					[matTooltip]="'chat.composer.send' | translate"
 				>

@@ -1,5 +1,5 @@
-import {ChangeDetectionStrategy, Component, afterNextRender, effect, inject, viewChild} from '@angular/core';
-import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, viewChild} from '@angular/core';
+import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormsModule, ReactiveFormsModule} from '@angular/forms';
 import {MatIconButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
@@ -9,11 +9,16 @@ import {ObButtonDirective, ObIconButtonDirective} from '@oblique/oblique';
 import {ActionSuggestionsComponent} from '../../shared/components/action-suggestions/action-suggestions.component';
 import {AutocompleteInputComponent} from '../../shared/components/autocomplete-input/autocomplete-input.component';
 import {DynamicFormComponent} from '../../shared/components/dynamic-form/dynamic-form.component';
+import {findNavs} from '../../shared/utils/navs';
 import {AutocompleteType} from '../services';
 import {ChatStore} from '../chat.store';
+import {DossierStore} from '../dossier/dossier.store';
 import {ChatAttachmentsComponent} from './chat-attachments/chat-attachments.component';
 
-/** Zone de saisie : formulaire dynamique, suggestions, question (FAQ, commandes), Stop, pièces jointes et avertissement IA. */
+/**
+ * Zone de saisie : formulaire dynamique, suggestions, question (FAQ, commandes), Stop, pièces jointes et avertissement IA.
+ * Hors mode Dossier, un NAVS valide dans la question propose d'épingler son dossier à la conversation.
+ */
 @Component({
 	selector: 'zco-chat-composer',
 	templateUrl: './chat-composer.component.html',
@@ -36,7 +41,16 @@ import {ChatAttachmentsComponent} from './chat-attachments/chat-attachments.comp
 })
 export class ChatComposerComponent {
 	protected readonly store = inject(ChatStore);
+	protected readonly dossier = inject(DossierStore);
+	/** NAVS détecté dans la question, hors mode Dossier et formulaire dynamique, pour un utilisateur inscrit. */
+	protected readonly detectedNavs = computed(() => {
+		const question: unknown = this.question();
+		return this.store.isRegistered() && !this.dossier.active() && !this.store.activeForm() && typeof question === 'string' ? findNavs(question) : null;
+	});
+	private readonly question = toSignal(this.store.searchCtrl.valueChanges, {initialValue: this.store.searchCtrl.value});
 	private readonly input = viewChild(AutocompleteInputComponent);
+	private readonly injector = inject(Injector);
+	private readonly destroyRef = inject(DestroyRef);
 	private wasGenerating = false;
 
 	constructor() {
@@ -51,6 +65,18 @@ export class ChatComposerComponent {
 	}
 
 	readonly searchOptionLabelFn = (option: AutocompleteType): string => this.store.optionLabel(option);
+
+	/** Pas d'envoi pendant l'ouverture d'un dossier : la question irait dans une autre conversation que le dossier. */
+	protected send(): void {
+		if (!this.dossier.opening()) this.store.send();
+	}
+
+	/** Dossier épinglé : la puce disparaît, le focus revient à la question (affichée une fois le mode Dossier rendu), page toujours ouverte. */
+	protected attach(navs: string): void {
+		this.dossier.attach(navs, () => {
+			if (!this.destroyRef.destroyed) afterNextRender(() => this.focusInput(), {injector: this.injector});
+		});
+	}
 
 	/** Donne le focus à la saisie, sauf si l'utilisateur est en train d'écrire dans un autre champ. */
 	private focusInput(): void {

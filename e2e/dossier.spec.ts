@@ -3,6 +3,7 @@ import {expect, test} from './support/mock-backend';
 import {ChatPage} from './support/chat-page';
 import {textPdf} from './support/pdf';
 import {answerTurn, streamEvents} from '../src/testing/stream-events';
+import {aChatTitle, aConversation} from '../src/testing/fixtures';
 import type {DossierDocument} from '../src/app/shared/model/dossier';
 
 test.describe('Mode Dossier', () => {
@@ -220,5 +221,75 @@ test.describe('Mode Dossier', () => {
 		await expect(viewer).toHaveCount(0);
 		await expect(panes.getByRole('button', {name: 'Conversation'})).toHaveAttribute('aria-pressed', 'true');
 		await expect(citation).toBeFocused();
+	});
+
+	test('propose d’ouvrir le dossier d’un NAVS saisi, en gardant la question', async ({page, backend}) => {
+		const chat = new ChatPage(page);
+		await chat.open();
+		const detected = page.getByRole('button', {name: 'Ouvrir le dossier 756.1234.5678.97'});
+
+		await chat.composer.fill('Quelles décisions pour 756.1234.5678.98 ?');
+		await expect(detected).toHaveCount(0);
+		await chat.composer.fill('Quelles décisions pour 7561234567897 ?');
+		await detected.click();
+
+		await expect(page.getByRole('heading', {name: 'Muster Anna'})).toBeVisible();
+		await expect(chat.composer).toHaveValue('Quelles décisions pour 7561234567897 ?');
+		await expect(chat.composer).toBeFocused();
+		await expect(detected).toHaveCount(0);
+		expect(backend.requestsTo('PUT', /\/dossier$/)[0].body).toEqual({navs: '756.1234.5678.97'});
+
+		backend.reply(...answerTurn('Une décision de rente.'));
+		await chat.sendButton.click();
+		await expect(chat.answers.last()).toContainText('Une décision de rente.');
+		expect(backend.dossiers.get(backend.chatRequests[0].conversationId!)).toBe('756.1234.5678.97');
+	});
+
+	test('sur écran étroit, le dossier épinglé depuis la saisie garde la conversation affichée', async ({page}) => {
+		await page.setViewportSize({width: 1000, height: 800});
+		const chat = new ChatPage(page);
+		await chat.open();
+
+		await chat.composer.fill('Rente de 756.1234.5678.97 ?');
+		await page.getByRole('button', {name: 'Ouvrir le dossier 756.1234.5678.97'}).click();
+
+		const panes = page.getByRole('group', {name: 'Affichage du dossier'});
+		await expect(panes.getByRole('button', {name: 'Conversation'})).toHaveAttribute('aria-pressed', 'true');
+		await expect(chat.composer).toBeFocused();
+		await expect(documents(page)).toBeHidden();
+	});
+
+	test('ouvre un dossier depuis l’écran d’accueil, avec des exemples propres au dossier', async ({page}) => {
+		const chat = new ChatPage(page);
+		await chat.open();
+		const door = chat.timeline.getByRole('button', {name: 'Travailler sur le dossier d’un assuré'});
+
+		await door.click();
+		await chat.timeline.getByRole('textbox', {name: 'Numéro AVS'}).press('Escape');
+		await expect(door).toBeFocused();
+
+		await door.click();
+		await chat.timeline.getByRole('textbox', {name: 'Numéro AVS'}).fill('756.1234.5678.97');
+		await chat.timeline.getByRole('button', {name: 'Ouvrir le dossier', exact: true}).click();
+
+		await expect(page.getByRole('heading', {name: 'Muster Anna'})).toBeVisible();
+		await expect(door).toHaveCount(0);
+		await expect(chat.timeline.getByText('Que souhaitez-vous savoir sur ce dossier ?')).toBeVisible();
+		await chat.timeline.getByRole('button', {name: 'Résume la dernière décision du dossier'}).click();
+		await expect(chat.composer).toHaveValue('Résume la dernière décision du dossier');
+	});
+
+	test('signale les conversations d’un dossier dans l’historique et les rouvre en mode Dossier', async ({page, backend}) => {
+		backend.titles = [aChatTitle({conversationId: 'c1', title: 'Rente de Mme Muster', timestamp: new Date()})];
+		backend.conversations.set('c1', aConversation('c1', 'Quelle rente ?', 'Une rente de vieillesse.'));
+		backend.dossiers.set('c1', '756.1234.5678.97');
+		const chat = new ChatPage(page);
+		await chat.open();
+
+		await expect(chat.historyItem('Rente de Mme Muster')).toContainText('Dossier 756.1234.5678.97');
+		await chat.openConversation('Rente de Mme Muster');
+
+		await expect(page.getByRole('heading', {name: 'Muster Anna'})).toBeVisible();
+		await expect(chat.answers.last()).toContainText('Une rente de vieillesse.');
 	});
 });
