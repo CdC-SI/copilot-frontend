@@ -80,7 +80,9 @@
 		padding: 6px 8px !important;
 		border-radius: 10px;
 		border-left: 3px solid transparent;
-		transition: background-color 0.15s ease, box-shadow 0.15s ease;
+		transition:
+			background-color 0.15s ease,
+			box-shadow 0.15s ease;
 	}
 
 	.title {
@@ -116,6 +118,29 @@
 		text-overflow: ellipsis;
 		font-size: 0.88rem;
 		line-height: 1.3;
+	}
+
+	.history-item-meta {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	// Conversation portant un dossier : icône et NAVS avant la date.
+	.history-item-dossier {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		font-size: 0.7rem;
+		color: palette.$ob-blue-700;
+		white-space: nowrap;
+
+		mat-icon {
+			width: 14px;
+			height: 14px;
+			font-size: 14px;
+		}
 	}
 
 	.history-item-date {
@@ -166,12 +191,14 @@
 				background-color: rgba(0, 0, 0, 0.04);
 			}
 
-			&:first-child:hover {  // edit button
+			&:first-child:hover {
+				// edit button
 				background-color: #908e8e;
 				color: #000000;
 			}
 
-			&:last-child:hover {   // delete button
+			&:last-child:hover {
+				// delete button
 				background-color: #ffebee;
 				color: #d32f2f;
 			}
@@ -179,7 +206,7 @@
 	}
 
 	input {
-		position: static;       // Changed from relative to avoid event blocking
+		position: static; // Changed from relative to avoid event blocking
 		z-index: 1000;
 		width: 100%;
 		flex: 1;
@@ -192,11 +219,11 @@
 		font-family: inherit;
 		border-bottom: 1px solid palette.$ob-secondary-500;
 		outline: none;
-		height: auto;           // Changed from fixed height
-		min-height: 24px;      // Added min-height
+		height: auto; // Changed from fixed height
+		min-height: 24px; // Added min-height
 		line-height: 24px;
 		box-sizing: border-box;
-		pointer-events: all;    // Added to ensure events are captured
+		pointer-events: all; // Added to ensure events are captured
 
 		&:focus {
 			border-bottom: 2px solid palette.$ob-secondary-500;

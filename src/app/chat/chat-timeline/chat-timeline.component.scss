@@ -139,6 +139,40 @@
 		}
 	}
 
+	// Ouverture d'un dossier depuis l'accueil, sous les exemples.
+	.empty-dossier {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: 20px;
+		padding: 6px 12px;
+		border: none;
+		border-radius: 18px;
+		background: none;
+		color: palette.$ob-blue-700;
+		font: inherit;
+		font-size: 0.9rem;
+		cursor: pointer;
+
+		mat-icon {
+			width: 18px;
+			height: 18px;
+			font-size: 18px;
+		}
+
+		&:hover,
+		&:focus-visible {
+			background: palette.$ob-secondary-100;
+		}
+	}
+
+	.empty-dossier-opener {
+		display: block;
+		width: min(100%, 320px);
+		margin-top: 20px;
+		text-align: start;
+	}
+
 	.ia-avatar {
 		width: 20px;
 		height: fit-content;

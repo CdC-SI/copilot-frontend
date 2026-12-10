@@ -53,21 +53,15 @@ export class DossierStore {
 	/** Ouvre le dossier dans une nouvelle conversation, une fois le NAVS épinglé (accepté par le backend) ; `opened` : succès. */
 	open(navs: string, opened?: () => void): void {
 		const conversationId = uuidv4();
-		this.openRequest?.unsubscribe();
-		this.opening.set(true);
-		this.openError.set(null);
-		this.openRequest = this.service
-			.pin(conversationId, navs)
-			.pipe(finalize(() => this.opening.set(false)))
-			.subscribe({
-				next: dossier => {
-					this.chat.newChat();
-					this.conversations.ensureCurrent('', conversationId);
-					this.conversations.setNavs(conversationId, dossier.navs);
-					opened?.();
-				},
-				error: error => this.openError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error))
-			});
+		this.pin(conversationId, navs, () => {
+			this.chat.newChat();
+			opened?.();
+		});
+	}
+
+	/** Épingle le dossier à la conversation courante (créée si besoin) : la saisie en cours est conservée. */
+	attach(navs: string): void {
+		this.pin(this.conversationId() ?? uuidv4(), navs);
 	}
 
 	/** Abandonne l'ouverture en cours (saisie refermée avant la réponse du backend). */
@@ -104,6 +98,24 @@ export class DossierStore {
 
 	reload(): void {
 		this.load(this.conversationId(), this.navs());
+	}
+
+	/** Épingle le NAVS ; accepté, la conversation (`before` : préparée avant) passe en mode Dossier. */
+	private pin(conversationId: string, navs: string, before?: () => void): void {
+		this.openRequest?.unsubscribe();
+		this.opening.set(true);
+		this.openError.set(null);
+		this.openRequest = this.service
+			.pin(conversationId, navs)
+			.pipe(finalize(() => this.opening.set(false)))
+			.subscribe({
+				next: dossier => {
+					before?.();
+					this.conversations.ensureCurrent('', conversationId);
+					this.conversations.setNavs(conversationId, dossier.navs);
+				},
+				error: error => this.openError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error))
+			});
 	}
 
 	private load(conversationId: string | null, navs: string | null): void {

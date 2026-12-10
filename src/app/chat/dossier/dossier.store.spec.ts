@@ -211,6 +211,35 @@ describe('DossierStore', () => {
 		expect(service.pin).toHaveBeenCalledTimes(2);
 	});
 
+	it('épingle le dossier à la conversation courante, sans en changer', () => {
+		current.set({conversationId: 'c1'});
+
+		store.attach(NAVS);
+
+		expect(service.pin).toHaveBeenCalledWith('c1', NAVS);
+		expect(chat.newChat).not.toHaveBeenCalled();
+		expect(conversations.setNavs).toHaveBeenCalledWith('c1', NAVS);
+		expect(store.conversationId()).toBe('c1');
+		expect(store.active()).toBe(true);
+	});
+
+	it('épingle le dossier à une conversation créée si aucune n’est ouverte, et signale un échec', () => {
+		current.set(null);
+
+		store.attach(NAVS);
+
+		const id = service.pin.mock.calls[0][0];
+		expect(id).toEqual(expect.any(String));
+		expect(conversations.ensureCurrent).toHaveBeenCalledWith('', id);
+		expect(store.active()).toBe(true);
+
+		service.pin.mockReturnValue(throwError(() => httpError(503)));
+		current.set({conversationId: 'c2'});
+		store.attach(NAVS);
+		expect(store.openError()).toBe('unavailable');
+		expect(store.active()).toBe(false);
+	});
+
 	it('détache le dossier : la conversation reste ouverte, en mode classique', () => {
 		TestBed.tick();
 

@@ -10,6 +10,7 @@ import {ActionSuggestionsComponent} from '../../shared/components/action-suggest
 import {AutocompleteInputComponent} from '../../shared/components/autocomplete-input/autocomplete-input.component';
 import {DynamicFormComponent} from '../../shared/components/dynamic-form/dynamic-form.component';
 import {ChatStore} from '../chat.store';
+import {DossierStore} from '../dossier/dossier.store';
 import {ChatAttachmentsComponent} from './chat-attachments/chat-attachments.component';
 import {ChatComposerComponent} from './chat-composer.component';
 
@@ -38,6 +39,12 @@ class ChatAttachmentsStubComponent {}
 describe('ChatComposerComponent', () => {
 	let fixture: ComponentFixture<ChatComposerComponent>;
 	let store: ReturnType<typeof createStore>;
+	let dossier: {
+		active: ReturnType<typeof signal<boolean>>;
+		opening: ReturnType<typeof signal<boolean>>;
+		openError: ReturnType<typeof signal<string | null>>;
+		attach: jest.Mock;
+	};
 
 	const createStore = () => ({
 		activeForm: signal<{def: unknown; group: FormGroup} | null>(null),
@@ -68,7 +75,11 @@ describe('ChatComposerComponent', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
 		store = createStore();
-		TestBed.configureTestingModule({imports: [ChatComposerComponent], providers: [provideTranslateService(), {provide: ChatStore, useValue: store}]});
+		dossier = {active: signal(false), opening: signal(false), openError: signal<string | null>(null), attach: jest.fn()};
+		TestBed.configureTestingModule({
+			imports: [ChatComposerComponent],
+			providers: [provideTranslateService(), {provide: ChatStore, useValue: store}, {provide: DossierStore, useValue: dossier}]
+		});
 		// Oblique (`obButton`) observe `aria-describedby` et plante quand l'info-bulle le retire : retiré, sans incidence ici.
 		TestBed.overrideComponent(ChatComposerComponent, {
 			remove: {imports: [MatIcon, ObButtonDirective, ObIconButtonDirective, DynamicFormComponent, ActionSuggestionsComponent, ChatAttachmentsComponent]},
@@ -178,5 +189,54 @@ describe('ChatComposerComponent', () => {
 		expect(autocomplete()).toBeUndefined();
 		expect(child(ActionSuggestionsStubComponent)).toBeUndefined();
 		expect(child(ChatAttachmentsStubComponent)).toBeDefined();
+	});
+
+	describe('NAVS détecté', () => {
+		const chip = (): HTMLButtonElement => el().querySelector('.dossier-detected-chip');
+		const type = (text: string): void => {
+			store.searchCtrl.setValue(text);
+			fixture.detectChanges();
+		};
+
+		it('propose d’épingler le dossier du NAVS valide saisi, la question conservée', () => {
+			expect(chip()).toBeNull();
+
+			type('Rente de 756 1234 5678 97 ?');
+			chip().click();
+
+			expect(chip().textContent.trim()).toBe('dossier.detected');
+			expect(dossier.attach).toHaveBeenCalledWith('756.1234.5678.97');
+			expect(store.searchCtrl.value).toBe('Rente de 756 1234 5678 97 ?');
+		});
+
+		it('ne propose rien pour un NAVS invalide, en mode Dossier, sous un formulaire ou pour un non-inscrit', () => {
+			type('756.1234.5678.98');
+			expect(chip()).toBeNull();
+
+			type('756.1234.5678.97');
+			dossier.active.set(true);
+			fixture.detectChanges();
+			expect(chip()).toBeNull();
+
+			dossier.active.set(false);
+			store.activeForm.set({def: {}, group: new FormGroup({})});
+			fixture.detectChanges();
+			expect(chip()).toBeNull();
+
+			store.activeForm.set(null);
+			store.isRegistered.set(false);
+			fixture.detectChanges();
+			expect(chip()).toBeNull();
+		});
+
+		it('désactive la proposition pendant l’épinglage et en signale l’échec', () => {
+			type('756.1234.5678.97');
+			dossier.opening.set(true);
+			dossier.openError.set('unavailable');
+			fixture.detectChanges();
+
+			expect(chip().disabled).toBe(true);
+			expect(el().querySelector('[role="alert"]').textContent.trim()).toBe('dossier.save.unavailable');
+		});
 	});
 });

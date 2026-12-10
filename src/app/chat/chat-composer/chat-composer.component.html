@@ -7,6 +7,17 @@
 		(closeForm)="store.closeForm()"
 	></zco-dynamic-form>
 }
+@if (detectedNavs(); as navs) {
+	<div class="dossier-detected">
+		<button type="button" class="dossier-detected-chip" [disabled]="dossier.opening()" (click)="dossier.attach(navs)">
+			<mat-icon svgIcon="folder_open" aria-hidden="true"></mat-icon>
+			<span>{{ "dossier.detected" | translate: { navs: navs } }}</span>
+		</button>
+		@if (dossier.openError(); as error) {
+			<span class="dossier-detected-error" role="alert">{{ "dossier.save." + error | translate }}</span>
+		}
+	</div>
+}
 @if (store.isRegistered() && !store.activeForm()) {
 	<zco-action-suggestions [suggestions]="store.suggestions()" (actionSelected)="store.handleSuggestionAction($event)"> </zco-action-suggestions>
 }

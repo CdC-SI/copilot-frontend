@@ -258,6 +258,12 @@
   "dossier.document.summarizeAbout": "Dieses Dokument zusammenfassen: {{title}}",
   "dossier.document.summarizePrompt": "Fasse das Dokument «{{title}}» vom {{date}} (Kennung {{id}}) zusammen.",
   "dossier.document.summarizePromptNoDate": "Fasse das Dokument «{{title}}» (Kennung {{id}}) zusammen.",
+  "dossier.detected": "Dossier {{navs}} öffnen",
+  "dossier.empty.open": "Am Dossier einer versicherten Person arbeiten",
+  "dossier.empty.subtitle": "Was möchten Sie über dieses Dossier wissen?",
+  "dossier.empty.example.1": "Welche Dokumente sind kürzlich eingegangen?",
+  "dossier.empty.example.2": "Fasse den letzten Entscheid des Dossiers zusammen",
+  "dossier.empty.example.3": "Welche Entscheide sind in diesem Dossier enthalten?",
   "add.attachments": "Anhänge hinzufügen",
   "attachment.uploading": "Wird hochgeladen...",
   "attachment.cancel": "Hochladen abbrechen",
@@ -279,12 +285,10 @@
   "chat.stream.error.conflict": "In dieser Unterhaltung wird bereits eine Antwort generiert. Bitte warten Sie und versuchen Sie es erneut.",
   "chat.stream.error.not-replaceable": "Diese Antwort kann nicht mehr neu generiert werden, da sich die Unterhaltung geändert hat. Bitte laden Sie die Unterhaltung neu und versuchen Sie es erneut.",
 
-
   "chat.generation.stop": "Generierung stoppen",
   "chat.generation.stop.shortcut": "Generierung stoppen (Esc)",
   "chat.generation.stop.inline": "Stoppen",
   "chat.generation.stopping": "Wird gestoppt…",
-
 
   "chat.answer.interrupted": "Antwort unterbrochen",
   "chat.answer.copy.sources": "Quellen:",
@@ -292,15 +296,11 @@
   "chat.citation.unknown": "Quelle {{n}}",
   "chat.citation.hint": "Klicken, um die Quelle anzuzeigen",
 
-
   "chat.answer.regenerate": "Antwort neu generieren",
-
 
   "chat.question.edit": "Frage bearbeiten",
 
-
   "chat.question.edit.submit": "Bearbeitete Frage senden",
-
 
   "chat.question.edit.cancel": "Bearbeitung abbrechen",
   "chat.tools.steps.aria": "Rechercheschritte des Assistenten",
