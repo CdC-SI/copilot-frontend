@@ -39,9 +39,9 @@
 						{{ "dossier.documents.back" | translate }}
 					</button>
 					<zco-source-viewer-panel id="source-viewer-panel" class="dossier-viewer"></zco-source-viewer-panel>
-				} @else {
-					<zco-dossier-documents></zco-dossier-documents>
 				}
+				<!-- Liste conservée (masquée) pendant la lecture : le focus revient au document à la fermeture. -->
+				<zco-dossier-documents [class.documents-hidden]="viewer.isOpen()"></zco-dossier-documents>
 			</section>
 			@if (!narrow()) {
 				<div

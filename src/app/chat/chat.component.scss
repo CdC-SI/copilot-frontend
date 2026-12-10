@@ -149,6 +149,10 @@
 			min-height: 0;
 		}
 
+		.documents-hidden {
+			display: none;
+		}
+
 		.dossier-resizer {
 			grid-area: resizer;
 			width: 8px;

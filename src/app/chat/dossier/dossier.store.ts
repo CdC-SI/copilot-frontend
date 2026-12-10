@@ -68,6 +68,11 @@ export class DossierStore {
 			});
 	}
 
+	/** Abandonne l'ouverture en cours (saisie refermée avant la réponse du backend). */
+	cancelOpening(): void {
+		this.openRequest?.unsubscribe();
+	}
+
 	/** Retire le dossier : la conversation reste ouverte, en mode classique (échec : notification générique d'Oblique). */
 	detach(): void {
 		const conversationId = this.conversationId();

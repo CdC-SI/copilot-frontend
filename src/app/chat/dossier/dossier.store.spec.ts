@@ -161,6 +161,18 @@ describe('DossierStore', () => {
 		expect(chat.newChat).not.toHaveBeenCalled();
 	});
 
+	it('abandonne une ouverture en cours à la demande', () => {
+		const pending = new Subject<{navs: string}>();
+		service.pin.mockReturnValue(pending);
+		store.open(NAVS);
+
+		store.cancelOpening();
+
+		expect(pending.observed).toBe(false);
+		expect(store.opening()).toBe(false);
+		expect(chat.newChat).not.toHaveBeenCalled();
+	});
+
 	it('annule une ouverture en cours si une autre est demandée', () => {
 		const first = new Subject<{navs: string}>();
 		service.pin.mockReturnValueOnce(first);

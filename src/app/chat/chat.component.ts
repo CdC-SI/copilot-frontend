@@ -112,9 +112,9 @@ export class ChatComponent {
 			const active = this.dossier.active();
 			untracked(() => layout?.leftCollapsed.set(active));
 		});
-		// Une source ouverte depuis le chat (écran étroit) s'affiche dans le volet des documents.
+		// Chaque source ouverte depuis le chat (écran étroit) s'affiche dans le volet des documents.
 		effect(() => {
-			if (this.viewer.isOpen() && this.dossier.active()) untracked(() => this.dossier.pane.set('documents'));
+			if (this.viewer.target() && this.dossier.active()) untracked(() => this.dossier.pane.set('documents'));
 		});
 		const view = inject(DOCUMENT).defaultView;
 		effect(() => storeWidth(view, VIEWER_WIDTH_KEY, this.viewerWidth()));

@@ -11,6 +11,7 @@ describe('DossierOpenerComponent', () => {
 		opening: ReturnType<typeof signal<boolean>>;
 		openError: ReturnType<typeof signal<'invalid' | 'unavailable' | 'error' | null>>;
 		open: jest.Mock;
+		cancelOpening: jest.Mock;
 	};
 	let closed: jest.Mock;
 	const element = (): HTMLElement => fixture.nativeElement;
@@ -25,7 +26,8 @@ describe('DossierOpenerComponent', () => {
 		store = {
 			opening: signal(false),
 			openError: signal<'invalid' | 'unavailable' | 'error' | null>('error'),
-			open: jest.fn()
+			open: jest.fn(),
+			cancelOpening: jest.fn()
 		};
 		TestBed.configureTestingModule({
 			imports: [DossierOpenerComponent],
@@ -82,5 +84,21 @@ describe('DossierOpenerComponent', () => {
 		expect(stop).toHaveBeenCalled();
 		expect(closed).toHaveBeenCalledTimes(2);
 		expect(closed).toHaveBeenCalledWith('cancelled');
+	});
+
+	it('abandonne à sa fermeture l’ouverture qu’elle a demandée, si elle est en cours', () => {
+		store.opening.set(true);
+		fixture.destroy();
+		expect(store.cancelOpening).not.toHaveBeenCalled();
+		element().remove();
+
+		fixture = TestBed.createComponent(DossierOpenerComponent);
+		fixture.detectChanges();
+		store.opening.set(false);
+		submit('756.1234.5678.97');
+		store.opening.set(true);
+		fixture.destroy();
+
+		expect(store.cancelOpening).toHaveBeenCalledTimes(1);
 	});
 });

@@ -160,6 +160,11 @@ describe('ChatComponent', () => {
 		TestBed.tick();
 
 		expect(dossier.pane()).toBe('documents');
+
+		dossier.pane.set('chat');
+		viewer.open(aSource({documentId: 'doc-2'}));
+		TestBed.tick();
+		expect(dossier.pane()).toBe('documents');
 	});
 
 	describe('largeur du panneau des sources', () => {

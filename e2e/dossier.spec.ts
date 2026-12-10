@@ -93,14 +93,22 @@ test.describe('Mode Dossier', () => {
 		await documents(page).getByRole('searchbox', {name: 'Rechercher un document'}).fill('');
 
 		// Ouverture dans la visionneuse, à la place de la liste ; retour aux documents.
-		await documents(page).getByRole('button', {name: /Décision de rente/}).first().click();
+		await documents(page)
+			.getByRole('button', {name: /Décision de rente/})
+			.first()
+			.click();
 		const viewer = page.locator('zco-source-viewer-panel');
 		await expect(viewer.locator('#source-viewer-title')).toHaveText('Décision de rente.pdf');
 		await expect(viewer.getByText('Rente accordée')).toBeVisible();
-		await expect(documents(page)).toHaveCount(0);
+		await expect(documents(page)).toBeHidden();
 		await page.getByRole('button', {name: 'Documents', exact: true}).click();
 		await expect(viewer).toHaveCount(0);
 		await expect(rows).toHaveCount(2);
+		await expect(
+			documents(page)
+				.getByRole('button', {name: /Décision de rente/})
+				.first()
+		).toBeFocused();
 
 		// Question préparée dans la saisie, sans envoi.
 		await documents(page).getByRole('button', {name: 'Questionner ce document : Décision de rente'}).click();

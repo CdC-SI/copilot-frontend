@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, ElementRef, afterNextRender, inject, output, viewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, output, viewChild} from '@angular/core';
 import {AbstractControl, FormControl, ReactiveFormsModule, ValidationErrors, Validators} from '@angular/forms';
 import {MatButton} from '@angular/material/button';
 import {MatError, MatFormField, MatLabel} from '@angular/material/form-field';
@@ -11,7 +11,7 @@ const navsValidator = (control: AbstractControl<string>): ValidationErrors | nul
 
 /**
  * Saisie du NAVS pour ouvrir un dossier dans une nouvelle conversation. `closed` : annulation (bouton, Échap) ou dossier
- * ouvert.
+ * ouvert. Refermée avant la réponse du backend, elle abandonne l'ouverture qu'elle a demandée.
  */
 @Component({
 	selector: 'zco-dossier-opener',
@@ -25,10 +25,14 @@ export class DossierOpenerComponent {
 	readonly navsCtrl = new FormControl('', {nonNullable: true, validators: [Validators.required, navsValidator]});
 	protected readonly store = inject(DossierStore);
 	private readonly input = viewChild<ElementRef<HTMLInputElement>>('navsInput');
+	private submitted = false;
 
 	constructor() {
 		this.store.openError.set(null);
 		afterNextRender(() => this.input()?.nativeElement.focus());
+		inject(DestroyRef).onDestroy(() => {
+			if (this.submitted && this.store.opening()) this.store.cancelOpening();
+		});
 	}
 
 	cancel(event?: Event): void {
@@ -40,6 +44,7 @@ export class DossierOpenerComponent {
 		event.preventDefault();
 		this.navsCtrl.markAsTouched();
 		if (this.navsCtrl.invalid || this.store.opening()) return;
+		this.submitted = true;
 		this.store.open(formatNavs(this.navsCtrl.value.trim()), () => this.closed.emit('opened'));
 	}
 }
