@@ -38,7 +38,9 @@ describe('DossierStore', () => {
 		current = signal<Title | null>({conversationId: 'c1', navs: NAVS});
 		conversations = {
 			current,
-			ensureCurrent: jest.fn((_title: string, id: string) => {
+			ensureCurrent: jest.fn((_title: string, id = 'reserved') => {
+				const existing = current();
+				if (existing) return existing.conversationId;
 				current.set({conversationId: id});
 				return id;
 			}),
@@ -238,14 +240,16 @@ describe('DossierStore', () => {
 		expect(store.active()).toBe(true);
 	});
 
-	it('épingle le dossier à une conversation créée si aucune n’est ouverte, et signale un échec', () => {
+	it('réserve la conversation dès la demande si aucune n’est ouverte, et signale un échec', () => {
 		current.set(null);
+		const pending = new Subject<{navs: string}>();
+		service.pin.mockReturnValueOnce(pending);
 
 		store.attach(NAVS);
 
-		const id = service.pin.mock.calls[0][0];
-		expect(id).toEqual(expect.any(String));
-		expect(conversations.ensureCurrent).toHaveBeenCalledWith('', id);
+		expect(store.conversationId()).toBe('reserved');
+		expect(service.pin).toHaveBeenCalledWith('reserved', NAVS);
+		pending.next({navs: NAVS});
 		expect(store.active()).toBe(true);
 
 		service.pin.mockReturnValue(throwError(() => httpError(503)));
@@ -253,6 +257,21 @@ describe('DossierStore', () => {
 		store.attach(NAVS);
 		expect(store.openError()).toBe('unavailable');
 		expect(store.active()).toBe(false);
+	});
+
+	it('n’affiche pas de nouveau une conversation quittée pendant l’épinglage, dossier tout de même attaché', () => {
+		current.set({conversationId: 'c1'});
+		const pending = new Subject<{navs: string}>();
+		service.pin.mockReturnValueOnce(pending);
+		const attached = jest.fn();
+		store.attach(NAVS, attached);
+
+		chat.newChat();
+		pending.next({navs: NAVS});
+
+		expect(store.conversationId()).toBeNull();
+		expect(conversations.setNavs).toHaveBeenCalledWith('c1', NAVS);
+		expect(attached).not.toHaveBeenCalled();
 	});
 
 	it('détache le dossier : la conversation reste ouverte, en mode classique', () => {

@@ -53,6 +53,7 @@ describe('ChatComposerComponent', () => {
 		isGenerating: signal(false),
 		isStopping: signal(false),
 		canSend: signal(true),
+		isUploading: signal(false),
 		optionService: signal(() => of([])),
 		searchCtrl: new FormControl(''),
 		focusRequests: new Subject<void>(),
@@ -264,6 +265,14 @@ describe('ChatComposerComponent', () => {
 
 			expect(chip().disabled).toBe(true);
 			expect(el().querySelector('[role="alert"]').textContent.trim()).toBe('dossier.save.unavailable');
+		});
+
+		it('désactive la proposition pendant l’envoi d’une pièce jointe (conversation pas encore fixée)', () => {
+			type('756.1234.5678.97');
+			store.isUploading.set(true);
+			fixture.detectChanges();
+
+			expect(chip().disabled).toBe(true);
 		});
 	});
 });

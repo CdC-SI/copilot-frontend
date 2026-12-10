@@ -9,7 +9,7 @@
 }
 @if (detectedNavs(); as navs) {
 	<div class="dossier-detected">
-		<button type="button" class="dossier-detected-chip" [disabled]="dossier.opening()" (click)="attach(navs)">
+		<button type="button" class="dossier-detected-chip" [disabled]="dossier.opening() || store.isUploading()" (click)="attach(navs)">
 			<mat-icon svgIcon="folder_open" aria-hidden="true"></mat-icon>
 			<span>{{ "dossier.detected" | translate: { navs: navs } }}</span>
 		</button>

@@ -54,16 +54,22 @@ export class DossierStore {
 
 	/** Ouvre le dossier dans une nouvelle conversation, une fois le NAVS épinglé (accepté par le backend) ; `opened` : succès. */
 	open(navs: string, opened?: () => void): void {
-		const conversationId = uuidv4();
-		this.pin(conversationId, navs, () => {
+		this.pin(uuidv4(), navs, conversationId => {
 			this.chat.newChat();
+			this.conversations.ensureCurrent('', conversationId);
 			opened?.();
 		});
 	}
 
-	/** Épingle le dossier à la conversation courante (créée si besoin) : la saisie en cours est conservée ; `attached` : succès. */
+	/**
+	 * Épingle le dossier à la conversation courante, réservée dès la demande (une pièce jointe envoyée entre-temps s'y
+	 * rattache) : la saisie en cours est conservée ; `attached` : succès, conversation toujours affichée.
+	 */
 	attach(navs: string, attached?: () => void): void {
-		this.pin(this.conversationId() ?? uuidv4(), navs, () => {
+		const conversationId = this.conversations.ensureCurrent('');
+		this.pin(conversationId, navs, () => {
+			// Conversation quittée entre-temps : le dossier lui reste attaché (historique), sans qu'elle redevienne courante.
+			if (this.conversationId() !== conversationId) return;
 			this.paneOnLoad = 'chat';
 			attached?.();
 		});
@@ -108,8 +114,8 @@ export class DossierStore {
 		this.load(this.conversationId(), this.navs());
 	}
 
-	/** Épingle le NAVS ; accepté, la conversation (`before` : préparée avant) passe en mode Dossier. */
-	private pin(conversationId: string, navs: string, before?: () => void): void {
+	/** Épingle le NAVS ; accepté, `pinned` prépare l'affichage puis la conversation, si elle est courante, passe en mode Dossier. */
+	private pin(conversationId: string, navs: string, pinned: (conversationId: string) => void): void {
 		this.openRequest?.unsubscribe();
 		this.opening.set(true);
 		this.openError.set(null);
@@ -118,8 +124,7 @@ export class DossierStore {
 			.pipe(finalize(() => this.opening.set(false)))
 			.subscribe({
 				next: dossier => {
-					before?.();
-					this.conversations.ensureCurrent('', conversationId);
+					pinned(conversationId);
 					this.conversations.setNavs(conversationId, dossier.navs);
 				},
 				error: error => this.openError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error))
