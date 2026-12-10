@@ -90,9 +90,12 @@ export class DossierStore {
 		this.chat.newChat();
 	}
 
-	/** Visionneuse ouverte : elle s'affiche dans le volet des documents ; le volet d'origine est retenu. */
+	/**
+	 * Visionneuse ouverte : elle s'affiche dans le volet des documents ; le volet d'origine est retenu (une source ouverte
+	 * depuis la conversation, visionneuse déjà ouverte, y ramène aussi ; la navigation dans la visionneuse ne le change pas).
+	 */
 	viewerOpened(): void {
-		this.paneBeforeViewer ??= this.pane();
+		if (this.paneBeforeViewer === null || this.pane() === 'chat') this.paneBeforeViewer = this.pane();
 		this.pane.set('documents');
 	}
 

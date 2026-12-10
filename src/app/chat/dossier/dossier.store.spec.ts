@@ -101,6 +101,17 @@ describe('DossierStore', () => {
 		expect(store.pane()).toBe('documents');
 	});
 
+	it('ramène à la conversation une source ouverte depuis celle-ci, visionneuse déjà ouverte', () => {
+		TestBed.tick();
+		store.viewerOpened();
+		store.pane.set('chat');
+
+		store.viewerOpened();
+		store.viewerClosed();
+
+		expect(store.pane()).toBe('chat');
+	});
+
 	it('oublie le volet d’origine au changement de dossier', () => {
 		TestBed.tick();
 		store.pane.set('chat');
