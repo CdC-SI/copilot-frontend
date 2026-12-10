@@ -14,7 +14,7 @@ import {DossierStore} from './dossier/dossier.store';
 describe('ChatComponent', () => {
 	let component: ChatComponent;
 	let viewer: SourceViewerStore;
-	let dossierOpen: WritableSignal<boolean>;
+	let dossier: {active: WritableSignal<boolean>; viewerOpened: jest.Mock; viewerClosed: jest.Mock};
 	let dialog: {openDialogs: unknown[]};
 	let narrowScreen: BehaviorSubject<BreakpointState>;
 	let chatStore: {
@@ -36,14 +36,14 @@ describe('ChatComponent', () => {
 			stopGeneration: jest.fn(),
 			addAttachments: jest.fn()
 		};
-		dossierOpen = signal(false);
+		dossier = {active: signal(false), viewerOpened: jest.fn(), viewerClosed: jest.fn()};
 		dialog = {openDialogs: []};
 		narrowScreen = new BehaviorSubject<BreakpointState>({matches: false, breakpoints: {}});
 		TestBed.configureTestingModule({
 			providers: [
 				SourceViewerStore,
 				{provide: ChatStore, useValue: chatStore},
-				{provide: DossierStore, useValue: {isOpen: dossierOpen}},
+				{provide: DossierStore, useValue: dossier},
 				{provide: MatDialog, useValue: dialog},
 				{provide: BreakpointObserver, useValue: {observe: () => narrowScreen}},
 				{provide: UserAuthDialogService, useValue: {}}
@@ -134,7 +134,7 @@ describe('ChatComponent', () => {
 		expect(chatStore.addAttachments).toHaveBeenCalledTimes(1);
 	});
 
-	it('place le panneau des sources ou du dossier en surcouche sur écran étroit seulement', () => {
+	it('place le panneau des sources en surcouche sur écran étroit, hors mode Dossier', () => {
 		const overlay = (): boolean => (component as unknown as {panelOverlay: () => boolean}).panelOverlay();
 		viewer.open(aSource({documentId: 'doc-1'}));
 		expect(overlay()).toBe(false);
@@ -145,8 +145,29 @@ describe('ChatComponent', () => {
 		viewer.close();
 		expect(overlay()).toBe(false);
 
-		dossierOpen.set(true);
+		viewer.open(aSource({documentId: 'doc-1'}));
 		expect(overlay()).toBe(true);
+		dossier.active.set(true);
+		expect(overlay()).toBe(false);
+	});
+
+	it('en mode Dossier, signale au dossier chaque source ouverte puis la fermeture de la visionneuse', () => {
+		viewer.open(aSource({documentId: 'doc-1'}));
+		TestBed.tick();
+		expect(dossier.viewerOpened).not.toHaveBeenCalled();
+
+		dossier.active.set(true);
+		TestBed.tick();
+		expect(dossier.viewerOpened).toHaveBeenCalledTimes(1);
+
+		viewer.open(aSource({documentId: 'doc-2'}));
+		TestBed.tick();
+		expect(dossier.viewerOpened).toHaveBeenCalledTimes(2);
+
+		dossier.viewerClosed.mockClear();
+		viewer.close();
+		TestBed.tick();
+		expect(dossier.viewerClosed).toHaveBeenCalledTimes(1);
 	});
 
 	describe('largeur du panneau des sources', () => {
@@ -178,6 +199,20 @@ describe('ChatComponent', () => {
 
 			viewerWidth(component).set(null);
 			TestBed.tick();
+			expect(localStorage.getItem(KEY)).toBeNull();
+		});
+
+		it('conserve à part la largeur du chat en mode Dossier', () => {
+			const CHAT_KEY = 'zco.dossier.chatWidth';
+			const chatWidth = (chat: ChatComponent): WritableSignal<number | null> => (chat as unknown as {chatWidth: WritableSignal<number | null>}).chatWidth;
+			localStorage.setItem(CHAT_KEY, '480');
+			const chat = create();
+			expect(chatWidth(chat)()).toBe(480);
+			expect(viewerWidth(chat)()).toBeNull();
+
+			chatWidth(chat).set(520);
+			TestBed.tick();
+			expect(localStorage.getItem(CHAT_KEY)).toBe('520');
 			expect(localStorage.getItem(KEY)).toBeNull();
 		});
 	});

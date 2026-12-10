@@ -1,145 +1,135 @@
 import {Injectable, computed, effect, inject, signal, untracked} from '@angular/core';
 import {HttpErrorResponse} from '@angular/common/http';
 import {Observable, Subscription, finalize} from 'rxjs';
+import {v4 as uuidv4} from 'uuid';
 import {DossierDocuments, InsuredPerson} from '../../shared/model/dossier';
 import {DossierService} from '../../shared/services/dossier.service';
 import {ChatConversationsStore} from '../chat-conversations.store';
+import {ChatStore} from '../chat.store';
 
-/** Erreur affichée par le panneau : service des dossiers indisponible (503) ou autre échec. */
+/** Erreur de lecture : service des dossiers indisponible (503) ou autre échec. */
 export type DossierError = 'unavailable' | 'error';
 
 /** Donnée chargée pour le dossier (personne, documents). */
 export type Loadable<T> = {status: 'loading'} | {status: 'ready'; value: T} | {status: DossierError};
 
-/** État du dossier : `none` (saisie du NAVS), `pinned` (personne et documents), ou erreur de lecture. */
-export type DossierStatus = 'loading' | 'none' | 'pinned' | DossierError;
+/** Volet affiché sur écran étroit en mode Dossier. */
+export type DossierPane = 'documents' | 'chat';
 
 const LOADING = {status: 'loading'} as const;
 
 /**
- * Panneau « Dossier » de la conversation courante, fourni par la page de chat : ouverture, NAVS épinglé (lecture,
- * épinglage, retrait), personne et documents. Le dossier est relu à l'ouverture du panneau et au changement de
- * conversation.
+ * Mode Dossier de la page de chat : une conversation à laquelle un NAVS est épinglé (`ChatTitle.navs`, seule source de
+ * vérité) s'affiche en poste de travail (assuré, documents, chat secondaire). Ouverture d'un dossier dans une nouvelle
+ * conversation, détachement, sortie ; la personne et les documents sont relus à chaque changement de dossier.
  */
 @Injectable()
 export class DossierStore {
-	readonly isOpen = computed(() => this.opened());
-	readonly status = signal<DossierStatus>('loading');
-	readonly navs = signal<string | null>(null);
+	readonly conversationId = computed(() => this.conversations.current()?.conversationId ?? null);
+	readonly navs = computed(() => this.conversations.current()?.navs ?? null);
+	readonly active = computed(() => !!this.navs());
 	readonly person = signal<Loadable<InsuredPerson | null>>(LOADING);
 	readonly documents = signal<Loadable<DossierDocuments>>(LOADING);
-	readonly saving = signal(false);
-	/** Échec de l'épinglage : NAVS refusé par le backend (400), service indisponible, autre erreur. */
-	readonly saveError = signal<'invalid' | DossierError | null>(null);
-	readonly conversationId = computed(() => this.conversations.current()?.conversationId ?? null);
-	private readonly opened = signal(false);
+	readonly opening = signal(false);
+	/** Échec de l'ouverture : NAVS refusé par le backend (400), service indisponible, autre erreur. */
+	readonly openError = signal<'invalid' | DossierError | null>(null);
+	readonly pane = signal<DossierPane>('documents');
 	private readonly conversations = inject(ChatConversationsStore);
+	private readonly chat = inject(ChatStore);
 	private readonly service = inject(DossierService);
-	/** Conversation dont le dossier est affiché (`undefined` : panneau fermé, à relire à l'ouverture). */
-	private loadedFor: string | null | undefined;
 	private requests = new Subscription();
-	private returnFocus?: HTMLElement;
+	private openRequest?: Subscription;
+	/** Volet à rétablir à la fermeture de la visionneuse (source ouverte depuis le chat sur écran étroit). */
+	private paneBeforeViewer: DossierPane | null = null;
 
 	constructor() {
 		effect(() => {
-			const open = this.opened();
 			const conversationId = this.conversationId();
-			untracked(() => {
-				if (open && conversationId !== this.loadedFor) this.load(conversationId);
-			});
+			const navs = this.navs();
+			untracked(() => this.load(conversationId, navs));
 		});
 	}
 
-	toggle(): void {
-		if (this.opened()) this.close();
-		else this.open();
+	/** Ouvre le dossier dans une nouvelle conversation, une fois le NAVS épinglé (accepté par le backend) ; `opened` : succès. */
+	open(navs: string, opened?: () => void): void {
+		const conversationId = uuidv4();
+		this.openRequest?.unsubscribe();
+		this.opening.set(true);
+		this.openError.set(null);
+		this.openRequest = this.service
+			.pin(conversationId, navs)
+			.pipe(finalize(() => this.opening.set(false)))
+			.subscribe({
+				next: dossier => {
+					this.chat.newChat();
+					this.conversations.ensureCurrent('', conversationId);
+					this.conversations.setNavs(conversationId, dossier.navs);
+					opened?.();
+				},
+				error: error => this.openError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error))
+			});
 	}
 
-	open(): void {
-		const active = document.activeElement;
-		this.returnFocus = active instanceof HTMLElement && active !== document.body ? active : undefined;
-		this.opened.set(true);
+	/** Abandonne l'ouverture en cours (saisie refermée avant la réponse du backend). */
+	cancelOpening(): void {
+		this.openRequest?.unsubscribe();
 	}
 
-	/** Ferme le panneau et rend le focus à son déclencheur (`restoreFocus` : faux si le focus va ailleurs). */
-	close(restoreFocus = true): void {
-		if (!this.opened()) return;
-		this.opened.set(false);
-		this.cancel();
-		this.loadedFor = undefined;
-		const element = this.returnFocus;
-		this.returnFocus = undefined;
-		if (restoreFocus && element?.isConnected) setTimeout(() => element.focus());
+	/** Retire le dossier : la conversation reste ouverte, en mode classique (échec : notification générique d'Oblique). */
+	detach(): void {
+		const conversationId = this.conversationId();
+		if (!conversationId) return;
+		this.service.unpin(conversationId).subscribe({
+			next: () => this.conversations.setNavs(conversationId, null),
+			error: () => undefined
+		});
+	}
+
+	/** Quitte le dossier pour une nouvelle conversation (le dossier reste attaché à sa conversation, dans l'historique). */
+	leave(): void {
+		this.chat.newChat();
+	}
+
+	/**
+	 * Visionneuse ouverte : elle s'affiche dans le volet des documents ; le volet d'origine est retenu (une source ouverte
+	 * depuis la conversation, visionneuse déjà ouverte, y ramène aussi ; la navigation dans la visionneuse ne le change pas).
+	 */
+	viewerOpened(): void {
+		if (this.paneBeforeViewer === null || this.pane() === 'chat') this.paneBeforeViewer = this.pane();
+		this.pane.set('documents');
+	}
+
+	/** Visionneuse fermée : retour au volet d'origine (où le focus revient). */
+	viewerClosed(): void {
+		if (this.paneBeforeViewer) this.pane.set(this.paneBeforeViewer);
+		this.paneBeforeViewer = null;
 	}
 
 	reload(): void {
-		this.load(this.conversationId());
+		this.load(this.conversationId(), this.navs());
 	}
 
-	/** Épingle le NAVS à la conversation (créée si besoin), puis charge la personne et les documents. */
-	pin(navs: string): void {
-		const conversationId = this.conversations.ensureCurrent('');
+	private load(conversationId: string | null, navs: string | null): void {
 		this.cancel();
-		this.loadedFor = conversationId;
-		this.saving.set(true);
-		this.saveError.set(null);
-		// `finalize` : aussi à l'annulation (fermeture du panneau, changement de conversation).
-		this.track(this.service.pin(conversationId, navs).pipe(finalize(() => this.saving.set(false))), {
-			next: dossier => this.showDossier(conversationId, dossier.navs),
-			error: error => {
-				this.saveError.set(error instanceof HttpErrorResponse && error.status === 400 ? 'invalid' : errorOf(error));
-			}
-		});
-	}
-
-	/** Retire le dossier de la conversation : retour à la saisie du NAVS (échec : notification générique d'Oblique, dossier relu). */
-	unpin(): void {
-		const conversationId = this.conversationId();
-		if (!conversationId) return;
-		this.cancel();
-		this.track(this.service.unpin(conversationId), {next: () => this.showNone(), error: () => this.load(conversationId)});
-	}
-
-	private load(conversationId: string | null): void {
-		this.cancel();
-		this.loadedFor = conversationId;
-		this.saveError.set(null);
-		if (!conversationId) {
-			this.showNone();
-			return;
-		}
-		this.status.set('loading');
-		this.track(this.service.get(conversationId), {
-			next: dossier => (dossier ? this.showDossier(conversationId, dossier.navs) : this.showNone()),
-			error: error => this.status.set(errorOf(error))
-		});
-	}
-
-	private showDossier(conversationId: string, navs: string): void {
-		this.navs.set(navs);
-		this.status.set('pinned');
 		this.person.set(LOADING);
 		this.documents.set(LOADING);
+		this.pane.set('documents');
+		this.paneBeforeViewer = null;
+		if (!conversationId || !navs) return;
 		this.track(this.service.person(conversationId), {
 			next: ({person}) => this.person.set({status: 'ready', value: person}),
-			error: error => this.failed(error, this.person)
+			error: error => this.failed(conversationId, error, this.person)
 		});
 		this.track(this.service.documents(conversationId), {
 			next: documents => this.documents.set({status: 'ready', value: documents}),
-			error: error => this.failed(error, this.documents)
+			error: error => this.failed(conversationId, error, this.documents)
 		});
 	}
 
-	private showNone(): void {
-		this.navs.set(null);
-		this.status.set('none');
-	}
-
-	/** Dossier retiré entre-temps (404) : retour à la saisie ; sinon, erreur de la partie concernée. */
-	private failed(error: unknown, target: {set: (value: {status: DossierError}) => void}): void {
+	/** Dossier retiré entre-temps (404) : retour au mode classique ; sinon, erreur de la partie concernée. */
+	private failed(conversationId: string, error: unknown, target: {set: (value: {status: DossierError}) => void}): void {
 		if (error instanceof HttpErrorResponse && error.status === 404) {
-			this.cancel();
-			this.showNone();
+			this.conversations.setNavs(conversationId, null);
 		} else {
 			target.set({status: errorOf(error)});
 		}

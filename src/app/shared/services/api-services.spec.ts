@@ -135,7 +135,6 @@ describe('Services d’API', () => {
 			check: r => expect(r.responseType).toBe('blob')
 		},
 		// Dossier de la conversation (identifiants encodés)
-		{name: 'dossier: lecture', call: () => svc(DossierService).get('c1'), method: 'GET', url: '/conversations/c1/dossier'},
 		{
 			name: 'dossier: épinglage',
 			call: () => svc(DossierService).pin('c1', '756.1234.5678.97'),
@@ -303,13 +302,13 @@ describe('Services d’API', () => {
 		request.flush(null);
 	});
 
-	it('affiche les erreurs du dossier dans le panneau, sauf celles du retrait (notification générique)', () => {
+	it('affiche les erreurs du dossier dans le mode Dossier, sauf celles du retrait (notification générique)', () => {
 		const deactivate = jest.spyOn(TestBed.inject(ObHttpApiInterceptorEvents), 'deactivateNotificationOnNextAPICalls');
 		const dossier = svc(DossierService);
 
-		dossier.get('c1').subscribe();
+		dossier.person('c1').subscribe();
 		expect(deactivate).toHaveBeenCalledWith(1);
-		http.expectOne(`${TEST_API}/conversations/c1/dossier`).flush(null, {status: 204, statusText: 'No Content'});
+		http.expectOne(`${TEST_API}/conversations/c1/dossier/person`).flush({person: null});
 		dossier.unpin('c1').subscribe();
 		http.expectOne(`${TEST_API}/conversations/c1/dossier`).flush(null);
 

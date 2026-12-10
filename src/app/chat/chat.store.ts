@@ -42,6 +42,7 @@ export class ChatStore {
 	readonly isStopping = computed(() => this.generation.isStopping());
 	readonly attachments = computed(() => this.attachmentsStore.attachments());
 	readonly attachmentsPollingTimedOut = computed(() => this.attachmentsStore.pollingTimedOut());
+	readonly isUploading = computed(() => this.attachmentsStore.isUploading());
 	readonly canSend = computed(() => !!this.searchValue() && !this.attachmentsStore.isUploading());
 	/** Dernier échange question/réponse, s'il peut être régénéré ou modifié. */
 	readonly replayableTurn = computed<ChatTurn | null>(() => {

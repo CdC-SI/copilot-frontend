@@ -5,9 +5,11 @@ import {Subject, of, throwError} from 'rxjs';
 import {DossierDocuments, InsuredPerson} from '../../shared/model/dossier';
 import {DossierService} from '../../shared/services/dossier.service';
 import {ChatConversationsStore} from '../chat-conversations.store';
+import {ChatStore} from '../chat.store';
 import {DossierStore} from './dossier.store';
 
 const httpError = (status: number): HttpErrorResponse => new HttpErrorResponse({status});
+const NAVS = '756.1234.5678.97';
 const person: InsuredPerson = {
 	navs: '7561234567897',
 	lastName: 'Muster',
@@ -20,227 +22,232 @@ const person: InsuredPerson = {
 };
 const documents: DossierDocuments = {total: 0, truncated: false, documents: []};
 
+interface Title {
+	conversationId: string;
+	navs?: string;
+}
+
 describe('DossierStore', () => {
 	let store: DossierStore;
-	let current: ReturnType<typeof signal<{conversationId: string} | null>>;
-	let conversations: {current: typeof current; ensureCurrent: jest.Mock};
-	let service: {get: jest.Mock; pin: jest.Mock; unpin: jest.Mock; person: jest.Mock; documents: jest.Mock};
-
-	const open = (): void => {
-		store.open();
-		TestBed.tick();
-	};
+	let current: ReturnType<typeof signal<Title | null>>;
+	let conversations: {current: typeof current; ensureCurrent: jest.Mock; setNavs: jest.Mock};
+	let chat: {newChat: jest.Mock};
+	let service: {pin: jest.Mock; unpin: jest.Mock; person: jest.Mock; documents: jest.Mock};
 
 	beforeEach(() => {
-		current = signal<{conversationId: string} | null>({conversationId: 'c1'});
-		conversations = {current, ensureCurrent: jest.fn(() => current()?.conversationId ?? 'new')};
+		current = signal<Title | null>({conversationId: 'c1', navs: NAVS});
+		conversations = {
+			current,
+			ensureCurrent: jest.fn((_title: string, id: string) => {
+				current.set({conversationId: id});
+				return id;
+			}),
+			setNavs: jest.fn((id: string, navs: string | null) => {
+				if (current()?.conversationId === id) current.set({conversationId: id, navs: navs ?? undefined});
+			})
+		};
+		chat = {newChat: jest.fn(() => current.set(null))};
 		service = {
-			get: jest.fn(() => of({navs: '756.1234.5678.97'})),
 			pin: jest.fn((_id: string, navs: string) => of({navs})),
 			unpin: jest.fn(() => of(undefined)),
 			person: jest.fn(() => of({person})),
 			documents: jest.fn(() => of(documents))
 		};
 		TestBed.configureTestingModule({
-			providers: [DossierStore, {provide: ChatConversationsStore, useValue: conversations}, {provide: DossierService, useValue: service}]
+			providers: [
+				DossierStore,
+				{provide: ChatConversationsStore, useValue: conversations},
+				{provide: ChatStore, useValue: chat},
+				{provide: DossierService, useValue: service}
+			]
 		});
 		store = TestBed.inject(DossierStore);
 	});
 
-	it('lit le dossier à l’ouverture, puis la personne et les documents', () => {
+	it('passe en mode Dossier pour une conversation épinglée et lit la personne et les documents', () => {
 		TestBed.tick();
-		expect(service.get).not.toHaveBeenCalled();
 
-		open();
-
-		expect(service.get).toHaveBeenCalledWith('c1');
-		expect(store.status()).toBe('pinned');
-		expect(store.navs()).toBe('756.1234.5678.97');
+		expect(store.active()).toBe(true);
+		expect(store.navs()).toBe(NAVS);
+		expect(service.person).toHaveBeenCalledWith('c1');
 		expect(store.person()).toEqual({status: 'ready', value: person});
 		expect(store.documents()).toEqual({status: 'ready', value: documents});
 	});
 
-	it('propose la saisie sans dossier ou sans conversation', () => {
-		service.get.mockReturnValue(of(null));
-		open();
-		expect(store.status()).toBe('none');
+	it('reste en mode classique sans dossier ni conversation, sans rien lire', () => {
+		current.set({conversationId: 'c1'});
+		TestBed.tick();
+		expect(store.active()).toBe(false);
 
 		current.set(null);
 		TestBed.tick();
-		expect(store.status()).toBe('none');
-		expect(service.get).toHaveBeenCalledTimes(1);
+		expect(store.conversationId()).toBeNull();
+		expect(service.person).not.toHaveBeenCalled();
+		expect(store.person()).toEqual({status: 'loading'});
 	});
 
-	it('relit le dossier au changement de conversation et à la réouverture, pas sinon', () => {
-		open();
+	it('affiche la visionneuse dans le volet des documents puis rétablit le volet d’origine', () => {
 		TestBed.tick();
-		current.set({conversationId: 'c2'});
-		TestBed.tick();
-		expect(service.get).toHaveBeenLastCalledWith('c2');
+		store.pane.set('chat');
 
-		store.toggle();
-		TestBed.tick();
-		expect(store.isOpen()).toBe(false);
-		store.toggle();
-		TestBed.tick();
+		store.viewerOpened();
+		store.viewerOpened();
+		expect(store.pane()).toBe('documents');
 
-		expect(store.isOpen()).toBe(true);
-		expect(service.get).toHaveBeenCalledTimes(3);
+		store.viewerClosed();
+		expect(store.pane()).toBe('chat');
+		store.pane.set('documents');
+		store.viewerClosed();
+		expect(store.pane()).toBe('documents');
 	});
 
-	it('signale le service indisponible (503) ou une autre erreur, et relit à la demande', () => {
-		service.get.mockReturnValue(throwError(() => httpError(503)));
-		open();
-		expect(store.status()).toBe('unavailable');
+	it('ramène à la conversation une source ouverte depuis celle-ci, visionneuse déjà ouverte', () => {
+		TestBed.tick();
+		store.viewerOpened();
+		store.pane.set('chat');
 
-		service.get.mockReturnValue(throwError(() => new Error('réseau')));
-		store.reload();
-		expect(store.status()).toBe('error');
+		store.viewerOpened();
+		store.viewerClosed();
 
-		service.get.mockReturnValue(of(null));
-		store.reload();
-		expect(store.status()).toBe('none');
+		expect(store.pane()).toBe('chat');
 	});
 
-	it('affiche le chargement tant que le dossier n’est pas lu, et l’annule à la fermeture', () => {
-		const pending = new Subject<{navs: string} | null>();
-		service.get.mockReturnValue(pending);
-		open();
-		expect(store.status()).toBe('loading');
+	it('oublie le volet d’origine au changement de dossier', () => {
+		TestBed.tick();
+		store.pane.set('chat');
+		store.viewerOpened();
 
-		store.close();
+		current.set({conversationId: 'c2', navs: NAVS});
+		TestBed.tick();
+		store.viewerClosed();
+
+		expect(store.pane()).toBe('documents');
+	});
+
+	it('relit au changement de dossier, annule les lectures en cours et revient au volet des documents', () => {
+		const pending = new Subject<DossierDocuments>();
+		service.documents.mockReturnValueOnce(pending);
+		TestBed.tick();
+		store.pane.set('chat');
+
+		current.set({conversationId: 'c2', navs: NAVS});
+		TestBed.tick();
+
 		expect(pending.observed).toBe(false);
+		expect(service.person).toHaveBeenLastCalledWith('c2');
+		expect(store.pane()).toBe('documents');
+		expect(store.documents()).toEqual({status: 'ready', value: documents});
 	});
 
-	it('signale séparément les erreurs de la personne et des documents', () => {
+	it('signale séparément les erreurs de la personne et des documents, et relit à la demande', () => {
 		service.person.mockReturnValue(throwError(() => httpError(503)));
-		service.documents.mockReturnValue(throwError(() => httpError(500)));
-		open();
-
-		expect(store.status()).toBe('pinned');
+		service.documents.mockReturnValue(throwError(() => new Error('réseau')));
+		TestBed.tick();
 		expect(store.person()).toEqual({status: 'unavailable'});
 		expect(store.documents()).toEqual({status: 'error'});
-	});
 
-	it('revient à la saisie si le dossier a été retiré entre-temps (404)', () => {
-		const personRequest = new Subject<{person: InsuredPerson | null}>();
-		const documentsRequest = new Subject<DossierDocuments>();
-		service.person.mockReturnValue(personRequest);
-		service.documents.mockReturnValue(documentsRequest);
-		open();
-		personRequest.error(httpError(404));
-
-		expect(store.status()).toBe('none');
-		expect(store.navs()).toBeNull();
-		expect(documentsRequest.observed).toBe(false);
-	});
-
-	it('épingle le NAVS à la conversation, créée si besoin, sans relire le dossier', () => {
-		service.get.mockReturnValue(of(null));
-		current.set(null);
-		open();
-		conversations.ensureCurrent.mockImplementation(() => {
-			current.set({conversationId: 'new'});
-			return 'new';
-		});
-
-		store.pin('756.1234.5678.97');
-		TestBed.tick();
-
-		expect(conversations.ensureCurrent).toHaveBeenCalledWith('');
-		expect(service.pin).toHaveBeenCalledWith('new', '756.1234.5678.97');
-		expect(service.get).not.toHaveBeenCalled();
-		expect(store.saving()).toBe(false);
-		expect(store.status()).toBe('pinned');
-		expect(service.person).toHaveBeenCalledWith('new');
-	});
-
-	it('signale un NAVS refusé (400), le service indisponible ou une autre erreur à l’épinglage', () => {
-		service.get.mockReturnValue(of(null));
-		open();
-		const pending = new Subject<{navs: string}>();
-		service.pin.mockReturnValue(pending);
-		store.pin('756.1234.5678.97');
-		expect(store.saving()).toBe(true);
-		pending.error(httpError(400));
-		expect(store.saving()).toBe(false);
-		expect(store.saveError()).toBe('invalid');
-
-		service.pin.mockReturnValue(throwError(() => httpError(503)));
-		store.pin('756.1234.5678.97');
-		expect(store.saveError()).toBe('unavailable');
-
-		service.pin.mockReturnValue(throwError(() => httpError(500)));
-		store.pin('756.1234.5678.97');
-		expect(store.saveError()).toBe('error');
-		expect(store.status()).toBe('none');
-	});
-
-	it('retire le dossier et revient à la saisie', () => {
-		open();
-
-		service.unpin.mockReturnValue(of(undefined));
-		store.unpin();
-		expect(service.unpin).toHaveBeenCalledWith('c1');
-		expect(store.status()).toBe('none');
-	});
-
-	it('relit le dossier si le retrait échoue, même si la personne et les documents étaient en cours de lecture', () => {
-		service.person.mockReturnValue(new Subject());
-		service.documents.mockReturnValue(new Subject());
-		open();
-		expect(store.person()).toEqual({status: 'loading'});
 		service.person.mockReturnValue(of({person}));
 		service.documents.mockReturnValue(of(documents));
-		service.unpin.mockReturnValue(throwError(() => httpError(500)));
-
-		store.unpin();
-
-		expect(service.get).toHaveBeenCalledTimes(2);
-		expect(store.status()).toBe('pinned');
+		store.reload();
 		expect(store.person()).toEqual({status: 'ready', value: person});
 		expect(store.documents()).toEqual({status: 'ready', value: documents});
 	});
 
-	it('termine l’enregistrement si l’épinglage en cours est annulé (fermeture du panneau)', () => {
-		service.get.mockReturnValue(of(null));
-		open();
+	it('revient au mode classique si le dossier a été retiré entre-temps (404)', () => {
+		service.person.mockReturnValue(throwError(() => httpError(404)));
+		TestBed.tick();
+
+		expect(conversations.setNavs).toHaveBeenCalledWith('c1', null);
+		expect(store.active()).toBe(false);
+	});
+
+	it('ouvre le dossier dans une nouvelle conversation une fois le NAVS accepté', () => {
 		const pending = new Subject<{navs: string}>();
 		service.pin.mockReturnValue(pending);
-		store.pin('756.1234.5678.97');
-		expect(store.saving()).toBe(true);
+		const opened = jest.fn();
 
-		store.close();
+		store.open(NAVS, opened);
+		expect(store.opening()).toBe(true);
+		const id = service.pin.mock.calls[0][0];
+		expect(id).not.toBe('c1');
+		pending.next({navs: NAVS});
+		pending.complete();
+		TestBed.tick();
+
+		expect(store.opening()).toBe(false);
+		expect(chat.newChat).toHaveBeenCalled();
+		expect(conversations.ensureCurrent).toHaveBeenCalledWith('', id);
+		expect(conversations.setNavs).toHaveBeenCalledWith(id, NAVS);
+		expect(opened).toHaveBeenCalled();
+		expect(store.active()).toBe(true);
+		expect(service.person).toHaveBeenLastCalledWith(id);
+	});
+
+	it('signale un NAVS refusé (400), le service indisponible ou une autre erreur à l’ouverture', () => {
+		service.pin.mockReturnValue(throwError(() => httpError(400)));
+		store.open(NAVS);
+		expect(store.openError()).toBe('invalid');
+		expect(store.opening()).toBe(false);
+
+		service.pin.mockReturnValue(throwError(() => httpError(503)));
+		store.open(NAVS);
+		expect(store.openError()).toBe('unavailable');
+
+		service.pin.mockReturnValue(throwError(() => httpError(500)));
+		store.open(NAVS);
+		expect(store.openError()).toBe('error');
+		expect(chat.newChat).not.toHaveBeenCalled();
+	});
+
+	it('abandonne une ouverture en cours à la demande', () => {
+		const pending = new Subject<{navs: string}>();
+		service.pin.mockReturnValue(pending);
+		store.open(NAVS);
+
+		store.cancelOpening();
 
 		expect(pending.observed).toBe(false);
-		expect(store.saving()).toBe(false);
+		expect(store.opening()).toBe(false);
+		expect(chat.newChat).not.toHaveBeenCalled();
 	});
 
-	it('ne retire rien sans conversation', () => {
+	it('annule une ouverture en cours si une autre est demandée', () => {
+		const first = new Subject<{navs: string}>();
+		service.pin.mockReturnValueOnce(first);
+		store.open(NAVS);
+
+		store.open(NAVS);
+
+		expect(first.observed).toBe(false);
+		expect(service.pin).toHaveBeenCalledTimes(2);
+	});
+
+	it('détache le dossier : la conversation reste ouverte, en mode classique', () => {
+		TestBed.tick();
+
+		store.detach();
+
+		expect(service.unpin).toHaveBeenCalledWith('c1');
+		expect(conversations.setNavs).toHaveBeenCalledWith('c1', null);
+		expect(store.conversationId()).toBe('c1');
+		expect(store.active()).toBe(false);
+	});
+
+	it('ne détache rien sans conversation, ni en cas d’échec', () => {
 		current.set(null);
-		store.unpin();
+		store.detach();
 		expect(service.unpin).not.toHaveBeenCalled();
+
+		current.set({conversationId: 'c1', navs: NAVS});
+		service.unpin.mockReturnValue(throwError(() => httpError(500)));
+		store.detach();
+		expect(conversations.setNavs).not.toHaveBeenCalled();
 	});
 
-	it('rend le focus au déclencheur à la fermeture, sauf demande contraire', () => {
-		jest.useFakeTimers();
-		const trigger = document.body.appendChild(document.createElement('button'));
-		trigger.focus();
-		open();
-		trigger.blur();
+	it('quitte le dossier pour une nouvelle conversation', () => {
+		store.leave();
 
-		store.close();
-		jest.runAllTimers();
-		expect(document.activeElement).toBe(trigger);
-
-		open();
-		trigger.blur();
-		store.close(false);
-		store.close();
-		jest.runAllTimers();
-		expect(document.activeElement).not.toBe(trigger);
-
-		trigger.remove();
-		jest.useRealTimers();
+		expect(chat.newChat).toHaveBeenCalled();
+		expect(store.active()).toBe(false);
 	});
 });

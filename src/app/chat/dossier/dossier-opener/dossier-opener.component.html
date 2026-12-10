@@ -1,0 +1,14 @@
+<form class="opener-form" (submit)="submit($event)" (keydown.escape)="cancel($event)">
+	<mat-form-field class="opener-field" subscriptSizing="dynamic">
+		<mat-label>{{ "dossier.navs.label" | translate }}</mat-label>
+		<input matInput #navsInput [formControl]="navsCtrl" autocomplete="off" placeholder="756.XXXX.XXXX.XX" />
+		<mat-error>{{ "dossier.navs.invalid" | translate }}</mat-error>
+	</mat-form-field>
+	@if (store.openError(); as error) {
+		<p class="opener-error" role="alert">{{ "dossier.save." + error | translate }}</p>
+	}
+	<div class="opener-buttons">
+		<button mat-button type="button" class="opener-cancel" (click)="cancel()">{{ "dossier.cancel" | translate }}</button>
+		<button mat-flat-button color="primary" type="submit" class="opener-submit" [disabled]="store.opening()">{{ "dossier.submit" | translate }}</button>
+	</div>
+</form>

@@ -2,9 +2,63 @@
 <ob-column-layout class="h100" [left]="store.isRegistered() ? 'OPENED' : 'NONE'" right="NONE">
 	<zco-chat-sidebar column-left-content class="h100"></zco-chat-sidebar>
 
-	<div column-main-content #main class="chat-main" [class.viewer-open]="viewer.isOpen()">
+	<!-- Mode Dossier : bandeau de l'assuré, documents (ou document ouvert) et chat secondaire, dans une grille. Le chat
+	     reste le même élément d'un mode à l'autre (fil et saisie conservés). -->
+	<div
+		column-main-content
+		#main
+		class="chat-main"
+		[class.mode-dossier]="dossier.active()"
+		[class.viewer-open]="viewer.isOpen()"
+		[style.--zco-dossier-chat-width]="chatWidth() === null ? null : chatWidth() + 'px'"
+	>
+		@if (dossier.active()) {
+			<zco-dossier-header class="dossier-header-area"></zco-dossier-header>
+			@if (narrow()) {
+				<div class="dossier-panes" role="group" [attr.aria-label]="'dossier.panes' | translate">
+					<button
+						mat-button
+						type="button"
+						class="dossier-pane-documents"
+						[attr.aria-pressed]="dossier.pane() === 'documents'"
+						(click)="dossier.pane.set('documents')"
+					>
+						<mat-icon svgIcon="folder_open" />
+						{{ "dossier.pane.documents" | translate }}
+					</button>
+					<button mat-button type="button" class="dossier-pane-chat" [attr.aria-pressed]="dossier.pane() === 'chat'" (click)="dossier.pane.set('chat')">
+						<mat-icon svgIcon="message" />
+						{{ "dossier.pane.chat" | translate }}
+					</button>
+				</div>
+			}
+			<section class="dossier-workspace" [class.pane-hidden]="narrow() && dossier.pane() !== 'documents'">
+				@if (viewer.isOpen()) {
+					<button mat-button type="button" class="dossier-back" (click)="viewer.close()">
+						<mat-icon svgIcon="arrow_left" />
+						{{ "dossier.documents.back" | translate }}
+					</button>
+					<zco-source-viewer-panel id="source-viewer-panel" class="dossier-viewer"></zco-source-viewer-panel>
+				}
+				<!-- Liste conservée (masquée) pendant la lecture : le focus revient au document à la fermeture. -->
+				<zco-dossier-documents [class.documents-hidden]="viewer.isOpen()"></zco-dossier-documents>
+			</section>
+			@if (!narrow()) {
+				<div
+					class="viewer-resizer dossier-resizer"
+					zcoPanelResizer
+					[container]="main"
+					[(width)]="chatWidth"
+					aria-controls="chat-container"
+					[attr.aria-label]="'dossier.chat.resize' | translate"
+					[title]="'sourceViewer.resize.hint' | translate"
+				></div>
+			}
+		}
 		<div
+			id="chat-container"
 			class="chat-container"
+			[class.pane-hidden]="dossier.active() && narrow() && dossier.pane() !== 'chat'"
 			[attr.inert]="panelOverlay() ? '' : null"
 			[class.drag-over]="isDragOver()"
 			(paste)="onPaste($event)"
@@ -18,54 +72,27 @@
 					<span>{{ "attachment.drop.here" | translate }}</span>
 				</div>
 			}
-			@if (store.isRegistered()) {
-				<div class="chat-toolbar">
-					<button
-						mat-button
-						type="button"
-						class="dossier-toggle"
-						aria-controls="dossier-panel"
-						[attr.aria-expanded]="dossier.isOpen()"
-						(click)="dossier.toggle()"
-					>
-						<mat-icon svgIcon="folder" />
-						{{ "dossier.toggle" | translate }}
-					</button>
-				</div>
-			}
 			<zco-chat-timeline></zco-chat-timeline>
 			<zco-chat-composer></zco-chat-composer>
 		</div>
-		@if (viewer.isOpen() || dossier.isOpen()) {
+		@if (!dossier.active() && viewer.isOpen()) {
 			@if (!panelOverlay()) {
 				<div
 					class="viewer-resizer"
 					zcoPanelResizer
 					[container]="main"
 					[(width)]="viewerWidth"
-					[attr.aria-controls]="viewer.isOpen() ? 'source-viewer-panel' : 'dossier-panel'"
-					[attr.aria-label]="(viewer.isOpen() ? 'sourceViewer.resize' : 'dossier.resize') | translate"
+					aria-controls="source-viewer-panel"
+					[attr.aria-label]="'sourceViewer.resize' | translate"
 					[title]="'sourceViewer.resize.hint' | translate"
 				></div>
 			}
-			<!-- Le dossier reste en place (masqué) sous le panneau des sources : on y revient à la fermeture de la source. -->
-			@if (dossier.isOpen()) {
-				<zco-dossier-panel
-					id="dossier-panel"
-					class="chat-side-panel"
-					[style.display]="viewer.isOpen() ? 'none' : null"
-					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
-					[overlay]="panelOverlay() && !viewer.isOpen()"
-				></zco-dossier-panel>
-			}
-			@if (viewer.isOpen()) {
-				<zco-source-viewer-panel
-					id="source-viewer-panel"
-					class="chat-side-panel"
-					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
-					[overlay]="panelOverlay()"
-				></zco-source-viewer-panel>
-			}
+			<zco-source-viewer-panel
+				id="source-viewer-panel"
+				class="chat-side-panel"
+				[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
+				[overlay]="panelOverlay()"
+			></zco-source-viewer-panel>
 		}
 	</div>
 </ob-column-layout>

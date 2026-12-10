@@ -1,4 +1,4 @@
-@use '@oblique/oblique/styles/scss/core/palette';
+@use "@oblique/oblique/styles/scss/core/palette";
 
 // Les éléments de saisie sont des éléments flex directs du conteneur du chat, comme avant le découpage.
 :host {
@@ -11,7 +11,7 @@
 	// Carte de saisie alignée sur la colonne des messages (60 % de la largeur, cf. .message-container).
 	.composer {
 		flex-shrink: 0;
-		width: 60%;
+		width: var(--zco-composer-width, 60%);
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
