@@ -48,7 +48,9 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set([
 	'list_conversation_attachments',
 	'get_attachment_content',
 	'list_insured_documents',
-	'read_insured_document'
+	'read_insured_document',
+	'translate_text',
+	'translate_file'
 ]);
 
 /** Clé de traduction du nom d'un outil ; libellé générique (avec `{{name}}`) pour un outil inconnu. */

@@ -28,6 +28,11 @@ export class TaskService {
 		return this.withoutNotification(() => this.http.get<BackgroundTask[]>(this.config.backendApi('/tasks'), {params: {unseen: true}}));
 	}
 
+	/** Détail, avec le résultat. */
+	get(id: string): Observable<BackgroundTask> {
+		return this.http.get<BackgroundTask>(this.config.backendApi(`/tasks/${encodeURIComponent(id)}`));
+	}
+
 	cancel(id: string): Observable<BackgroundTask> {
 		return this.http.post<BackgroundTask>(this.url(id, 'cancel'), null);
 	}

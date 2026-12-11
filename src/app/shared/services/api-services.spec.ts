@@ -294,6 +294,7 @@ describe('Services d’API', () => {
 		// Mes tâches (F8)
 		{name: 'tâches: liste', call: () => svc(TaskService).list(), method: 'GET', url: '/tasks'},
 		{name: 'tâches: non vues', call: () => svc(TaskService).unseen(), method: 'GET', url: '/tasks?unseen=true'},
+		{name: 'tâches: détail', call: () => svc(TaskService).get('t 1'), method: 'GET', url: '/tasks/t%201'},
 		{name: 'tâches: annulation', call: () => svc(TaskService).cancel('t 1'), method: 'POST', url: '/tasks/t%201/cancel'},
 		{name: 'tâches: relance', call: () => svc(TaskService).retry('t1'), method: 'POST', url: '/tasks/t1/retry'},
 		{name: 'tâches: vue', call: () => svc(TaskService).markSeen('t1'), method: 'POST', url: '/tasks/t1/seen'}

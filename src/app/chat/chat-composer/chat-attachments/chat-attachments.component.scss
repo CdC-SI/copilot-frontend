@@ -1,3 +1,5 @@
+@use "@oblique/oblique/styles/scss/core/palette";
+
 // Les pièces jointes sont un élément flex direct du conteneur du chat, comme avant le découpage.
 :host {
 	display: contents;
@@ -5,130 +7,193 @@
 	.attachments-container {
 		width: 100%;
 		max-width: 800px;
+	}
 
-		mat-chip-listbox {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 8px;
-			margin-top: 0;
+	// Vignettes (comme les assistants grand public) : type de fichier, nom, extension et taille ou état.
+	.attachment-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin: 0;
+		padding: 4px 4px 0;
+		list-style: none;
+	}
+
+	.attachment-card {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: 240px;
+		max-width: 100%;
+		padding: 6px 8px;
+		border: 1px solid palette.$ob-secondary-100;
+		border-radius: 12px;
+		background-color: palette.$ob-white;
+		transition:
+			border-color 0.15s ease,
+			background-color 0.15s ease;
+
+		&.downloadable:hover {
+			border-color: palette.$ob-secondary-300;
+			background-color: palette.$ob-secondary-50;
 		}
 
-		mat-chip {
-			position: relative;
-			display: flex;
-			align-items: center;
-			gap: 12px;
-			padding: 10px 16px;
-			min-height: 48px;
-			overflow: hidden;
-			transition: all 0.3s ease;
-			background-color: rgba(0, 123, 255, 0.9);
+		&.failed {
+			border-color: palette.$ob-red-100;
+			background-color: palette.$ob-red-50;
+		}
 
-			&.downloadable {
-				cursor: pointer;
+		&:hover .attachment-remove,
+		&:focus-within .attachment-remove,
+		&.busy .attachment-remove {
+			opacity: 1;
+		}
+	}
 
-				&:hover {
-					background-color: rgba(0, 123, 255, 1);
-					transform: translateY(-2px);
-					box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-				}
-			}
+	.attachment-body {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+		border-radius: 8px;
+		outline: none;
 
-			&.uploading {
-				background-color: rgba(0, 123, 255, 0.05);
-				border: 1px solid rgba(0, 123, 255, 0.3);
-				padding-left: 20px;
-				cursor: default;
+		&[role="button"] {
+			cursor: pointer;
+		}
 
-				.attachment-content {
-					position: relative;
-					z-index: 2;
-				}
-			}
+		&:focus-visible {
+			box-shadow: 0 0 0 2px palette.$ob-blue-600;
+		}
+	}
 
-			&.failed {
-				background-color: rgba(220, 53, 69, 0.05);
-				border: 1px solid rgba(220, 53, 69, 0.35);
-				cursor: default;
+	.attachment-icon {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 8px;
+		color: palette.$ob-white;
+		background-color: palette.$ob-secondary-600;
 
-				.attachment-content {
-					position: relative;
-					z-index: 2;
-				}
-			}
+		mat-icon {
+			width: 20px;
+			height: 20px;
+			font-size: 20px;
+		}
 
-			.loading-stripes {
-				position: absolute;
-				inset: 0;
-				z-index: 1;
-				background: repeating-linear-gradient(
-					45deg,
-					rgba(0, 123, 255, 0.1),
-					rgba(0, 123, 255, 0.1) 10px,
-					rgba(0, 123, 255, 0.25) 10px,
-					rgba(0, 123, 255, 0.25) 20px
-				);
-				background-size: 200% 200%;
-				animation: stripes-move 2s linear infinite;
-			}
+		&.kind-pdf,
+		&.kind-failed {
+			background-color: palette.$ob-red-600;
+		}
 
-			.attachment-content {
-				display: flex;
-				flex-direction: column;
-				gap: 2px;
-				flex: 1;
-				min-width: 0;
+		&.kind-word {
+			background-color: palette.$ob-blue-600;
+		}
 
-				.attachment-name {
-					overflow: hidden;
-					text-overflow: ellipsis;
-					white-space: nowrap;
-					font-size: 14px;
-					font-weight: 500;
-					color: #333;
+		&.kind-excel {
+			background-color: palette.$ob-green-600;
+		}
 
-					.attachment-size {
-						font-size: 12px;
-						font-weight: 400;
-						opacity: 0.6;
-						margin-left: 4px;
-					}
-				}
+		&.kind-powerpoint {
+			background-color: palette.$ob-orange-600;
+		}
 
-				.upload-status {
-					font-size: 11px;
-					color: rgba(0, 123, 255, 0.9);
-					font-weight: 500;
-					font-style: italic;
+		&.kind-image {
+			background-color: palette.$ob-purple-700;
+		}
+	}
 
-					&.failed-status {
-						color: rgba(220, 53, 69, 0.9);
-						overflow: hidden;
-						text-overflow: ellipsis;
-						white-space: nowrap;
-					}
-				}
-			}
+	.attachment-card.busy .attachment-icon {
+		background-color: palette.$ob-secondary-50;
+	}
 
-			.retry-button {
-				font-size: 11px;
-				min-width: unset;
-				height: 24px;
-				line-height: 24px;
-				padding: 0 8px;
-				position: relative;
-				z-index: 2;
-				color: rgba(220, 53, 69, 0.9);
-			}
+	.attachment-content {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		line-height: 1.3;
+	}
 
-			button[matChipRemove] {
-				position: relative;
-				z-index: 2;
-			}
+	.attachment-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: palette.$ob-secondary-700;
+	}
 
-			&.uploading button[matChipRemove] {
-				color: #6b7280;
-			}
+	.attachment-meta {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.75rem;
+		color: palette.$ob-secondary-600;
+
+		&.failed-status {
+			color: palette.$ob-red-700;
+		}
+	}
+
+	.retry-button {
+		flex: none;
+		padding: 2px 6px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		font: inherit;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: palette.$ob-red-700;
+		cursor: pointer;
+
+		&:hover,
+		&:focus-visible {
+			background-color: palette.$ob-red-100;
+		}
+	}
+
+	// Supprimer ou annuler : pastille ronde dans le coin, visible au survol, au focus et pendant un envoi.
+	// Cible de 24 × 24 px (WCAG 2.2), cercle visible de 20 px (fond limité au contenu).
+	.attachment-remove {
+		position: absolute;
+		top: -9px;
+		right: -9px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		width: 24px;
+		height: 24px;
+		padding: 2px;
+		border: 0;
+		border-radius: 50%;
+		background-clip: content-box;
+		background-color: palette.$ob-secondary-700;
+		color: palette.$ob-white;
+		cursor: pointer;
+		opacity: 0;
+		transition: opacity 0.15s ease;
+
+		mat-icon {
+			width: 12px;
+			height: 12px;
+			font-size: 12px;
+		}
+
+		&:disabled {
+			cursor: progress;
+			background-color: palette.$ob-secondary-300;
+		}
+
+		@media (hover: none) {
+			opacity: 1;
 		}
 	}
 
@@ -151,14 +216,5 @@
 			line-height: 24px;
 			padding: 0 8px;
 		}
-	}
-}
-
-@keyframes stripes-move {
-	0% {
-		background-position: 0% 0%;
-	}
-	100% {
-		background-position: 100% 100%;
 	}
 }

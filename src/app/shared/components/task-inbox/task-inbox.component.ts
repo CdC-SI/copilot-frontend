@@ -7,9 +7,11 @@ import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ObNotificationService} from '@oblique/oblique';
-import {Observable, Subscription, catchError, of} from 'rxjs';
-import {BackgroundTask} from '../../model/task';
+import {EMPTY, Observable, Subscription, catchError, map, of, switchMap, throwError} from 'rxjs';
+import {BackgroundTask, TRANSLATION_TASK, TranslationResult} from '../../model/task';
+import {ConversationService} from '../../services/conversation.service';
 import {TaskService} from '../../services/task.service';
+import {downloadBlob} from '../../utils/file-download.utils';
 import {pollUntil} from '../../utils/poll-until';
 
 /** Intervalle du polling des tâches terminées pas encore vues (ms). */
@@ -18,7 +20,7 @@ export const TASKS_POLL_INTERVAL_MS = 15_000;
 /**
  * « Mes tâches » (F8) : cloche de l'en-tête. Interroge les tâches terminées pas encore vues (pastille), notifie celles
  * qui se terminent pendant la session (pas celles trouvées au premier passage : la pastille suffit) ; le panneau
- * liste les tâches, permet d'annuler ou de relancer, et marque vues les tâches terminées (rafraîchi, tant qu'il est
+ * liste les tâches, permet d'annuler ou de relancer, de télécharger le fichier d'une traduction (F7), et marque vues les tâches terminées (rafraîchi, tant qu'il est
  * ouvert, quand une tâche se termine).
  */
 @Component({
@@ -34,6 +36,7 @@ export class TaskInboxComponent {
 	readonly tasks = signal<BackgroundTask[] | null>(null);
 	private readonly taskService = inject(TaskService);
 	private readonly notif = inject(ObNotificationService);
+	private readonly conversationService = inject(ConversationService);
 	/** Issues déjà connues, par tâche et date de fin (une tâche relancée peut se terminer à nouveau). */
 	private readonly known = new Set<string>();
 	private firstPoll = true;
@@ -63,6 +66,28 @@ export class TaskInboxComponent {
 
 	retry(task: BackgroundTask): void {
 		this.update(this.taskService.retry(task.id));
+	}
+
+	/** Télécharge le fichier traduit : résultat lu dans le détail de la tâche, fichier dans les pièces jointes de la conversation. */
+	download(task: BackgroundTask): void {
+		this.taskService
+			.get(task.id)
+			.pipe(
+				switchMap(detail => {
+					const result = detail.result as TranslationResult | undefined;
+					if (!result?.attachmentId || !detail.conversationId) return throwError(() => new Error('no result'));
+					return this.conversationService.downloadAttachment(detail.conversationId, result.attachmentId).pipe(map(blob => ({blob, filename: result.filename})));
+				}),
+				catchError(() => {
+					this.notif.error('tasks.download.error');
+					return EMPTY;
+				})
+			)
+			.subscribe(({blob, filename}) => downloadBlob(blob, filename));
+	}
+
+	canDownload(task: BackgroundTask): boolean {
+		return task.type === TRANSLATION_TASK && task.status === 'SUCCEEDED' && !!task.conversationId;
 	}
 
 	canCancel(task: BackgroundTask): boolean {

@@ -34,6 +34,20 @@
 								<span class="task-inbox-item-error">{{ task.error }}</span>
 							}
 						</div>
+						@if (canDownload(task)) {
+							@let downloadLabel = "tasks.download" | translate;
+							<button
+								type="button"
+								mat-menu-item
+								class="task-inbox-action"
+								[matTooltip]="downloadLabel"
+								[attr.aria-label]="downloadLabel"
+								[attr.aria-describedby]="'task-title-' + task.id"
+								(click)="download(task)"
+							>
+								<mat-icon svgIcon="download" />
+							</button>
+						}
 						@if (canCancel(task)) {
 							@let cancelLabel = "tasks.cancel" | translate;
 							<button
