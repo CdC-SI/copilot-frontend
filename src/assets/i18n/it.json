@@ -891,5 +891,19 @@
   "OAIE": "UAIE",
   "EAK": "CFC",
   "LOIS_AVS": "Leggi AVS",
-  "LOIS_AI": "Leggi AI"
+  "LOIS_AI": "Leggi AI",
+  "tasks.title": "Le mie attività",
+  "tasks.open": "Le mie attività",
+  "tasks.open.unseen": "Le mie attività ({{count}} nuove)",
+  "tasks.loading": "Caricamento…",
+  "tasks.empty": "Nessuna attività.",
+  "tasks.cancel": "Annulla l’attività",
+  "tasks.retry": "Riavvia l’attività",
+  "tasks.status.QUEUED": "In attesa",
+  "tasks.status.RUNNING": "In corso",
+  "tasks.status.SUCCEEDED": "Completata",
+  "tasks.status.FAILED": "Non riuscita",
+  "tasks.status.CANCELLED": "Annullata",
+  "tasks.notification.succeeded": "Attività completata: {{title}}",
+  "tasks.notification.failed": "Attività non riuscita: {{title}}"
 }

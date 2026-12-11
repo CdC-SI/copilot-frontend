@@ -1,0 +1,162 @@
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {provideTranslateService} from '@ngx-translate/core';
+import {Observable, of, throwError} from 'rxjs';
+import {NotificationMock, notificationMock, provideNotificationMock} from '../../../../testing/angular';
+import {provideTestIcons} from '../../../../testing/shared-components';
+import {BackgroundTask} from '../../model/task';
+import {TaskService} from '../../services/task.service';
+import {TASKS_POLL_INTERVAL_MS, TaskInboxComponent} from './task-inbox.component';
+
+const aTask = (task: Partial<BackgroundTask> = {}): BackgroundTask => ({
+	id: 't1',
+	type: 'test',
+	title: 'Résumé du dossier',
+	status: 'SUCCEEDED',
+	createdAt: '2026-12-11T08:00:00Z',
+	finishedAt: '2026-12-11T08:05:00Z',
+	seen: false,
+	...task
+});
+
+describe('TaskInboxComponent', () => {
+	let fixture: ComponentFixture<TaskInboxComponent>;
+	let notif: NotificationMock;
+	let unseen: BackgroundTask[] | Error;
+	let tasks: {unseen: jest.Mock; list: jest.Mock; cancel: jest.Mock; retry: jest.Mock; markSeen: jest.Mock};
+
+	const el = (): HTMLElement => fixture.nativeElement;
+	const trigger = (): HTMLButtonElement => el().querySelector('.task-inbox-trigger');
+	const badge = (): HTMLElement => el().querySelector('.mat-badge');
+	const items = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('.task-inbox-item'));
+	const poll = (ms = TASKS_POLL_INTERVAL_MS): void => {
+		jest.advanceTimersByTime(ms);
+		fixture.detectChanges();
+	};
+	const openPanel = (): void => {
+		trigger().click();
+		fixture.detectChanges();
+	};
+
+	beforeEach(() => {
+		jest.useFakeTimers();
+		notif = notificationMock();
+		unseen = [];
+		tasks = {
+			unseen: jest.fn(() => (unseen instanceof Error ? throwError(() => unseen) : of(unseen))),
+			list: jest.fn(() =>
+				of([aTask(), aTask({id: 't2', title: 'Traduction', status: 'FAILED', error: 'Fichier illisible.'}), aTask({id: 't3', status: 'RUNNING'})])
+			),
+			cancel: jest.fn((id: string) => of(aTask({id, status: 'CANCELLED'}))),
+			retry: jest.fn((id: string) => of(aTask({id, title: 'Traduction', status: 'QUEUED'}))),
+			markSeen: jest.fn(() => of(undefined))
+		};
+		TestBed.configureTestingModule({
+			imports: [TaskInboxComponent],
+			providers: [provideTranslateService(), provideTestIcons(), provideNotificationMock(notif), {provide: TaskService, useValue: tasks}]
+		});
+		fixture = TestBed.createComponent(TaskInboxComponent);
+		fixture.detectChanges();
+	});
+
+	afterEach(() => {
+		document.querySelector<HTMLElement>('.cdk-overlay-backdrop')?.click();
+		fixture.destroy();
+		jest.useRealTimers();
+	});
+
+	it('signale les tâches terminées non vues par une pastille, sans notifier celles trouvées au démarrage', () => {
+		unseen = [aTask(), aTask({id: 't2', status: 'FAILED'})];
+		poll(0);
+
+		expect(badge().classList).not.toContain('mat-badge-hidden');
+		expect(el().querySelector('.mat-badge-content').textContent).toBe('2');
+		expect(trigger().getAttribute('aria-label')).toBe('tasks.open.unseen');
+		expect(notif.success).not.toHaveBeenCalled();
+		expect(notif.error).not.toHaveBeenCalled();
+	});
+
+	it('notifie une fois chaque tâche qui se termine pendant la session, à nouveau si elle est relancée', () => {
+		poll(0);
+		expect(badge().classList).toContain('mat-badge-hidden');
+		expect(trigger().getAttribute('aria-label')).toBe('tasks.open');
+
+		unseen = [aTask(), aTask({id: 't2', title: 'Traduction', status: 'FAILED'})];
+		poll();
+		poll();
+		unseen = [aTask({finishedAt: '2026-12-11T09:00:00Z'})];
+		poll();
+
+		expect(notif.success).toHaveBeenCalledTimes(2);
+		expect(notif.success).toHaveBeenCalledWith({message: 'tasks.notification.succeeded', messageParams: {title: 'Résumé du dossier'}});
+		expect(notif.error).toHaveBeenCalledTimes(1);
+		expect(notif.error).toHaveBeenCalledWith({message: 'tasks.notification.failed', messageParams: {title: 'Traduction'}});
+	});
+
+	it('continue d’interroger après une erreur', () => {
+		unseen = new Error('503');
+		poll(0);
+		unseen = [aTask()];
+		poll();
+
+		expect(tasks.unseen).toHaveBeenCalledTimes(2);
+		expect(el().querySelector('.mat-badge-content').textContent).toBe('1');
+	});
+
+	it('liste les tâches à l’ouverture et marque vues les tâches terminées', () => {
+		unseen = [aTask(), aTask({id: 't2', status: 'FAILED'})];
+		poll(0);
+
+		openPanel();
+
+		expect(tasks.list).toHaveBeenCalledTimes(1);
+		expect(tasks.markSeen.mock.calls).toEqual([['t1'], ['t2']]);
+		expect(badge().classList).toContain('mat-badge-hidden');
+		expect(items().map(item => item.querySelector('.task-inbox-item-title').textContent)).toEqual(['Résumé du dossier', 'Traduction', 'Résumé du dossier']);
+		expect(items()[0].querySelector('.task-inbox-item-meta').textContent).toContain('tasks.status.SUCCEEDED');
+		expect(items()[1].querySelector('.task-inbox-item-error').textContent).toBe('Fichier illisible.');
+		expect(items().map(item => item.querySelector('.task-inbox-action')?.getAttribute('aria-label') ?? null)).toEqual([null, 'tasks.retry', 'tasks.cancel']);
+	});
+
+	it('affiche le chargement puis « aucune tâche »', () => {
+		const pending = new Observable<BackgroundTask[]>(subscriber => void setTimeout(() => subscriber.next([]), 10));
+		tasks.list.mockReturnValue(pending);
+
+		openPanel();
+		expect(document.querySelector('.task-inbox-empty').textContent).toBe('tasks.loading');
+		poll(10);
+
+		expect(document.querySelector('.task-inbox-empty').textContent).toBe('tasks.empty');
+	});
+
+	it('affiche « aucune tâche » si la liste ne peut être chargée', () => {
+		tasks.list.mockReturnValue(throwError(() => new Error('503')));
+
+		openPanel();
+
+		expect(document.querySelector('.task-inbox-empty').textContent).toBe('tasks.empty');
+	});
+
+	it('annule ou relance une tâche et affiche son nouvel état', () => {
+		openPanel();
+
+		items()[2].querySelector<HTMLButtonElement>('.task-inbox-action').click();
+		fixture.detectChanges();
+		items()[1].querySelector<HTMLButtonElement>('.task-inbox-action').click();
+		fixture.detectChanges();
+
+		expect(tasks.cancel).toHaveBeenCalledWith('t3');
+		expect(tasks.retry).toHaveBeenCalledWith('t2');
+		expect(items()[2].querySelector('.task-inbox-item-meta').textContent).toContain('tasks.status.CANCELLED');
+		expect(items()[1].querySelector('.task-inbox-item-meta').textContent).toContain('tasks.status.QUEUED');
+		expect(items()[1].querySelector('.task-inbox-action').getAttribute('aria-label')).toBe('tasks.cancel');
+	});
+
+	it('recharge la liste si l’action est refusée', () => {
+		tasks.cancel.mockReturnValue(throwError(() => new Error('409')));
+		openPanel();
+
+		items()[2].querySelector<HTMLButtonElement>('.task-inbox-action').click();
+
+		expect(tasks.list).toHaveBeenCalledTimes(2);
+	});
+});

@@ -891,5 +891,19 @@
   "OAIE": "IVST",
   "EAK": "EAK",
   "LOIS_AVS": "AHV‑Gesetze",
-  "LOIS_AI": "IV‑Gesetze"
+  "LOIS_AI": "IV‑Gesetze",
+  "tasks.title": "Meine Aufgaben",
+  "tasks.open": "Meine Aufgaben",
+  "tasks.open.unseen": "Meine Aufgaben ({{count}} neu)",
+  "tasks.loading": "Wird geladen…",
+  "tasks.empty": "Keine Aufgaben.",
+  "tasks.cancel": "Aufgabe abbrechen",
+  "tasks.retry": "Aufgabe erneut starten",
+  "tasks.status.QUEUED": "Wartend",
+  "tasks.status.RUNNING": "Läuft",
+  "tasks.status.SUCCEEDED": "Abgeschlossen",
+  "tasks.status.FAILED": "Fehlgeschlagen",
+  "tasks.status.CANCELLED": "Abgebrochen",
+  "tasks.notification.succeeded": "Aufgabe abgeschlossen: {{title}}",
+  "tasks.notification.failed": "Aufgabe fehlgeschlagen: {{title}}"
 }
