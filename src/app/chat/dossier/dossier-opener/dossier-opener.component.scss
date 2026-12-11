@@ -1,5 +1,11 @@
 @use "@oblique/oblique/styles/scss/core/palette";
 
+// Pleine largeur du conteneur : la largeur ne dépend pas du contenu (message d'erreur).
+:host {
+	display: block;
+	width: 100%;
+}
+
 .opener-form {
 	display: flex;
 	flex-direction: column;

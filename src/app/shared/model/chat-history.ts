@@ -16,6 +16,14 @@ export interface Conversation {
 	userId?: string;
 	messages: ChatHistoryMessage[];
 	attachments: AttachmentDTO[];
+	/** Réponse en cours de génération (T6) ; si elle remplace `replaceMessageId`, l'ancien échange figure encore dans `messages`. */
+	generation?: ConversationGeneration | null;
+}
+
+export interface ConversationGeneration {
+	messageId: string;
+	query: string;
+	replaceMessageId?: string | null;
 }
 
 export interface ChatHistoryMessage {

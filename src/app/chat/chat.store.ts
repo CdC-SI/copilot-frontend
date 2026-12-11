@@ -6,7 +6,7 @@ import {ObNotificationService} from '@oblique/oblique';
 import {Subject} from 'rxjs';
 import {v4 as uuidv4} from 'uuid';
 import {IQuestion, Language} from '../shared/model/answer';
-import {Attachment, ChatTitle} from '../shared/model/chat-history';
+import {Attachment, ChatHistoryMessage, ChatTitle, ConversationGeneration} from '../shared/model/chat-history';
 import {ChatMessage, ChatMessageSource} from '../shared/model/chat-message';
 import {Feedback} from '../shared/model/feedback';
 import {FormDef} from '../shared/model/form-definition';
@@ -18,7 +18,7 @@ import {DynamicFormService} from '../shared/services/dynamic-form.service';
 import {FeedbackService} from '../shared/services/feedback.service';
 import {ChatAttachmentsStore} from './chat-attachments.store';
 import {ChatConversationsStore} from './chat-conversations.store';
-import {ChatGenerationStore, StreamingTarget} from './chat-generation.store';
+import {ChatGenerationStore, StreamingCallbacks, StreamingTarget} from './chat-generation.store';
 import {ChatScrollRequest, ChatTurn, StreamOptions} from './chat.models';
 import {AutocompleteType, ChatAutocompleteService, ChatConversationManagerService, ChatSuggestionService, LANGUAGE_MAP} from './services';
 
@@ -123,10 +123,14 @@ export class ChatStore {
 		this.attachmentsStore.suspend();
 		this.conversationService.getConversation(chatTitle.conversationId).subscribe(conversation => {
 			this.conversations.open(chatTitle);
-			const messages = conversation.messages.map(message => this.manager.historyMessageToChatMessage(message));
+			const generation = conversation.generation;
+			const messages = this.withoutReplacedTurn(conversation.messages, generation?.replaceMessageId).map(message =>
+				this.manager.historyMessageToChatMessage(message)
+			);
 			this.attachmentsStore.load(chatTitle.conversationId, conversation.attachments);
 			this.manager.setConversationMessages(chatTitle.conversationId, messages);
 			this.suggestionService.setSpecificSuggestionsFromMessages(messages);
+			if (generation) this.followGeneration(chatTitle.conversationId, generation);
 			this.scrollRequests.next('opened');
 			this.focusRequests.next();
 		});
@@ -300,10 +304,32 @@ export class ChatStore {
 			workspace,
 			replaceMessageId
 		};
-		this.generation.start(target, request, {
-			restore,
+		this.generation.start(target, request, {restore, ...this.streamingCallbacks(target)});
+	}
+
+	private streamingCallbacks(target: StreamingTarget): StreamingCallbacks {
+		return {
 			closed: () => this.conversations.refreshIfProvisional(target.conversationId),
 			updated: () => this.scrollRequests.next('visibility')
-		});
+		};
+	}
+
+	/** Échange remplacé par la génération en cours (régénération) : il est retiré de l'historique affiché. */
+	private withoutReplacedTurn(messages: ChatHistoryMessage[], replaceMessageId?: string | null): ChatHistoryMessage[] {
+		const index = replaceMessageId ? messages.findIndex(message => message.messageId === replaceMessageId) : -1;
+		if (index < 0) return messages;
+		const start = messages[index - 1]?.role.toUpperCase() === 'USER' ? index - 1 : index;
+		return [...messages.slice(0, start), ...messages.slice(index + 1)];
+	}
+
+	/** Génération toujours en cours côté backend (T6) : son flux est rejoué dans une nouvelle paire question/réponse. */
+	private followGeneration(conversationId: string, {messageId, query, replaceMessageId}: ConversationGeneration): void {
+		const question = this.manager.addMessage(conversationId, ChatMessageSource.USER, query);
+		const answer = this.manager.addMessage(conversationId, ChatMessageSource.LLM, '', false, false);
+		// Comme replayTurn : en cas d'échec, « Régénérer » remplace encore l'échange enregistré, masqué ici.
+		this.manager.patchMessage(conversationId, answer.clientId, {generationId: messageId, replaceableId: replaceMessageId ?? undefined});
+		this.suggestionService.clearSpecificSuggestions();
+		const target = {conversationId, questionId: question.clientId, answerId: answer.clientId};
+		this.generation.resume(target, messageId, this.streamingCallbacks(target));
 	}
 }

@@ -1,7 +1,8 @@
-/** Événement Server-Sent Events : nom (`message` par défaut) et données. */
+/** Événement Server-Sent Events : nom (`message` par défaut), données et identifiant (champ `id`, s'il est présent). */
 export interface SseEvent {
 	event: string;
 	data: string;
+	id?: string;
 }
 
 /**
@@ -15,6 +16,7 @@ export class SseParser {
 	private dataLines: string[] = [];
 	private hasData = false;
 	private eventName = '';
+	private eventId?: string;
 
 	/** Ajoute un fragment de texte décodé et renvoie les événements complets. */
 	push(chunk: string): SseEvent[] {
@@ -58,6 +60,8 @@ export class SseParser {
 			this.hasData = true;
 		} else if (field === 'event') {
 			this.eventName = value.startsWith(' ') ? value.substring(1) : value;
+		} else if (field === 'id') {
+			this.eventId = value.startsWith(' ') ? value.substring(1) : value;
 		}
 	}
 
@@ -65,11 +69,12 @@ export class SseParser {
 		if (this.hasData) {
 			const data = this.dataLines.join('\n');
 			if (data !== '') {
-				events.push({event: this.eventName || 'message', data});
+				events.push({event: this.eventName || 'message', data, ...(this.eventId !== undefined && {id: this.eventId})});
 			}
 		}
 		this.dataLines = [];
 		this.hasData = false;
 		this.eventName = '';
+		this.eventId = undefined;
 	}
 }

@@ -2,7 +2,8 @@ import {Injectable, OnDestroy, computed, inject, signal} from '@angular/core';
 import {TranslateService} from '@ngx-translate/core';
 import {ObNotificationService} from '@oblique/oblique';
 import {HttpErrorResponse} from '@angular/common/http';
-import {EMPTY, Subscription, merge, switchMap, timeout, timer} from 'rxjs';
+import {EMPTY, Observable, Subscription, merge, switchMap, timeout, timer} from 'rxjs';
+import {ChatHistoryMessage} from '../shared/model/chat-history';
 import {ChatMessage, ChatMessageSource} from '../shared/model/chat-message';
 import {ChatRequest} from '../shared/model/rag';
 import {ChatStreamEvent} from '../shared/model/chat-stream-event';
@@ -33,11 +34,19 @@ export interface StreamingCallbacks {
 	updated?: () => void;
 }
 
+/** Délais avant chaque nouvelle tentative de reprise du flux d'une génération en cours (T6), remis à zéro à chaque événement. */
+export const RESUME_DELAYS_MS = [500, 2000, 5000];
+
 interface ActiveStream {
+	/** Requête en cours, attente avant une reprise ou relecture de la conversation. */
 	subscription: Subscription;
 	batcher: FrameBatcher<ChatStreamEvent>;
 	/** Demande de Stop et attente de `done` (abandon de la requête au-delà de STOP_TIMEOUT_MS). */
 	stop?: Subscription;
+	/** Dernier événement reçu : la reprise rejoue les suivants. */
+	lastEventId?: string;
+	/** Tentatives de reprise consécutives, sans événement reçu. */
+	attempts: number;
 }
 
 /**
@@ -65,25 +74,15 @@ export class ChatGenerationStore implements OnDestroy {
 	}
 
 	start(target: StreamingTarget, request: ChatRequest, callbacks: StreamingCallbacks = {}): void {
-		const batcher = new FrameBatcher<ChatStreamEvent>(events => this.applyEvents(target, events, callbacks));
-		const subscription = this.ragService.process(clearNullAndEmpty(request)).subscribe({
-			next: event => batcher.push(event),
-			error: err => {
-				batcher.flush();
-				this.removeStream(target);
-				this.handleStreamError(err, target, callbacks);
-			},
-			complete: () => {
-				batcher.flush();
-				this.removeStream(target);
-				this.completeUnfinishedAnswer(target);
-				callbacks.closed?.();
-			}
-		});
-		if (!subscription.closed) {
-			this.streams.set(target, {subscription, batcher});
-			this.targets.update(targets => [...targets, target]);
-		}
+		this.listen(target, this.ragService.process(clearNullAndEmpty(request)), callbacks);
+	}
+
+	/**
+	 * Suit une génération toujours en cours côté backend (T6), par exemple à l'ouverture de sa conversation : le flux
+	 * est rejoué depuis le début dans la réponse `target.answerId` (vide), identifiée par `messageId`.
+	 */
+	resume(target: StreamingTarget, messageId: string, callbacks: StreamingCallbacks = {}): void {
+		this.listen(target, this.ragService.resume(target.conversationId, messageId), callbacks);
 	}
 
 	/**
@@ -155,6 +154,85 @@ export class ChatGenerationStore implements OnDestroy {
 		});
 	}
 
+	private listen(target: StreamingTarget, events$: Observable<ChatStreamEvent>, callbacks: StreamingCallbacks): void {
+		const stream: ActiveStream = {
+			subscription: Subscription.EMPTY,
+			batcher: new FrameBatcher<ChatStreamEvent>(events => this.applyEvents(target, events, callbacks)),
+			attempts: 0
+		};
+		this.streams.set(target, stream);
+		this.targets.update(targets => [...targets, target]);
+		this.connect(target, stream, events$, callbacks);
+	}
+
+	private connect(target: StreamingTarget, stream: ActiveStream, events$: Observable<ChatStreamEvent>, callbacks: StreamingCallbacks): void {
+		// Les rappels peuvent remplacer `stream.subscription` (flux synchrone) : la requête est rattachée à ce conteneur.
+		const holder = new Subscription();
+		stream.subscription = holder;
+		holder.add(
+			events$.subscribe({
+				next: event => {
+					if (event.id !== undefined) stream.lastEventId = event.id;
+					stream.attempts = 0;
+					stream.batcher.push(event);
+				},
+				error: err => {
+					stream.batcher.flush();
+					if (err instanceof StreamHttpError && err.status === 404 && this.answerOf(target)?.generationId) {
+						this.reloadAnswer(target, stream, callbacks);
+					} else if (!this.scheduleResume(target, stream, err, callbacks)) {
+						this.removeStream(target);
+						this.handleStreamError(err, target, callbacks);
+					}
+				},
+				complete: () => {
+					stream.batcher.flush();
+					if (!this.scheduleResume(target, stream, undefined, callbacks)) {
+						this.removeStream(target);
+						this.completeUnfinishedAnswer(target);
+						callbacks.closed?.();
+					}
+				}
+			})
+		);
+	}
+
+	/**
+	 * Coupure (réseau, proxy, erreur 5xx) avant `done` : la génération continue côté backend, son flux est repris après
+	 * le dernier événement reçu. Retourne `false` si la reprise est impossible ou que les tentatives sont épuisées.
+	 */
+	private scheduleResume(target: StreamingTarget, stream: ActiveStream, err: unknown, callbacks: StreamingCallbacks): boolean {
+		const answer = this.answerOf(target);
+		const recoverable = !(err instanceof StreamHttpError) || err.status >= 500;
+		if (!recoverable || !answer?.generationId || answer.isCompleted || stream.attempts >= RESUME_DELAYS_MS.length) return false;
+		const {generationId} = answer;
+		stream.subscription = timer(RESUME_DELAYS_MS[stream.attempts++]).subscribe(() =>
+			this.connect(target, stream, this.ragService.resume(target.conversationId, generationId, stream.lastEventId), callbacks)
+		);
+		return true;
+	}
+
+	/** Génération terminée entre-temps (404) : la réponse enregistrée est relue dans la conversation. */
+	private reloadAnswer(target: StreamingTarget, stream: ActiveStream, callbacks: StreamingCallbacks): void {
+		const generationId = this.answerOf(target)?.generationId;
+		const finish = (saved?: ChatHistoryMessage) => {
+			this.removeStream(target);
+			const answer = this.answerOf(target);
+			if (answer && saved) {
+				const restored = {...this.manager.historyMessageToChatMessage(saved), clientId: answer.clientId};
+				this.manager.replaceMessage(target.conversationId, target.answerId, restored);
+				this.suggestionService.setSpecificSuggestionsFromMessages([restored]);
+			} else {
+				this.markAnswerInError(target, 'chat.stream.error.incomplete');
+			}
+			callbacks.closed?.();
+		};
+		stream.subscription = this.conversationService.getConversation(target.conversationId).subscribe({
+			next: conversation => finish(conversation.messages.find(message => message.messageId === generationId)),
+			error: () => finish()
+		});
+	}
+
 	private patchApproval(conversationId: string, answerId: string, stepId: string, changes: Partial<ToolApproval>): void {
 		const answer = this.manager.find(conversationId, answerId);
 		if (!answer?.toolSteps) return;
@@ -188,8 +266,8 @@ export class ChatGenerationStore implements OnDestroy {
 	}
 
 	/**
-	 * Abandon de la requête (navigation, Stop sans réponse du backend) : le backend enregistre la réponse partielle
-	 * sous `generationId`, qui devient la réponse à remplacer pour rejouer ce tour.
+	 * Abandon de la requête (navigation, Stop sans réponse du backend) : la génération se poursuit côté backend (T6) et
+	 * sa réponse est enregistrée sous `generationId`, qui devient la réponse à remplacer pour rejouer ce tour.
 	 */
 	private abort(target: StreamingTarget): void {
 		const stream = this.streams.get(target);

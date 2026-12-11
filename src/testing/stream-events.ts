@@ -65,7 +65,7 @@ export function answerTurn(chunks: string | string[], options: AnswerTurnOptions
 	];
 }
 
-/** Sérialise des événements au format SSE (`event:` + `data:` JSON), tel qu'émis par le backend. */
+/** Sérialise des événements au format SSE (`id:` éventuel, `event:` + `data:` JSON), tel qu'émis par le backend. */
 export function toSse(events: ChatStreamEvent[]): string {
-	return events.map(({type, data}) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+	return events.map(({type, data, id}) => `${id === undefined ? '' : `id: ${id}\n`}event: ${type}\ndata: ${JSON.stringify(data)}\n\n`).join('');
 }

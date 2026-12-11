@@ -88,8 +88,8 @@ export class ChatTimelineComponent implements AfterViewInit, OnDestroy {
 		this.store.focusRequests.next();
 	}
 
-	/** Saisie refermée : le focus revient au bouton après une annulation (le dossier ouvert, il va au chat). */
-	closeOpener(reason: 'cancelled' | 'opened'): void {
+	/** Saisie refermée : le focus revient au bouton après une annulation (dossier ouvert : il va au chat ; focus parti ailleurs : il y reste). */
+	closeOpener(reason: 'cancelled' | 'dismissed' | 'opened'): void {
 		this.openingDossier.set(false);
 		if (reason === 'cancelled') afterNextRender(() => this.dossierToggle()?.nativeElement.focus(), {injector: this.injector});
 	}

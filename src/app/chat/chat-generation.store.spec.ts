@@ -9,15 +9,15 @@ import {RagService} from '../shared/services/rag.service';
 import {StreamHttpError} from '../shared/services/sse-client.service';
 import {NotificationMock, notificationMock, provideNotificationMock, provideTranslateStub} from '../../testing/angular';
 import {streamEvents as ev} from '../../testing/stream-events';
-import {ChatGenerationStore, STOP_TIMEOUT_MS, StreamingCallbacks, StreamingTarget} from './chat-generation.store';
+import {ChatGenerationStore, RESUME_DELAYS_MS, STOP_TIMEOUT_MS, StreamingCallbacks, StreamingTarget} from './chat-generation.store';
 import {ChatConversationManagerService, ChatSuggestionService} from './services';
 
 describe('ChatGenerationStore', () => {
 	let store: ChatGenerationStore;
 	let manager: ChatConversationManagerService;
 	let stream: Subject<ChatStreamEvent>;
-	let ragService: {process: jest.Mock};
-	let conversationService: {stopGeneration: jest.Mock; decideToolApproval: jest.Mock};
+	let ragService: {process: jest.Mock; resume: jest.Mock};
+	let conversationService: {stopGeneration: jest.Mock; decideToolApproval: jest.Mock; getConversation: jest.Mock};
 	let notif: NotificationMock;
 
 	const CONVERSATION = 'c1';
@@ -35,11 +35,20 @@ describe('ChatGenerationStore', () => {
 		return target;
 	};
 	const answerOf = (target: StreamingTarget): ChatMessage => manager.find(CONVERSATION, target.answerId);
+	/** Le flux et chacune de ses reprises (T6) se terminent sans `done` : les tentatives sont épuisées. */
+	const cutUntilGivingUp = (cut: () => void = () => stream.complete()): void => {
+		cut();
+		RESUME_DELAYS_MS.forEach(delay => {
+			jest.advanceTimersByTime(delay);
+			cut();
+		});
+	};
 
 	beforeEach(() => {
 		jest.useFakeTimers();
-		ragService = {process: jest.fn(() => (stream = new Subject<ChatStreamEvent>()))};
-		conversationService = {stopGeneration: jest.fn(() => of(undefined)), decideToolApproval: jest.fn(() => of(undefined))};
+		const next = () => (stream = new Subject<ChatStreamEvent>());
+		ragService = {process: jest.fn(next), resume: jest.fn(next)};
+		conversationService = {stopGeneration: jest.fn(() => of(undefined)), decideToolApproval: jest.fn(() => of(undefined)), getConversation: jest.fn()};
 		notif = notificationMock();
 		TestBed.configureTestingModule({
 			providers: [
@@ -109,13 +118,15 @@ describe('ChatGenerationStore', () => {
 		expect(store.isGenerating()).toBe(false);
 	});
 
-	describe('fin du flux sans `done`', () => {
+	describe('fin du flux sans `done`, reprises épuisées', () => {
 		it('conserve la réponse partielle comme interrompue, rejouable par son identifiant de génération', () => {
 			const closed = jest.fn();
 			const target = start({closed});
 			emit(ev.start('g1'), ev.text('Partiel'));
 
-			stream.complete();
+			cutUntilGivingUp();
+
+			expect(ragService.resume).toHaveBeenCalledTimes(RESUME_DELAYS_MS.length);
 
 			expect(answerOf(target)).toEqual(expect.objectContaining({message: 'Partiel', isCompleted: true, interrupted: true, replaceableId: 'g1'}));
 			expect(closed).toHaveBeenCalled();
@@ -125,7 +136,7 @@ describe('ChatGenerationStore', () => {
 			const target = start();
 			emit(ev.start('g1'));
 
-			stream.complete();
+			cutUntilGivingUp();
 
 			expect(answerOf(target)).toEqual(expect.objectContaining({message: 'chat.stream.error.incomplete', inError: true}));
 		});
@@ -134,7 +145,7 @@ describe('ChatGenerationStore', () => {
 			const target = start();
 			emit(ev.start('g1'), ev.status('SEARCHING'));
 
-			stream.complete();
+			cutUntilGivingUp();
 
 			expect(answerOf(target).inError).toBe(true);
 		});
@@ -168,14 +179,131 @@ describe('ChatGenerationStore', () => {
 			expect(answerOf(target).message).toBe('chat.stream.error.session');
 		});
 
-		it('autre erreur : la réponse partielle est conservée', () => {
+		it('erreur réseau persistante : la réponse partielle est conservée', () => {
 			const target = start();
 			emit(ev.start('g1'), ev.text('Partiel'));
 
-			stream.error(new Error('réseau'));
+			cutUntilGivingUp(() => stream.error(new Error('réseau')));
 
 			expect(answerOf(target)).toEqual(expect.objectContaining({message: 'Partiel', interrupted: true}));
 			expect(store.isGenerating()).toBe(false);
+		});
+	});
+
+	describe('reprise du flux (T6)', () => {
+		it('reprend après le dernier événement reçu, sans interrompre la génération', () => {
+			const target = start();
+			emit({...ev.start('g1'), id: '0'}, {...ev.text('Sal'), id: '1'});
+
+			stream.error(new Error('réseau'));
+
+			expect(store.isGenerating()).toBe(true);
+			expect(ragService.resume).not.toHaveBeenCalled();
+			jest.advanceTimersByTime(RESUME_DELAYS_MS[0]);
+			expect(ragService.resume).toHaveBeenCalledWith(CONVERSATION, 'g1', '1');
+
+			emit({...ev.text('ut'), id: '2'}, {...ev.done('g1'), id: '3'});
+
+			expect(answerOf(target)).toEqual(expect.objectContaining({message: 'Salut', id: 'g1', isCompleted: true}));
+			expect(store.isGenerating()).toBe(false);
+		});
+
+		it('réessaie après une erreur 5xx et repart de zéro après chaque événement reçu', () => {
+			start();
+			emit({...ev.start('g1'), id: '0'});
+
+			stream.error(new StreamHttpError(502, 'Bad Gateway'));
+			jest.advanceTimersByTime(RESUME_DELAYS_MS[0]);
+			stream.error(new StreamHttpError(503, 'Unavailable'));
+			jest.advanceTimersByTime(RESUME_DELAYS_MS[1]);
+			emit({...ev.text('a'), id: '1'});
+			stream.complete();
+			jest.advanceTimersByTime(RESUME_DELAYS_MS[0]);
+
+			expect(ragService.resume).toHaveBeenCalledTimes(3);
+			expect(ragService.resume).toHaveBeenLastCalledWith(CONVERSATION, 'g1', '1');
+		});
+
+		it('ne reprend pas une génération dont l’identifiant est inconnu, ni une réponse terminée', () => {
+			const target = start();
+			stream.complete();
+
+			expect(ragService.resume).not.toHaveBeenCalled();
+			expect(answerOf(target).inError).toBe(true);
+
+			const closed = jest.fn();
+			start({closed});
+			emit(ev.start('g2'), ev.done('a2'));
+			stream.complete();
+
+			expect(ragService.resume).not.toHaveBeenCalled();
+			expect(closed).toHaveBeenCalled();
+		});
+
+		it('génération terminée entre-temps (404) : la réponse enregistrée est relue', () => {
+			const closed = jest.fn();
+			const target = start({closed});
+			emit(ev.start('g1'), ev.text('Sal'));
+			conversationService.getConversation.mockReturnValue(
+				of({
+					messages: [
+						{
+							messageId: 'g1',
+							conversationId: CONVERSATION,
+							message: 'Salut complet',
+							role: 'assistant',
+							timestamp: new Date(),
+							language: 'fr',
+							suggestions: ['ii-salary']
+						}
+					],
+					attachments: []
+				})
+			);
+
+			stream.error(new Error('réseau'));
+			jest.advanceTimersByTime(RESUME_DELAYS_MS[0]);
+			stream.error(new StreamHttpError(404, 'Not Found'));
+
+			expect(conversationService.getConversation).toHaveBeenCalledWith(CONVERSATION);
+			expect(answerOf(target)).toEqual(expect.objectContaining({id: 'g1', message: 'Salut complet', isCompleted: true}));
+			expect(TestBed.inject(ChatSuggestionService).getSpecificSuggestions()).toEqual([{text: 'action_suggestions.ii-salary', action: 'ii-salary'}]);
+			expect(store.isGenerating()).toBe(false);
+			expect(closed).toHaveBeenCalled();
+		});
+
+		it('404 sans réponse enregistrée : la réponse passe en erreur', () => {
+			const target = start();
+			emit(ev.start('g1'));
+			conversationService.getConversation.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+
+			stream.error(new StreamHttpError(404, 'Not Found'));
+
+			expect(answerOf(target)).toEqual(expect.objectContaining({message: 'chat.stream.error.incomplete', inError: true}));
+		});
+
+		it('abandon pendant l’attente d’une reprise : aucune reprise', () => {
+			const target = start();
+			emit(ev.start('g1'), ev.text('Sal'));
+			stream.error(new Error('réseau'));
+
+			store.cancelPending();
+			jest.advanceTimersByTime(RESUME_DELAYS_MS[0]);
+
+			expect(ragService.resume).not.toHaveBeenCalled();
+			expect(answerOf(target).interrupted).toBe(true);
+		});
+
+		it('suit une génération en cours depuis le début de son flux', () => {
+			const question = manager.addMessage(CONVERSATION, ChatMessageSource.USER, 'Question');
+			const answer = manager.addMessage(CONVERSATION, ChatMessageSource.LLM, '', false, false);
+			const target = {conversationId: CONVERSATION, questionId: question.clientId, answerId: answer.clientId};
+
+			store.resume(target, 'g1');
+			emit(ev.start('g1'), ev.text('Repris'), ev.done('g1'));
+
+			expect(ragService.resume).toHaveBeenCalledWith(CONVERSATION, 'g1');
+			expect(answerOf(target)).toEqual(expect.objectContaining({message: 'Repris', isCompleted: true}));
 		});
 	});
 

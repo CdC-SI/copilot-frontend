@@ -9,12 +9,14 @@ import {SseClientService} from './sse-client.service';
 describe('RagService', () => {
 	let service: RagService;
 	let post: jest.Mock;
+	let get: jest.Mock;
 
 	beforeEach(() => {
 		post = jest.fn(() => of({event: 'start', data: '{"messageId":"g1"}'}, {event: 'inconnu', data: '{}'}, {event: 'text_delta', data: '{"text":"Bonjour"}'}));
+		get = jest.fn(() => of({event: 'text_delta', data: '{"text":"suite"}', id: '5'}));
 		TestBed.configureTestingModule({
 			providers: [
-				{provide: SseClientService, useValue: {post}},
+				{provide: SseClientService, useValue: {post, get}},
 				{provide: ConfigurationService, useValue: {backendApi: (path: string) => `/zia/api${path}`}}
 			]
 		});
@@ -46,5 +48,16 @@ describe('RagService', () => {
 		const form = post.mock.calls[0][1] as FormData;
 		expect(form.get('workspace')).toBe('AVS');
 		expect(form.has('language')).toBe(false);
+	});
+
+	it('reprend le flux d’une génération après le dernier événement reçu (T6)', () => {
+		const events: ChatStreamEvent[] = [];
+
+		service.resume('c1', 'g1', '4').subscribe(event => events.push(event));
+		service.resume('c1', 'g1').subscribe();
+
+		expect(get).toHaveBeenNthCalledWith(1, '/zia/api/conversations/c1/generations/g1/events', {'Last-Event-ID': '4'});
+		expect(get).toHaveBeenNthCalledWith(2, '/zia/api/conversations/c1/generations/g1/events', {});
+		expect(events).toEqual([{type: 'text_delta', data: {text: 'suite'}, id: '5'}]);
 	});
 });

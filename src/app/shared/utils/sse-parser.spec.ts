@@ -24,6 +24,13 @@ describe('SseParser', () => {
 		expect(data('\n')).toEqual(['abc']);
 	});
 
+	it('expose l’identifiant de l’événement (T6), propre à chaque événement', () => {
+		expect(parser.push('id:3\nevent:text_delta\ndata:a\n\ndata:b\n\n')).toEqual([
+			{event: 'text_delta', data: 'a', id: '3'},
+			{event: 'message', data: 'b'}
+		]);
+	});
+
 	it('joint les lignes data multiples par un saut de ligne', () => {
 		expect(data('data:ligne 1\ndata:ligne 2\n\n')).toEqual(['ligne 1\nligne 2']);
 		expect(data('data:\ndata:\n\n')).toEqual(['\n']);

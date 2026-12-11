@@ -95,4 +95,75 @@ describe('DossierOpenerComponent', () => {
 
 		expect(request.closed).toBe(true);
 	});
+
+	describe('perte du focus', () => {
+		const leave = (relatedTarget: EventTarget | null): void => {
+			query('input').dispatchEvent(new FocusEvent('focusout', {bubbles: true, relatedTarget}));
+			fixture.detectChanges();
+		};
+
+		beforeEach(() => jest.spyOn(document, 'hasFocus').mockReturnValue(true));
+
+		it('se referme sans signaler d’erreur quand le focus quitte le formulaire', () => {
+			const outside = document.body.appendChild(document.createElement('button'));
+
+			leave(outside);
+
+			expect(closed).toHaveBeenCalledWith('dismissed');
+			expect(element().querySelector('mat-error')).toBeNull();
+			outside.remove();
+		});
+
+		it('reste ouverte quand le focus passe sur ses boutons, pendant l’ouverture ou vers une autre fenêtre', () => {
+			leave(query('.opener-cancel'));
+
+			store.opening.set(true);
+			leave(null);
+
+			store.opening.set(false);
+			jest.mocked(document.hasFocus).mockReturnValue(false);
+			leave(null);
+
+			expect(closed).not.toHaveBeenCalled();
+		});
+
+		it('laisse un clic extérieur aboutir avant de se refermer, même si sa propagation est stoppée', () => {
+			jest.useFakeTimers();
+			const outside = document.body.appendChild(document.createElement('button'));
+			const clicked = jest.fn((event: Event) => event.stopPropagation());
+			outside.addEventListener('click', clicked);
+
+			outside.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+			leave(outside);
+			outside.click();
+			expect(clicked).toHaveBeenCalled();
+			expect(closed).not.toHaveBeenCalled();
+
+			jest.runAllTimers();
+			expect(closed).toHaveBeenCalledWith('dismissed');
+			outside.remove();
+			jest.useRealTimers();
+		});
+
+		it('ignore le clic qui l’a ouverte et une sélection relâchée hors de la saisie', () => {
+			jest.useFakeTimers();
+			document.body.click();
+			query('input').dispatchEvent(new Event('pointerdown', {bubbles: true}));
+			document.body.click();
+			jest.runAllTimers();
+
+			expect(closed).not.toHaveBeenCalled();
+			jest.useRealTimers();
+		});
+
+		it('ne signale le NAVS invalide qu’après une tentative d’ouverture', () => {
+			fixture.componentInstance.navsCtrl.markAsTouched();
+			fixture.detectChanges();
+			expect(element().querySelector('mat-error')).toBeNull();
+
+			submit('');
+
+			expect(element().textContent).toContain('dossier.navs.invalid');
+		});
+	});
 });
