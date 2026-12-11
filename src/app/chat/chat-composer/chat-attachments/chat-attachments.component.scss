@@ -160,18 +160,21 @@
 	}
 
 	// Supprimer ou annuler : pastille ronde dans le coin, visible au survol, au focus et pendant un envoi.
+	// Cible de 24 × 24 px (WCAG 2.2), cercle visible de 20 px (fond limité au contenu).
 	.attachment-remove {
 		position: absolute;
-		top: -7px;
-		right: -7px;
+		top: -9px;
+		right: -9px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 20px;
-		height: 20px;
-		padding: 0;
-		border: 1px solid palette.$ob-white;
+		box-sizing: border-box;
+		width: 24px;
+		height: 24px;
+		padding: 2px;
+		border: 0;
 		border-radius: 50%;
+		background-clip: content-box;
 		background-color: palette.$ob-secondary-700;
 		color: palette.$ob-white;
 		cursor: pointer;
