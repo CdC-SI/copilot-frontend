@@ -7,7 +7,7 @@ import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ObNotificationService} from '@oblique/oblique';
-import {Observable, catchError, of} from 'rxjs';
+import {Observable, Subscription, catchError, of} from 'rxjs';
 import {BackgroundTask} from '../../model/task';
 import {TaskService} from '../../services/task.service';
 import {pollUntil} from '../../utils/poll-until';
@@ -38,6 +38,7 @@ export class TaskInboxComponent {
 	private readonly known = new Set<string>();
 	private firstPoll = true;
 	private panelOpen = false;
+	private loading?: Subscription;
 
 	constructor() {
 		pollUntil(() => this.taskService.unseen().pipe(catchError(() => of(null))), {intervalMs: TASKS_POLL_INTERVAL_MS, isDone: () => false})
@@ -53,6 +54,7 @@ export class TaskInboxComponent {
 
 	close(): void {
 		this.panelOpen = false;
+		this.loading?.unsubscribe();
 	}
 
 	cancel(task: BackgroundTask): void {
@@ -81,7 +83,8 @@ export class TaskInboxComponent {
 			this.known.add(this.key(task));
 		}
 		this.firstPoll = false;
-		if (this.panelOpen && fresh.length) {
+		// Panneau ouvert : tant que des tâches restent non vues (fin récente, échec d'un chargement ou d'un accusé), recharger.
+		if (this.panelOpen && tasks.length) {
 			this.refresh();
 		}
 	}
@@ -97,7 +100,8 @@ export class TaskInboxComponent {
 
 	/** Recharge la liste du panneau puis marque vues les tâches terminées qu'elle affiche. */
 	private refresh(): void {
-		this.taskService.list().subscribe({
+		this.loading?.unsubscribe();
+		this.loading = this.taskService.list().subscribe({
 			next: tasks => {
 				this.tasks.set(tasks);
 				this.acknowledge(tasks);

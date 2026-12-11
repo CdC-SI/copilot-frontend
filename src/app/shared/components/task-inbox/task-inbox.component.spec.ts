@@ -143,9 +143,38 @@ describe('TaskInboxComponent', () => {
 		unseen = [aTask()];
 		poll();
 
-		expect(tasks.markSeen.mock.calls).toEqual([['t1'], ['t2']]);
+		expect(tasks.markSeen).toHaveBeenNthCalledWith(1, 't1');
 		expect(notif.success).not.toHaveBeenCalled();
-		expect(tasks.list).toHaveBeenCalledTimes(1);
+	});
+
+	it('recharge le panneau ouvert tant que des tâches restent non vues', () => {
+		poll(0);
+		tasks.list.mockReturnValue(throwError(() => new Error('503')));
+		openPanel();
+		tasks.list.mockReturnValue(of([aTask()]));
+		unseen = [aTask()];
+		poll();
+
+		expect(tasks.list).toHaveBeenCalledTimes(2);
+		expect(tasks.markSeen.mock.calls).toEqual([['t1']]);
+		expect(items()).toHaveLength(1);
+	});
+
+	it('ignore une liste reçue après la fermeture du panneau', () => {
+		tasks.list.mockReturnValue(new Observable<BackgroundTask[]>(subscriber => void setTimeout(() => subscriber.next([aTask()]), 10)));
+		openPanel();
+		document.querySelector<HTMLElement>('.cdk-overlay-backdrop').click();
+		fixture.detectChanges();
+		poll(10);
+
+		expect(tasks.markSeen).not.toHaveBeenCalled();
+	});
+
+	it('associe chaque action au titre de sa tâche', () => {
+		openPanel();
+
+		const action = items()[1].querySelector('.task-inbox-action');
+		expect(document.getElementById(action.getAttribute('aria-describedby')).textContent).toBe('Traduction');
 	});
 
 	it('ne marque rien comme vu si la liste ne peut être chargée', () => {
