@@ -3,7 +3,7 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {DatePipe} from '@angular/common';
 import {MatBadge} from '@angular/material/badge';
 import {MatIcon} from '@angular/material/icon';
-import {MatMenu, MatMenuTrigger} from '@angular/material/menu';
+import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ObNotificationService} from '@oblique/oblique';
@@ -18,14 +18,15 @@ export const TASKS_POLL_INTERVAL_MS = 15_000;
 /**
  * « Mes tâches » (F8) : cloche de l'en-tête. Interroge les tâches terminées pas encore vues (pastille), notifie celles
  * qui se terminent pendant la session (pas celles trouvées au premier passage : la pastille suffit) ; le panneau
- * liste les tâches, permet d'annuler ou de relancer, et marque vues les tâches terminées.
+ * liste les tâches, permet d'annuler ou de relancer, et marque vues les tâches terminées (rafraîchi, tant qu'il est
+ * ouvert, quand une tâche se termine).
  */
 @Component({
 	selector: 'zco-task-inbox',
 	templateUrl: './task-inbox.component.html',
 	styleUrl: './task-inbox.component.css',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [DatePipe, MatBadge, MatIcon, MatMenu, MatMenuTrigger, MatTooltip, TranslatePipe]
+	imports: [DatePipe, MatBadge, MatIcon, MatMenu, MatMenuItem, MatMenuTrigger, MatTooltip, TranslatePipe]
 })
 export class TaskInboxComponent {
 	readonly unseen = signal<BackgroundTask[]>([]);
@@ -36,6 +37,7 @@ export class TaskInboxComponent {
 	/** Issues déjà connues, par tâche et date de fin (une tâche relancée peut se terminer à nouveau). */
 	private readonly known = new Set<string>();
 	private firstPoll = true;
+	private panelOpen = false;
 
 	constructor() {
 		pollUntil(() => this.taskService.unseen().pipe(catchError(() => of(null))), {intervalMs: TASKS_POLL_INTERVAL_MS, isDone: () => false})
@@ -44,10 +46,13 @@ export class TaskInboxComponent {
 	}
 
 	open(): void {
-		this.load();
-		const unseen = this.unseen();
-		this.unseen.set([]);
-		unseen.forEach(task => this.taskService.markSeen(task.id).subscribe({error: () => undefined}));
+		this.panelOpen = true;
+		this.tasks.set(null);
+		this.refresh();
+	}
+
+	close(): void {
+		this.panelOpen = false;
 	}
 
 	cancel(task: BackgroundTask): void {
@@ -68,14 +73,17 @@ export class TaskInboxComponent {
 
 	private onUnseen(tasks: BackgroundTask[]): void {
 		this.unseen.set(tasks);
-		for (const task of tasks) {
-			const key = `${task.id}:${task.finishedAt}`;
-			if (!this.known.has(key) && !this.firstPoll) {
+		const fresh = tasks.filter(task => !this.known.has(this.key(task)));
+		for (const task of fresh) {
+			if (!this.firstPoll) {
 				this.notify(task);
 			}
-			this.known.add(key);
+			this.known.add(this.key(task));
 		}
 		this.firstPoll = false;
+		if (this.panelOpen && fresh.length) {
+			this.refresh();
+		}
 	}
 
 	private notify(task: BackgroundTask): void {
@@ -87,16 +95,36 @@ export class TaskInboxComponent {
 		}
 	}
 
-	private load(): void {
-		this.tasks.set(null);
-		this.taskService.list().subscribe({next: tasks => this.tasks.set(tasks), error: () => this.tasks.set([])});
+	/** Recharge la liste du panneau puis marque vues les tâches terminées qu'elle affiche. */
+	private refresh(): void {
+		this.taskService.list().subscribe({
+			next: tasks => {
+				this.tasks.set(tasks);
+				this.acknowledge(tasks);
+			},
+			error: () => this.tasks.update(tasks => tasks ?? [])
+		});
+	}
+
+	private acknowledge(tasks: BackgroundTask[]): void {
+		const seen = new Set<string>();
+		for (const task of tasks.filter(t => !t.seen && !this.canCancel(t))) {
+			seen.add(task.id);
+			this.known.add(this.key(task));
+			this.taskService.markSeen(task.id).subscribe({error: () => undefined});
+		}
+		this.unseen.update(unseen => unseen.filter(task => !seen.has(task.id)));
+	}
+
+	private key(task: BackgroundTask): string {
+		return `${task.id}:${task.finishedAt}`;
 	}
 
 	/** Remplace la tâche par la réponse ; en cas de refus (déjà terminée, déjà relancée…), recharge la liste. */
 	private update(request: Observable<BackgroundTask>): void {
 		request.subscribe({
 			next: updated => this.tasks.update(tasks => tasks?.map(task => (task.id === updated.id ? updated : task)) ?? null),
-			error: () => this.load()
+			error: () => this.refresh()
 		});
 	}
 }

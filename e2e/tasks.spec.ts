@@ -35,7 +35,7 @@ test('Mes tâches : notification de fin, pastille, liste et relance', async ({pa
 	await expect(panel.getByText('Fichier illisible.')).toBeVisible();
 	await expect.poll(() => backend.requestsTo('POST', /^\/tasks\/t[12]\/seen$/).length).toBe(2);
 
-	await panel.getByRole('button', {name: 'Relancer la tâche'}).click();
+	await panel.getByRole('menuitem', {name: 'Relancer la tâche'}).click();
 	await expect(panel.getByText(/En attente/)).toBeVisible();
 	expect(backend.requestsTo('POST', '/tasks/t2/retry')).toHaveLength(1);
 

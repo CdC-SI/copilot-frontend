@@ -5,6 +5,7 @@
 	class="task-inbox-trigger"
 	[matMenuTriggerFor]="panel"
 	(menuOpened)="open()"
+	(menuClosed)="close()"
 	[matTooltip]="label"
 	[attr.aria-label]="label"
 	[matBadge]="count"
@@ -35,13 +36,13 @@
 						</div>
 						@if (canCancel(task)) {
 							@let cancelLabel = "tasks.cancel" | translate;
-							<button type="button" class="task-inbox-action" [matTooltip]="cancelLabel" [attr.aria-label]="cancelLabel" (click)="cancel(task)">
+							<button type="button" mat-menu-item class="task-inbox-action" [matTooltip]="cancelLabel" [attr.aria-label]="cancelLabel" (click)="cancel(task)">
 								<mat-icon svgIcon="xmark_circle" />
 							</button>
 						}
 						@if (canRetry(task)) {
 							@let retryLabel = "tasks.retry" | translate;
-							<button type="button" class="task-inbox-action" [matTooltip]="retryLabel" [attr.aria-label]="retryLabel" (click)="retry(task)">
+							<button type="button" mat-menu-item class="task-inbox-action" [matTooltip]="retryLabel" [attr.aria-label]="retryLabel" (click)="retry(task)">
 								<mat-icon svgIcon="refresh" />
 							</button>
 						}

@@ -72,3 +72,15 @@
 	margin: 0;
 	color: #555;
 }
+
+/* Éléments de menu (focus et flèches du clavier) au format bouton icône. */
+.task-inbox-action.mat-mdc-menu-item {
+	width: auto;
+	min-height: 0;
+	padding: 4px;
+	flex: none;
+}
+
+.task-inbox-action mat-icon {
+	margin: 0;
+}
