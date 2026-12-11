@@ -997,5 +997,19 @@
   "OAIE": "OAIE",
   "EAK": "CFC",
   "LOIS_AVS": "Lois de l’AVS",
-  "LOIS_AI": "Lois de l’AI"
+  "LOIS_AI": "Lois de l’AI",
+  "tasks.title": "Mes tâches",
+  "tasks.open": "Mes tâches",
+  "tasks.open.unseen": "Mes tâches ({{count}} nouvelle(s))",
+  "tasks.loading": "Chargement…",
+  "tasks.empty": "Aucune tâche.",
+  "tasks.cancel": "Annuler la tâche",
+  "tasks.retry": "Relancer la tâche",
+  "tasks.status.QUEUED": "En attente",
+  "tasks.status.RUNNING": "En cours",
+  "tasks.status.SUCCEEDED": "Terminée",
+  "tasks.status.FAILED": "Échec",
+  "tasks.status.CANCELLED": "Annulée",
+  "tasks.notification.succeeded": "Tâche terminée : {{title}}",
+  "tasks.notification.failed": "Tâche en échec : {{title}}"
 }

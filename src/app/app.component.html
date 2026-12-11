@@ -2,6 +2,9 @@
 	<ng-container obHeaderTitle>ZIA</ng-container>
 	<ng-template #obHeaderControl>
 		<div>
+			@if (isRegistered()) {
+				<zco-task-inbox />
+			}
 			{{ getDisplayName() }}
 			@if (displayIconStatus()) {
 				@let iconStatus = getIconStatus();

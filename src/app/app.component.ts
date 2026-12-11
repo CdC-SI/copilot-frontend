@@ -22,6 +22,7 @@ import {MatTooltip} from '@angular/material/tooltip';
 import {CdkScrollable} from '@angular/cdk/scrolling';
 import {MatButton} from '@angular/material/button';
 import {TranslatePipe} from '@ngx-translate/core';
+import {TaskInboxComponent} from './shared/components/task-inbox/task-inbox.component';
 
 @Component({
 	selector: 'zco-root',
@@ -42,7 +43,8 @@ import {TranslatePipe} from '@ngx-translate/core';
 		ObIconButtonDirective,
 		ObButtonDirective,
 		MatDialogClose,
-		TranslatePipe
+		TranslatePipe,
+		TaskInboxComponent
 	]
 })
 export class AppComponent implements OnInit, DoCheck {
@@ -121,6 +123,11 @@ export class AppComponent implements OnInit, DoCheck {
 
 	getDisplayName() {
 		return this.authService.displayName();
+	}
+
+	/** « Mes tâches » (F8) : réservé aux utilisateurs actifs (`/api/tasks` exige le rôle USER). */
+	isRegistered() {
+		return this.authService.isRegistered();
 	}
 
 	displayIconStatus() {

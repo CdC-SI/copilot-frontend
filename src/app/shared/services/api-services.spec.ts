@@ -17,6 +17,7 @@ import {SettingsService} from './settings.service';
 import {SourceRequestService} from './source-request.service';
 import {SourceService} from './source.service';
 import {SummaryService} from './summary.service';
+import {TaskService} from './task.service';
 import {UploadService} from './upload.service';
 import {UserService} from './user.service';
 import {VisionService} from './vision.service';
@@ -289,7 +290,13 @@ describe('Services d’API', () => {
 			call: () => svc(UploadService).reactivateUserDocument('a.pdf'),
 			method: 'PUT',
 			url: '/documents/user-docs/reactivate?filename=a.pdf'
-		}
+		},
+		// Mes tâches (F8)
+		{name: 'tâches: liste', call: () => svc(TaskService).list(), method: 'GET', url: '/tasks'},
+		{name: 'tâches: non vues', call: () => svc(TaskService).unseen(), method: 'GET', url: '/tasks?unseen=true'},
+		{name: 'tâches: annulation', call: () => svc(TaskService).cancel('t 1'), method: 'POST', url: '/tasks/t%201/cancel'},
+		{name: 'tâches: relance', call: () => svc(TaskService).retry('t1'), method: 'POST', url: '/tasks/t1/retry'},
+		{name: 'tâches: vue', call: () => svc(TaskService).markSeen('t1'), method: 'POST', url: '/tasks/t1/seen'}
 	];
 
 	it.each(cases)('$name → $method $url', ({call, method, url, check}) => {
@@ -313,6 +320,24 @@ describe('Services d’API', () => {
 		http.expectOne(`${TEST_API}/conversations/c1/dossier`).flush(null);
 
 		expect(deactivate).toHaveBeenCalledTimes(1);
+	});
+
+	it('n’affiche pas les erreurs des appels de fond des tâches (polling, accusé de lecture, rechargement)', () => {
+		const deactivate = jest.spyOn(TestBed.inject(ObHttpApiInterceptorEvents), 'deactivateNotificationOnNextAPICalls');
+		const tasks = svc(TaskService);
+
+		tasks.unseen().subscribe();
+		http.expectOne(`${TEST_API}/tasks?unseen=true`).flush([]);
+		tasks.markSeen('t1').subscribe();
+		http.expectOne(`${TEST_API}/tasks/t1/seen`).flush(null);
+		tasks.list(true).subscribe();
+		http.expectOne(`${TEST_API}/tasks`).flush([]);
+		tasks.retry('t1').subscribe();
+		http.expectOne(`${TEST_API}/tasks/t1/retry`).flush(null);
+		tasks.list().subscribe();
+		http.expectOne(`${TEST_API}/tasks`).flush([]);
+
+		expect(deactivate).toHaveBeenCalledTimes(3);
 	});
 
 	it('publie l’utilisateur authentifié rechargé', () => {

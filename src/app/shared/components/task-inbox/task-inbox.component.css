@@ -1,0 +1,86 @@
+.task-inbox-trigger,
+.task-inbox-action {
+	display: inline-flex;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.task-inbox-trigger {
+	margin-right: 16px;
+	vertical-align: text-bottom;
+}
+
+.task-inbox-panel {
+	padding: 8px 16px;
+	min-width: 280px;
+}
+
+.task-inbox-title {
+	margin: 0 0 8px;
+	font-size: 1rem;
+}
+
+.task-inbox-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.task-inbox-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px 0;
+	border-top: 1px solid #e0e0e0;
+}
+
+.task-inbox-item-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.task-inbox-item-title {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.task-inbox-item-meta {
+	font-size: 0.875rem;
+	color: #555;
+}
+
+.task-inbox-item-meta.task-status-SUCCEEDED {
+	color: green;
+}
+
+.task-inbox-item-meta.task-status-FAILED,
+.task-inbox-item-error {
+	color: #b00020;
+}
+
+.task-inbox-item-error {
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+}
+
+.task-inbox-empty {
+	margin: 0;
+	color: #555;
+}
+
+/* Éléments de menu (focus et flèches du clavier) au format bouton icône. */
+.task-inbox-action.mat-mdc-menu-item {
+	width: auto;
+	min-height: 0;
+	padding: 4px;
+	flex: none;
+}
+
+.task-inbox-action mat-icon {
+	margin: 0;
+}

@@ -4,6 +4,7 @@ import type {AttachmentUploadResponse, ChatTitle, Conversation} from '../../src/
 import type {DossierDocuments, InsuredPerson} from '../../src/app/shared/model/dossier';
 import type {IUser} from '../../src/app/shared/model/user';
 import type {SourceView} from '../../src/app/shared/model/source-view';
+import type {BackgroundTask} from '../../src/app/shared/model/task';
 import type {ToolApprovalDecision} from '../../src/app/shared/model/tool-step';
 import {formatNavs, isValidNavs} from '../../src/app/shared/utils/navs';
 import {aUser} from '../../src/testing/fixtures';
@@ -91,6 +92,11 @@ export class MockBackend {
 	readonly attachmentStatuses: AttachmentUploadResponse[] = [];
 	/** Identifiants reçus par `DELETE /conversations/attachments/{id}` (suppression ou annulation d'un envoi `PENDING`). */
 	readonly attachmentDeletes: number[] = [];
+	/**
+	 * Tâches de l'utilisateur (`/tasks`, F8) : liste (`?unseen=true` : terminées non vues), annulation, relance et
+	 * accusé de lecture modifient l'élément.
+	 */
+	tasks: BackgroundTask[] = [];
 	/** Toutes les requêtes `/zia/api/**` émises par la page (prévues ou non), dans l'ordre. */
 	readonly requests: ApiRequest[] = [];
 	readonly unexpected: string[] = [];
@@ -201,6 +207,28 @@ export class MockBackend {
 		await this.page.route(/\/zia\/api\/source-documents\/[^/?]+(\/file)?$/, route => this.sourceDocument(route));
 		await this.page.route(/\/zia\/api\/documents\?/, route => this.document(route));
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/dossier(\/.*)?$/, route => this.dossier(route));
+		await this.page.route(/\/zia\/api\/tasks(\/[^/?]+\/(cancel|retry|seen))?(\?.*)?$/, route => this.task(route));
+	}
+
+	private async task(route: Route): Promise<void> {
+		const url = new URL(route.request().url());
+		const [, id, action] = /\/tasks(?:\/([^/]+)\/(\w+))?$/.exec(url.pathname) ?? [];
+		if (!action) {
+			const finished = (task: BackgroundTask): boolean => ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(task.status);
+			const unseen = url.searchParams.get('unseen') === 'true';
+			return route.fulfill({json: this.tasks.filter(task => !unseen || (finished(task) && !task.seen))});
+		}
+		const index = this.tasks.findIndex(task => task.id === decodeURIComponent(id));
+		if (index < 0) return route.fulfill({status: 404});
+		const task = this.tasks[index];
+		const updated: BackgroundTask =
+			action === 'seen'
+				? {...task, seen: true}
+				: action === 'cancel'
+					? {...task, status: 'CANCELLED', seen: true}
+					: {...task, status: 'QUEUED', error: undefined, finishedAt: undefined, seen: false};
+		this.tasks[index] = updated;
+		return action === 'seen' ? route.fulfill({status: 204}) : route.fulfill({json: updated});
 	}
 
 	/** `GET` : conversation enregistrée ; `DELETE` : retirée de l'historique (`titles`) ; autres méthodes : 204. */

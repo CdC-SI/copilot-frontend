@@ -1,0 +1,53 @@
+import {HttpClient} from '@angular/common/http';
+import {Injectable, inject} from '@angular/core';
+import {ObHttpApiInterceptorEvents} from '@oblique/oblique';
+import {Observable, defer} from 'rxjs';
+import {ConfigurationService} from '../../core/app-configuration/configuration.service';
+import {BackgroundTask} from '../model/task';
+
+/**
+ * « Mes tâches » (F8, `/api/tasks`). Les appels de fond (`unseen()`, interrogé périodiquement, `markSeen()` et `list(true)`) ne
+ * déclenchent pas la notification générique d'Oblique en cas d'échec : le polling réessaie au passage suivant.
+ */
+@Injectable({
+	providedIn: 'root'
+})
+export class TaskService {
+	private readonly config = inject(ConfigurationService);
+	private readonly http = inject(HttpClient);
+	private readonly interceptorEvents = inject(ObHttpApiInterceptorEvents);
+
+	/** @param silent rechargement de fond : pas de notification en cas d'échec. */
+	list(silent = false): Observable<BackgroundTask[]> {
+		const request = (): Observable<BackgroundTask[]> => this.http.get<BackgroundTask[]>(this.config.backendApi('/tasks'));
+		return silent ? this.withoutNotification(request) : request();
+	}
+
+	/** Tâches terminées pas encore vues. */
+	unseen(): Observable<BackgroundTask[]> {
+		return this.withoutNotification(() => this.http.get<BackgroundTask[]>(this.config.backendApi('/tasks'), {params: {unseen: true}}));
+	}
+
+	cancel(id: string): Observable<BackgroundTask> {
+		return this.http.post<BackgroundTask>(this.url(id, 'cancel'), null);
+	}
+
+	retry(id: string): Observable<BackgroundTask> {
+		return this.http.post<BackgroundTask>(this.url(id, 'retry'), null);
+	}
+
+	markSeen(id: string): Observable<void> {
+		return this.withoutNotification(() => this.http.post<void>(this.url(id, 'seen'), null));
+	}
+
+	private url(id: string, action: string): string {
+		return this.config.backendApi(`/tasks/${encodeURIComponent(id)}/${action}`);
+	}
+
+	private withoutNotification<T>(request: () => Observable<T>): Observable<T> {
+		return defer(() => {
+			this.interceptorEvents.deactivateNotificationOnNextAPICalls(1);
+			return request();
+		});
+	}
+}

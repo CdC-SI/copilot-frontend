@@ -1,0 +1,72 @@
+@let count = unseen().length;
+@let label = (count ? "tasks.open.unseen" : "tasks.open") | translate: { count };
+<button
+	type="button"
+	class="task-inbox-trigger"
+	[matMenuTriggerFor]="panel"
+	(menuOpened)="open()"
+	(menuClosed)="close()"
+	[matTooltip]="label"
+	[attr.aria-label]="label"
+	[matBadge]="count"
+	[matBadgeHidden]="!count"
+	matBadgeSize="small"
+>
+	<mat-icon svgIcon="bell" />
+</button>
+
+<mat-menu #panel="matMenu" xPosition="before" class="task-inbox-menu">
+	<div class="task-inbox-panel" role="presentation" (click)="$event.stopPropagation()">
+		<h2 class="task-inbox-title">{{ "tasks.title" | translate }}</h2>
+		@let list = tasks();
+		@if (list === null) {
+			<p class="task-inbox-empty">{{ "tasks.loading" | translate }}</p>
+		} @else {
+			<ul class="task-inbox-list">
+				@for (task of list; track task.id) {
+					<li class="task-inbox-item">
+						<div class="task-inbox-item-text">
+							<span class="task-inbox-item-title" [id]="'task-title-' + task.id">{{ task.title }}</span>
+							<span class="task-inbox-item-meta" [class]="'task-status-' + task.status">
+								{{ "tasks.status." + task.status | translate }} · {{ task.finishedAt ?? task.createdAt | date: "yyyy-MM-dd HH:mm" }}
+							</span>
+							@if (task.status === "FAILED" && task.error) {
+								<span class="task-inbox-item-error">{{ task.error }}</span>
+							}
+						</div>
+						@if (canCancel(task)) {
+							@let cancelLabel = "tasks.cancel" | translate;
+							<button
+								type="button"
+								mat-menu-item
+								class="task-inbox-action"
+								[matTooltip]="cancelLabel"
+								[attr.aria-label]="cancelLabel"
+								[attr.aria-describedby]="'task-title-' + task.id"
+								(click)="cancel(task)"
+							>
+								<mat-icon svgIcon="xmark_circle" />
+							</button>
+						}
+						@if (canRetry(task)) {
+							@let retryLabel = "tasks.retry" | translate;
+							<button
+								type="button"
+								mat-menu-item
+								class="task-inbox-action"
+								[matTooltip]="retryLabel"
+								[attr.aria-label]="retryLabel"
+								[attr.aria-describedby]="'task-title-' + task.id"
+								(click)="retry(task)"
+							>
+								<mat-icon svgIcon="refresh" />
+							</button>
+						}
+					</li>
+				} @empty {
+					<li class="task-inbox-empty">{{ "tasks.empty" | translate }}</li>
+				}
+			</ul>
+		}
+	</div>
+</mat-menu>
