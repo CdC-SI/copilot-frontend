@@ -37,7 +37,7 @@ export class ChatPage {
 		this.answers = this.timeline.locator('.message.assistant');
 		// Bouton de la réponse en erreur ou interrompue sans enregistrement, ou de la barre d'actions de la réponse.
 		this.regenerateButton = this.timeline.getByRole('button', {name: 'Régénérer la réponse'});
-		this.attachments = page.locator('zco-chat-composer zco-chat-attachments mat-chip');
+		this.attachments = page.locator('zco-chat-composer zco-chat-attachments .attachment-card');
 		this.notifications = page.locator('ob-notification');
 	}
 

@@ -28,7 +28,7 @@ test.describe('Pièces jointes', () => {
 
 		upload.open();
 
-		await expect(chip).toContainText('contrat.txt (24 Ko)');
+		await expect(chip).toContainText('TXT · 24 Ko');
 		await expect(chip).not.toContainText('Analyse et extraction en cours');
 		await expect(page.getByText('Pièces jointes traitées avec succès')).toBeVisible();
 		expect(backend.attachmentUploads).toEqual([{conversationId: undefined, files: ['contrat.txt']}]);
@@ -96,7 +96,7 @@ test.describe('Pièces jointes', () => {
 
 		await expect(chip.getByRole('alert')).toHaveCount(0);
 		await expect(chip.getByRole('button', {name: 'Réessayer'})).toHaveCount(0);
-		await expect(chip).toContainText('contrat.txt (24 Ko)');
+		await expect(chip).toContainText('TXT · 24 Ko');
 		expect(backend.attachmentUploads).toEqual([
 			{conversationId: undefined, files: ['contrat.txt']},
 			{conversationId: 'c-att', files: ['contrat.txt']}

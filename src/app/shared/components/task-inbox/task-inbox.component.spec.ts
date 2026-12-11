@@ -4,7 +4,9 @@ import {Observable, of, throwError} from 'rxjs';
 import {NotificationMock, notificationMock, provideNotificationMock} from '../../../../testing/angular';
 import {provideTestIcons} from '../../../../testing/shared-components';
 import {BackgroundTask} from '../../model/task';
+import {ConversationService} from '../../services/conversation.service';
 import {TaskService} from '../../services/task.service';
+import * as fileDownload from '../../utils/file-download.utils';
 import {TASKS_POLL_INTERVAL_MS, TaskInboxComponent} from './task-inbox.component';
 
 const aTask = (task: Partial<BackgroundTask> = {}): BackgroundTask => ({
@@ -22,7 +24,8 @@ describe('TaskInboxComponent', () => {
 	let fixture: ComponentFixture<TaskInboxComponent>;
 	let notif: NotificationMock;
 	let unseen: BackgroundTask[] | Error;
-	let tasks: {unseen: jest.Mock; list: jest.Mock; cancel: jest.Mock; retry: jest.Mock; markSeen: jest.Mock};
+	let tasks: {unseen: jest.Mock; list: jest.Mock; get: jest.Mock; cancel: jest.Mock; retry: jest.Mock; markSeen: jest.Mock};
+	let conversations: {downloadAttachment: jest.Mock};
 
 	const el = (): HTMLElement => fixture.nativeElement;
 	const trigger = (): HTMLButtonElement => el().querySelector('.task-inbox-trigger');
@@ -46,19 +49,28 @@ describe('TaskInboxComponent', () => {
 			list: jest.fn(() =>
 				of([aTask(), aTask({id: 't2', title: 'Traduction', status: 'FAILED', error: 'Fichier illisible.'}), aTask({id: 't3', status: 'RUNNING'})])
 			),
+			get: jest.fn((id: string) => of(aTask({id}))),
 			cancel: jest.fn((id: string) => of(aTask({id, status: 'CANCELLED'}))),
 			retry: jest.fn((id: string) => of(aTask({id, title: 'Traduction', status: 'QUEUED'}))),
 			markSeen: jest.fn(() => of(undefined))
 		};
+		conversations = {downloadAttachment: jest.fn(() => of(new Blob(['traduit'])))};
 		TestBed.configureTestingModule({
 			imports: [TaskInboxComponent],
-			providers: [provideTranslateService(), provideTestIcons(), provideNotificationMock(notif), {provide: TaskService, useValue: tasks}]
+			providers: [
+				provideTranslateService(),
+				provideTestIcons(),
+				provideNotificationMock(notif),
+				{provide: TaskService, useValue: tasks},
+				{provide: ConversationService, useValue: conversations}
+			]
 		});
 		fixture = TestBed.createComponent(TaskInboxComponent);
 		fixture.detectChanges();
 	});
 
 	afterEach(() => {
+		jest.restoreAllMocks();
 		document.querySelector<HTMLElement>('.cdk-overlay-backdrop')?.click();
 		fixture.destroy();
 		jest.useRealTimers();
@@ -280,5 +292,52 @@ describe('TaskInboxComponent', () => {
 		items()[2].querySelector<HTMLButtonElement>('.task-inbox-action').click();
 
 		expect(tasks.list).toHaveBeenCalledTimes(2);
+	});
+
+	describe('traduction terminée (F7)', () => {
+		const translation = aTask({id: 't5', type: 'translation', title: 'Traduction de contrat.pdf', conversationId: 'c1', seen: true});
+		const downloadAction = (): HTMLButtonElement => items()[0].querySelector('.task-inbox-action');
+
+		beforeEach(() => {
+			tasks.list.mockReturnValue(of([translation, aTask({id: 't6', type: 'translation', status: 'RUNNING', conversationId: 'c1'})]));
+		});
+
+		it('télécharge le fichier traduit, lu dans le détail de la tâche', () => {
+			const save = jest.spyOn(fileDownload, 'downloadBlob').mockImplementation(() => undefined);
+			tasks.get.mockReturnValue(of({...translation, result: {attachmentId: 42, filename: 'contrat_de.pdf'}}));
+			openPanel();
+
+			expect(downloadAction().getAttribute('aria-label')).toBe('tasks.download');
+			expect(items()[1].querySelector('.task-inbox-action').getAttribute('aria-label')).toBe('tasks.cancel');
+			downloadAction().click();
+
+			expect(tasks.get).toHaveBeenCalledWith('t5');
+			expect(conversations.downloadAttachment).toHaveBeenCalledWith('c1', 42);
+			expect(save).toHaveBeenCalledWith(expect.any(Blob), 'contrat_de.pdf');
+			expect(notif.error).not.toHaveBeenCalled();
+		});
+
+		it('signale un échec si le résultat manque ou si le fichier ne peut être lu', () => {
+			const save = jest.spyOn(fileDownload, 'downloadBlob').mockImplementation(() => undefined);
+			openPanel();
+
+			downloadAction().click();
+			tasks.get.mockReturnValue(of({...translation, result: {attachmentId: 42, filename: 'contrat_de.pdf'}}));
+			conversations.downloadAttachment.mockReturnValue(throwError(() => new Error('404')));
+			downloadAction().click();
+			tasks.get.mockReturnValue(throwError(() => new Error('404')));
+			downloadAction().click();
+
+			expect(notif.error).toHaveBeenCalledTimes(3);
+			expect(notif.error).toHaveBeenCalledWith('tasks.download.error');
+			expect(save).not.toHaveBeenCalled();
+		});
+
+		it('ne propose pas de téléchargement pour une autre tâche ou une traduction sans conversation', () => {
+			tasks.list.mockReturnValue(of([aTask({seen: true}), aTask({id: 't7', type: 'translation', seen: true})]));
+			openPanel();
+
+			expect(items().map(item => item.querySelector('.task-inbox-action'))).toEqual([null, null]);
+		});
 	});
 });

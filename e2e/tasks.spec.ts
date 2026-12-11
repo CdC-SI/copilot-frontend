@@ -42,3 +42,18 @@ test('Mes tâches : notification de fin, pastille, liste et relance', async ({pa
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('button', {name: 'Mes tâches', exact: true})).toBeVisible();
 });
+
+/** Traduction d'une pièce jointe (F7) : le fichier traduit se télécharge depuis « Mes tâches ». */
+test('Mes tâches : téléchargement du fichier traduit', async ({page, backend}) => {
+	const translation = aTask({id: 't5', type: 'translation', title: 'Traduction de contrat.pdf', conversationId: 'c1', seen: true});
+	backend.tasks = [translation];
+	await backend.on('GET', '/tasks/t5', () => ({json: {...translation, result: {attachmentId: 42, filename: 'contrat_de.pdf'}}}));
+	await backend.on('GET', '/conversations/c1/attachments/42', () => ({body: Buffer.from('traduit'), contentType: 'application/pdf'}));
+	await new ChatPage(page).open();
+
+	await page.getByRole('button', {name: 'Mes tâches', exact: true}).click();
+	const downloading = page.waitForEvent('download');
+	await page.getByRole('menuitem', {name: 'Télécharger le fichier traduit'}).click();
+
+	expect((await downloading).suggestedFilename()).toBe('contrat_de.pdf');
+});

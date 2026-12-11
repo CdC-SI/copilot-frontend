@@ -1,66 +1,77 @@
 @if (store.attachments().length) {
 	<div class="attachments-container">
-		<mat-chip-listbox>
+		<ul class="attachment-list">
 			@for (attachment of store.attachments(); track attachment.file ?? attachment.id) {
-				<mat-chip
-					[class.uploading]="isBusy(attachment)"
-					[class.failed]="attachment.status === 'FAILED' && !attachment.isCancelling"
-					[class.downloadable]="attachment.status === 'PROCESSED' && !attachment.isCancelling"
-					(click)="download(attachment)"
-					(keydown.enter)="download(attachment)"
-					(keydown.space)="download(attachment)"
-				>
-					@if (isBusy(attachment)) {
-						<div class="loading-stripes"></div>
-					}
-					<span class="attachment-content">
-						<span class="attachment-name">
-							{{ attachment.fileName }}
-							@if (attachment.status === "PROCESSED" && attachment.fileSize) {
-								<span class="attachment-size"> ({{ attachment.fileSize / 1000 | number: "1.0-0" }} Ko) </span>
+				@let busy = isBusy(attachment);
+				@let failed = attachment.status === "FAILED" && !attachment.isCancelling;
+				@let downloadable = canDownload(attachment);
+				@let kind = fileKind(attachment.fileName);
+				<li class="attachment-card" [class.busy]="busy" [class.failed]="failed" [class.downloadable]="downloadable">
+					<div
+						class="attachment-body"
+						[attr.role]="downloadable ? 'button' : null"
+						[attr.tabindex]="downloadable ? 0 : null"
+						[attr.title]="attachment.fileName"
+						(click)="download(attachment)"
+						(keydown.enter)="download(attachment)"
+						(keydown.space)="$event.preventDefault(); download(attachment)"
+					>
+						<span class="attachment-icon" [class]="'attachment-icon kind-' + (failed ? 'failed' : kind.kind)" aria-hidden="true">
+							@if (busy) {
+								<mat-spinner diameter="20" strokeWidth="2.5" />
+							} @else if (failed) {
+								<mat-icon svgIcon="exclamation_triangle" />
+							} @else {
+								<mat-icon [svgIcon]="kind.icon" />
 							}
 						</span>
-						@if (attachment.isCancelling) {
-							<span class="upload-status">{{ "attachment.cancelling" | translate }}</span>
-						} @else if (attachment.isUploading) {
-							<span class="upload-status">{{ "attachment.uploading" | translate }}</span>
-						} @else if (attachment.status === "FAILED") {
-							<span class="upload-status failed-status" [title]="failureKey(attachment) | translate" role="alert">{{
-								failureKey(attachment) | translate
-							}}</span>
-						}
-					</span>
+						<span class="attachment-content">
+							<span class="attachment-name">{{ attachment.fileName }}</span>
+							@if (attachment.isCancelling) {
+								<span class="attachment-meta upload-status">{{ "attachment.cancelling" | translate }}</span>
+							} @else if (attachment.isUploading) {
+								<span class="attachment-meta upload-status">{{ "attachment.uploading" | translate }}</span>
+							} @else if (failed) {
+								<span class="attachment-meta failed-status" [title]="failureKey(attachment) | translate" role="alert">{{
+									failureKey(attachment) | translate
+								}}</span>
+							} @else {
+								<span class="attachment-meta"
+									>{{ kind.label }}
+									@if (attachment.status === "PROCESSED" && attachment.fileSize) {
+										<span class="attachment-size">· {{ attachment.fileSize / 1000 | number: "1.0-0" }} Ko</span>
+									}
+								</span>
+							}
+						</span>
+					</div>
 					@if (canRetry(attachment)) {
-						<button
-							mat-button
-							(click)="$event.stopPropagation(); store.retryAttachment(attachment)"
-							[attr.aria-label]="'attachment.retry' | translate"
-							class="retry-button"
-						>
+						<button type="button" class="retry-button" (click)="store.retryAttachment(attachment)">
 							{{ "attachment.retry" | translate }}
 						</button>
 					}
-					@if (isBusy(attachment)) {
+					@if (busy) {
 						<button
-							matChipRemove
-							(click)="$event.stopPropagation(); cancel(attachment)"
+							type="button"
+							class="attachment-remove"
+							(click)="cancel(attachment)"
 							[disabled]="attachment.isCancelling"
 							[attr.aria-label]="'attachment.cancel' | translate"
 						>
-							<mat-icon svgIcon="xmark"></mat-icon>
+							<mat-icon svgIcon="xmark" />
 						</button>
 					} @else {
-						<button matChipRemove (click)="$event.stopPropagation(); store.removeAttachment(attachment.id)" aria-label="Remove attachment">
-							<mat-icon svgIcon="xmark"></mat-icon>
+						<button type="button" class="attachment-remove" (click)="store.removeAttachment(attachment.id)" [attr.aria-label]="'attachment.remove' | translate">
+							<mat-icon svgIcon="xmark" />
 						</button>
 					}
-				</mat-chip>
+				</li>
 			}
-		</mat-chip-listbox>
+		</ul>
 		@if (store.attachmentsPollingTimedOut()) {
 			<div class="polling-timeout-banner">
 				<span>{{ "attachment.process.timeout" | translate }}</span>
-				<button mat-button (click)="store.refreshAttachmentsStatus()">{{ "attachment.refresh" | translate }}</button>
+				<button type="button" mat-button (click)="store.refreshAttachmentsStatus()">{{ "attachment.refresh" | translate }}</button>
 			</div>
 		}
 	</div>

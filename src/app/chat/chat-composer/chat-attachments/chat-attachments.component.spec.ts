@@ -1,5 +1,6 @@
 import {Component, Input, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
 import {MatIcon} from '@angular/material/icon';
 import {provideTranslateService} from '@ngx-translate/core';
 import {Attachment} from '../../../shared/model/chat-history';
@@ -26,7 +27,8 @@ describe('ChatAttachmentsComponent', () => {
 
 	const file = new File(['x'], 'a.pdf');
 	const el = (): HTMLElement => fixture.nativeElement;
-	const chips = (): HTMLElement[] => Array.from(el().querySelectorAll<HTMLElement>('mat-chip'));
+	const chips = (): HTMLElement[] => Array.from(el().querySelectorAll<HTMLElement>('.attachment-card'));
+	const body = (chip: HTMLElement): HTMLElement => chip.querySelector('.attachment-body');
 	const render = (attachments: Attachment[]): void => {
 		store.attachments.set(attachments);
 		fixture.detectChanges();
@@ -56,10 +58,10 @@ describe('ChatAttachmentsComponent', () => {
 	it('affiche l’envoi en cours avec un bouton d’annulation', () => {
 		render([{fileName: 'a.pdf', file, isUploading: true}]);
 
-		expect(chips()[0].classList).toContain('uploading');
+		expect(chips()[0].classList).toContain('busy');
 		expect(chips()[0].querySelector('.upload-status').textContent).toBe('attachment.uploading');
 
-		chips()[0].querySelector<HTMLButtonElement>('[matChipRemove]').click();
+		chips()[0].querySelector<HTMLButtonElement>('.attachment-remove').click();
 
 		expect(store.cancelAttachment).toHaveBeenCalledWith({fileName: 'a.pdf', file, isUploading: true});
 		expect(store.removeAttachment).not.toHaveBeenCalled();
@@ -68,17 +70,17 @@ describe('ChatAttachmentsComponent', () => {
 	it('affiche l’annulation en cours, bouton désactivé, sans téléchargement ni nouvel essai', () => {
 		render([{id: 7, fileName: 'a.pdf', file, status: 'FAILED', errorCode: 'EMBEDDING_TIMEOUT', isCancelling: true}]);
 
-		expect(chips()[0].classList).toContain('uploading');
+		expect(chips()[0].classList).toContain('busy');
 		expect(chips()[0].classList).not.toContain('failed');
 		expect(chips()[0].querySelector('.upload-status').textContent).toBe('attachment.cancelling');
 		expect(chips()[0].querySelector('.retry-button')).toBeNull();
-		expect(chips()[0].querySelector<HTMLButtonElement>('[matChipRemove]').disabled).toBe(true);
+		expect(chips()[0].querySelector<HTMLButtonElement>('.attachment-remove').disabled).toBe(true);
 	});
 
 	it('ne télécharge pas une pièce jointe traitée en cours d’annulation', () => {
 		render([{id: 7, fileName: 'a.pdf', status: 'PROCESSED', isCancelling: true}]);
 
-		chips()[0].click();
+		body(chips()[0]).click();
 
 		expect(store.downloadAttachment).not.toHaveBeenCalled();
 	});
@@ -87,12 +89,13 @@ describe('ChatAttachmentsComponent', () => {
 		const processed: Attachment = {id: 1, fileName: 'b.pdf', fileSize: 12_345, status: 'PROCESSED'};
 		render([processed]);
 
-		chips()[0].click();
-		chips()[0].dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
-		chips()[0].dispatchEvent(new KeyboardEvent('keydown', {key: ' '}));
+		body(chips()[0]).click();
+		body(chips()[0]).dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+		body(chips()[0]).dispatchEvent(new KeyboardEvent('keydown', {key: ' '}));
 
 		expect(chips()[0].classList).toContain('downloadable');
-		expect(chips()[0].querySelector('.attachment-size').textContent.trim()).toBe('(12 Ko)');
+		expect(body(chips()[0]).getAttribute('role')).toBe('button');
+		expect(chips()[0].querySelector('.attachment-meta').textContent.replace(/\s+/g, ' ').trim()).toBe('PDF · 12 Ko');
 		expect(store.downloadAttachment).toHaveBeenCalledTimes(3);
 		expect(store.downloadAttachment).toHaveBeenCalledWith(processed);
 	});
@@ -100,7 +103,7 @@ describe('ChatAttachmentsComponent', () => {
 	it('ne télécharge pas une pièce jointe non traitée', () => {
 		render([{id: 2, fileName: 'c.pdf', status: 'PENDING'}]);
 
-		chips()[0].click();
+		body(chips()[0]).click();
 
 		expect(store.downloadAttachment).not.toHaveBeenCalled();
 	});
@@ -108,8 +111,10 @@ describe('ChatAttachmentsComponent', () => {
 	it('supprime une pièce jointe sans la télécharger', () => {
 		render([{id: 3, fileName: 'd.pdf', status: 'PROCESSED'}]);
 
-		chips()[0].querySelector<HTMLButtonElement>('[matChipRemove]').click();
+		const remove = chips()[0].querySelector<HTMLButtonElement>('.attachment-remove');
+		remove.click();
 
+		expect(remove.getAttribute('aria-label')).toBe('attachment.remove');
 		expect(store.removeAttachment).toHaveBeenCalledWith(3);
 		expect(store.downloadAttachment).not.toHaveBeenCalled();
 	});
@@ -137,6 +142,37 @@ describe('ChatAttachmentsComponent', () => {
 		el().querySelector<HTMLButtonElement>('.polling-timeout-banner button').click();
 
 		expect(store.refreshAttachmentsStatus).toHaveBeenCalled();
+	});
+
+	it('ne rend pas activable une pièce jointe non téléchargeable', () => {
+		render([{fileName: 'a.pdf', file, isUploading: true}]);
+
+		expect(body(chips()[0]).getAttribute('role')).toBeNull();
+		expect(body(chips()[0]).getAttribute('tabindex')).toBeNull();
+	});
+
+	it('déduit le type de fichier de l’extension (couleur, icône, libellé)', () => {
+		expect(component.fileKind('Rapport.final.DOCX')).toEqual({kind: 'word', icon: 'file_word', label: 'DOCX'});
+		expect(component.fileKind('budget.xlsx').kind).toBe('excel');
+		expect(component.fileKind('slides.pptx').kind).toBe('powerpoint');
+		expect(component.fileKind('photo.jpeg').kind).toBe('image');
+		expect(component.fileKind('note.txt').kind).toBe('text');
+		expect(component.fileKind('archive.zip')).toEqual({kind: 'other', icon: 'file', label: 'ZIP'});
+		expect(component.fileKind('.env')).toEqual({kind: 'other', icon: 'file', label: ''});
+		expect(component.fileKind(undefined)).toEqual({kind: 'other', icon: 'file', label: ''});
+	});
+
+	it('affiche la vignette du type, une icône d’erreur en cas d’échec', () => {
+		render([
+			{id: 1, fileName: 'a.pdf', status: 'PROCESSED'},
+			{id: 2, fileName: 'b.docx', status: 'FAILED'}
+		]);
+
+		expect(chips().map(chip => chip.querySelector('.attachment-icon').className)).toEqual(['attachment-icon kind-pdf', 'attachment-icon kind-failed']);
+		expect(fixture.debugElement.queryAll(By.css('.attachment-icon mat-icon')).map(icon => icon.componentInstance.svgIcon)).toEqual([
+			'file_pdf',
+			'exclamation_triangle'
+		]);
 	});
 
 	it('canRetry exige le fichier d’origine', () => {
