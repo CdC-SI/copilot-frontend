@@ -85,7 +85,7 @@ export class TaskInboxComponent {
 		this.firstPoll = false;
 		// Panneau ouvert : tant que des tâches restent non vues (fin récente, échec d'un chargement ou d'un accusé), recharger.
 		if (this.panelOpen && tasks.length) {
-			this.refresh();
+			this.refresh(true);
 		}
 	}
 
@@ -98,10 +98,13 @@ export class TaskInboxComponent {
 		}
 	}
 
-	/** Recharge la liste du panneau puis marque vues les tâches terminées qu'elle affiche. */
-	private refresh(): void {
+	/**
+	 * Recharge la liste du panneau puis marque vues les tâches terminées qu'elle affiche.
+	 * @param silent rechargement automatique : pas de notification d'erreur (répétée à chaque poll).
+	 */
+	private refresh(silent = false): void {
 		this.loading?.unsubscribe();
-		this.loading = this.taskService.list().subscribe({
+		this.loading = this.taskService.list(silent).subscribe({
 			next: tasks => {
 				this.tasks.set(tasks);
 				this.acknowledge(tasks);
@@ -124,8 +127,12 @@ export class TaskInboxComponent {
 		return `${task.id}:${task.finishedAt}`;
 	}
 
-	/** Remplace la tâche par la réponse ; en cas de refus (déjà terminée, déjà relancée…), recharge la liste. */
+	/**
+	 * Remplace la tâche par la réponse ; en cas de refus (déjà terminée, déjà relancée…), recharge la liste. Un
+	 * rechargement en cours est abandonné : sa réponse pourrait réafficher l'état antérieur à l'action.
+	 */
 	private update(request: Observable<BackgroundTask>): void {
+		this.loading?.unsubscribe();
 		request.subscribe({
 			next: updated => this.tasks.update(tasks => tasks?.map(task => (task.id === updated.id ? updated : task)) ?? null),
 			error: () => this.refresh()

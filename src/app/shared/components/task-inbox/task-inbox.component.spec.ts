@@ -170,6 +170,24 @@ describe('TaskInboxComponent', () => {
 		expect(tasks.markSeen).not.toHaveBeenCalled();
 	});
 
+	it('recharge silencieusement le panneau ouvert, sans laisser un rechargement en cours écraser une action', () => {
+		poll(0);
+		openPanel();
+		expect(tasks.list).toHaveBeenLastCalledWith(false);
+		tasks.list.mockReturnValue(
+			new Observable<BackgroundTask[]>(subscriber => void setTimeout(() => subscriber.next([aTask({id: 't2', status: 'FAILED'})]), 10))
+		);
+		unseen = [aTask({id: 't9'})];
+		poll();
+		expect(tasks.list).toHaveBeenLastCalledWith(true);
+
+		items()[1].querySelector<HTMLButtonElement>('.task-inbox-action').click();
+		poll(10);
+
+		expect(items()[1].querySelector('.task-inbox-item-meta').textContent).toContain('tasks.status.QUEUED');
+		expect(items()).toHaveLength(3);
+	});
+
 	it('associe chaque action au titre de sa tâche', () => {
 		openPanel();
 

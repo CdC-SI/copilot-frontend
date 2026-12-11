@@ -322,7 +322,7 @@ describe('Services d’API', () => {
 		expect(deactivate).toHaveBeenCalledTimes(1);
 	});
 
-	it('n’affiche pas les erreurs des appels de fond des tâches (polling, accusé de lecture)', () => {
+	it('n’affiche pas les erreurs des appels de fond des tâches (polling, accusé de lecture, rechargement)', () => {
 		const deactivate = jest.spyOn(TestBed.inject(ObHttpApiInterceptorEvents), 'deactivateNotificationOnNextAPICalls');
 		const tasks = svc(TaskService);
 
@@ -330,10 +330,14 @@ describe('Services d’API', () => {
 		http.expectOne(`${TEST_API}/tasks?unseen=true`).flush([]);
 		tasks.markSeen('t1').subscribe();
 		http.expectOne(`${TEST_API}/tasks/t1/seen`).flush(null);
+		tasks.list(true).subscribe();
+		http.expectOne(`${TEST_API}/tasks`).flush([]);
 		tasks.retry('t1').subscribe();
 		http.expectOne(`${TEST_API}/tasks/t1/retry`).flush(null);
+		tasks.list().subscribe();
+		http.expectOne(`${TEST_API}/tasks`).flush([]);
 
-		expect(deactivate).toHaveBeenCalledTimes(2);
+		expect(deactivate).toHaveBeenCalledTimes(3);
 	});
 
 	it('publie l’utilisateur authentifié rechargé', () => {

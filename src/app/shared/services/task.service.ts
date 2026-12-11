@@ -6,7 +6,7 @@ import {ConfigurationService} from '../../core/app-configuration/configuration.s
 import {BackgroundTask} from '../model/task';
 
 /**
- * « Mes tâches » (F8, `/api/tasks`). Les appels de fond (`unseen()`, interrogé périodiquement, et `markSeen()`) ne
+ * « Mes tâches » (F8, `/api/tasks`). Les appels de fond (`unseen()`, interrogé périodiquement, `markSeen()` et `list(true)`) ne
  * déclenchent pas la notification générique d'Oblique en cas d'échec : le polling réessaie au passage suivant.
  */
 @Injectable({
@@ -17,8 +17,10 @@ export class TaskService {
 	private readonly http = inject(HttpClient);
 	private readonly interceptorEvents = inject(ObHttpApiInterceptorEvents);
 
-	list(): Observable<BackgroundTask[]> {
-		return this.http.get<BackgroundTask[]>(this.config.backendApi('/tasks'));
+	/** @param silent rechargement de fond : pas de notification en cas d'échec. */
+	list(silent = false): Observable<BackgroundTask[]> {
+		const request = (): Observable<BackgroundTask[]> => this.http.get<BackgroundTask[]>(this.config.backendApi('/tasks'));
+		return silent ? this.withoutNotification(request) : request();
 	}
 
 	/** Tâches terminées pas encore vues. */
