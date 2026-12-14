@@ -1,6 +1,6 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideTranslateService} from '@ngx-translate/core';
-import {Observable, Subject, of, throwError} from 'rxjs';
+import {Observable, Subject, delay, of, throwError} from 'rxjs';
 import {NotificationMock, notificationMock, provideNotificationMock} from '../../../../testing/angular';
 import {provideTestIcons} from '../../../../testing/shared-components';
 import {BackgroundTask} from '../../model/task';
@@ -193,6 +193,38 @@ describe('TaskInboxComponent', () => {
 		expect(tasks.list).toHaveBeenCalledTimes(2);
 		expect(el().querySelector('.mat-badge-content').textContent).toBe('1');
 	});
+	it('ne s’arrête pas sur une réponse antérieure à un nouveau lancement', () => {
+		create();
+		all = [aTask()];
+		launch();
+		tasks.list.mockReturnValueOnce(of([aTask()]).pipe(delay(10)));
+		poll();
+		launch();
+		poll(10);
+		poll();
+
+		expect(tasks.list).toHaveBeenCalledTimes(2);
+	});
+
+	it('ignore la lecture du démarrage reçue après le chargement du panneau, et oublie les tâches vues ailleurs', () => {
+		tasks.unseen.mockReturnValue(new Observable<BackgroundTask[]>(subscriber => void setTimeout(() => subscriber.next([aTask()]), 10)));
+		all = [aTask({seen: true})];
+		openPanel();
+		poll(10);
+
+		expect(badge().classList).toContain('mat-badge-hidden');
+		expect(tasks.markSeen).not.toHaveBeenCalled();
+	});
+
+	it('retire de la pastille les tâches marquées vues depuis un autre onglet', () => {
+		unseen = [aTask()];
+		create();
+		all = [aTask({seen: true})];
+		openPanel();
+
+		expect(badge().classList).toContain('mat-badge-hidden');
+	});
+
 	it('liste les tâches à l’ouverture et marque vues les tâches terminées', () => {
 		unseen = [aTask(), aTask({id: 't2', status: 'FAILED'})];
 		create();
