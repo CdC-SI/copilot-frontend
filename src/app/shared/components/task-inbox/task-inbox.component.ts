@@ -7,7 +7,7 @@ import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ObNotificationService} from '@oblique/oblique';
-import {EMPTY, Observable, Subscription, catchError, map, of, switchMap, throwError} from 'rxjs';
+import {EMPTY, Observable, Subscription, catchError, exhaustMap, map, of, switchMap, tap, throwError} from 'rxjs';
 import {BackgroundTask, TRANSLATION_TASK, TranslationResult} from '../../model/task';
 import {ConversationService} from '../../services/conversation.service';
 import {TaskService} from '../../services/task.service';
@@ -16,12 +16,16 @@ import {pollUntil} from '../../utils/poll-until';
 
 /** Intervalle du polling des tâches terminées pas encore vues (ms). */
 export const TASKS_POLL_INTERVAL_MS = 15_000;
+/** Durée maximale du polling après le dernier lancement d'une tâche (ms), qu'elle aboutisse ou non. */
+export const TASKS_POLL_TTL_MS = 10 * 60_000;
 
 /**
- * « Mes tâches » (F8) : cloche de l'en-tête. Interroge les tâches terminées pas encore vues (pastille), notifie celles
- * qui se terminent pendant la session (pas celles trouvées au premier passage : la pastille suffit) ; le panneau
- * liste les tâches, permet d'annuler ou de relancer, de télécharger le fichier d'une traduction (F7), et marque vues les tâches terminées (rafraîchi, tant qu'il est
- * ouvert, quand une tâche se termine).
+ * « Mes tâches » (F8) : bouton de l'en-tête. Les tâches terminées pas encore vues (pastille) sont lues une fois au
+ * démarrage, puis interrogées seulement après le lancement d'une tâche (`TaskService.launched()`, relance depuis le
+ * panneau), jusqu'à la fin des tâches lancées ou au plus `TASKS_POLL_TTL_MS`. Celles qui se terminent pendant ce suivi
+ * sont notifiées ; le panneau liste les tâches (bouton « Actualiser »), permet d'annuler ou de relancer, de télécharger
+ * le fichier d'une traduction (F7), et marque vues les tâches terminées (rafraîchi, tant qu'il est ouvert, quand une
+ * tâche se termine).
  */
 @Component({
 	selector: 'zco-task-inbox',
@@ -39,14 +43,34 @@ export class TaskInboxComponent {
 	private readonly conversationService = inject(ConversationService);
 	/** Issues déjà connues, par tâche et date de fin (une tâche relancée peut se terminer à nouveau). */
 	private readonly known = new Set<string>();
-	private firstPoll = true;
+	/** Tâches lancées dont la fin n'a pas encore été vue : le polling s'arrête à zéro. */
+	private pending = 0;
+	private deadline = 0;
 	private panelOpen = false;
 	private loading?: Subscription;
 
 	constructor() {
-		pollUntil(() => this.taskService.unseen().pipe(catchError(() => of(null))), {intervalMs: TASKS_POLL_INTERVAL_MS, isDone: () => false})
+		this.fetchUnseen()
 			.pipe(takeUntilDestroyed())
-			.subscribe(tasks => tasks && this.onUnseen(tasks));
+			.subscribe(tasks => tasks && this.onUnseen(tasks, false));
+		this.taskService
+			.launches()
+			.pipe(
+				tap(() => {
+					this.pending++;
+					this.deadline = Date.now() + TASKS_POLL_TTL_MS;
+				}),
+				exhaustMap(() =>
+					pollUntil(() => this.fetchUnseen(), {
+						intervalMs: TASKS_POLL_INTERVAL_MS,
+						initialDelayMs: TASKS_POLL_INTERVAL_MS,
+						isDone: () => this.pending === 0,
+						continueWhile: () => this.watching()
+					})
+				),
+				takeUntilDestroyed()
+			)
+			.subscribe(tasks => tasks && this.onUnseen(tasks, true));
 	}
 
 	open(): void {
@@ -60,12 +84,17 @@ export class TaskInboxComponent {
 		this.loading?.unsubscribe();
 	}
 
+	/** Bouton « Actualiser » du panneau. */
+	reload(): void {
+		this.refresh();
+	}
+
 	cancel(task: BackgroundTask): void {
 		this.update(this.taskService.cancel(task.id));
 	}
 
 	retry(task: BackgroundTask): void {
-		this.update(this.taskService.retry(task.id));
+		this.update(this.taskService.retry(task.id).pipe(tap(() => this.taskService.launched())));
 	}
 
 	/** Télécharge le fichier traduit : résultat lu dans le détail de la tâche, fichier dans les pièces jointes de la conversation. */
@@ -98,20 +127,35 @@ export class TaskInboxComponent {
 		return task.status === 'FAILED' || task.status === 'CANCELLED';
 	}
 
-	private onUnseen(tasks: BackgroundTask[]): void {
+	/** @param watching suivi après un lancement : notifie les tâches qui viennent de se terminer (pas au démarrage : la pastille suffit). */
+	private onUnseen(tasks: BackgroundTask[], watching: boolean): void {
 		this.unseen.set(tasks);
-		const fresh = tasks.filter(task => !this.known.has(this.key(task)));
-		for (const task of fresh) {
-			if (!this.firstPoll) {
+		for (const task of tasks.filter(t => !this.known.has(this.key(t)))) {
+			if (watching) {
 				this.notify(task);
 			}
-			this.known.add(this.key(task));
+			this.remember(task);
 		}
-		this.firstPoll = false;
 		// Panneau ouvert : tant que des tâches restent non vues (fin récente, échec d'un chargement ou d'un accusé), recharger.
 		if (this.panelOpen && tasks.length) {
 			this.refresh(true);
 		}
+	}
+
+	/** Issue d'une tâche connue : une tâche lancée de moins à suivre. */
+	private remember(task: BackgroundTask): void {
+		this.known.add(this.key(task));
+		this.pending = Math.max(0, this.pending - 1);
+	}
+
+	/** Suivi en cours ; au-delà du délai, les tâches lancées restantes sont abandonnées (un lancement suivant repart de zéro). */
+	private watching(): boolean {
+		if (Date.now() >= this.deadline) this.pending = 0;
+		return this.pending > 0;
+	}
+
+	private fetchUnseen(): Observable<BackgroundTask[] | null> {
+		return this.taskService.unseen().pipe(catchError(() => of(null)));
 	}
 
 	private notify(task: BackgroundTask): void {
@@ -142,7 +186,7 @@ export class TaskInboxComponent {
 		const seen = new Set<string>();
 		for (const task of tasks.filter(t => !t.seen && !this.canCancel(t))) {
 			seen.add(task.id);
-			this.known.add(this.key(task));
+			if (!this.known.has(this.key(task))) this.remember(task);
 			this.taskService.markSeen(task.id).subscribe({error: () => undefined});
 		}
 		this.unseen.update(unseen => unseen.filter(task => !seen.has(task.id)));

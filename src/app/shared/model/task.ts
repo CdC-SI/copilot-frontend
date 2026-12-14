@@ -4,6 +4,9 @@ export type TaskStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCEL
 /** Type des tâches de traduction d'une pièce jointe (F7). */
 export const TRANSLATION_TASK = 'translation';
 
+/** Outils de l'assistant qui lancent une tâche de fond : un appel réussi déclenche le suivi de « Mes tâches ». */
+export const TASK_TOOLS: ReadonlySet<string> = new Set(['translate_file']);
+
 /** Résultat d'une traduction : fichier traduit, ajouté aux pièces jointes de la conversation. */
 export interface TranslationResult {
 	attachmentId: number;

@@ -323,6 +323,16 @@ describe('Services d’API', () => {
 		expect(deactivate).toHaveBeenCalledTimes(1);
 	});
 
+	it('diffuse les lancements de tâches', () => {
+		const tasks = svc(TaskService);
+		const received = jest.fn();
+		tasks.launches().subscribe(received);
+
+		tasks.launched();
+
+		expect(received).toHaveBeenCalledTimes(1);
+	});
+
 	it('n’affiche pas les erreurs des appels de fond des tâches (polling, accusé de lecture, rechargement)', () => {
 		const deactivate = jest.spyOn(TestBed.inject(ObHttpApiInterceptorEvents), 'deactivateNotificationOnNextAPICalls');
 		const tasks = svc(TaskService);

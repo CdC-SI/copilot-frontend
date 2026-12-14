@@ -10,6 +10,7 @@ import {DynamicFormService} from '../shared/services/dynamic-form.service';
 import {FeedbackService} from '../shared/services/feedback.service';
 import {RagService} from '../shared/services/rag.service';
 import {StreamHttpError} from '../shared/services/sse-client.service';
+import {TaskService} from '../shared/services/task.service';
 import {ChatAttachmentsStore} from './chat-attachments.store';
 import {ChatConversationsStore} from './chat-conversations.store';
 import {ChatScrollRequest} from './chat.models';
@@ -91,7 +92,8 @@ describe('ChatStore', () => {
 				provideNotificationMock(notif),
 				{provide: FeedbackService, useValue: feedbackService},
 				{provide: DynamicFormService, useValue: {hydrate: jest.fn(() => 'Message hydraté')}},
-				{provide: ChatAutocompleteService, useValue: autocompleteService}
+				{provide: ChatAutocompleteService, useValue: autocompleteService},
+				{provide: TaskService, useValue: {launched: jest.fn()}}
 			]
 		});
 		store = TestBed.inject(ChatStore);

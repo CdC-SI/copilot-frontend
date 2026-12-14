@@ -1,6 +1,7 @@
 import {expect, test} from './support/mock-backend';
 import {ChatPage} from './support/chat-page';
 import type {BackgroundTask} from '../src/app/shared/model/task';
+import {streamEvents as ev} from '../src/testing/stream-events';
 
 const aTask = (task: Partial<BackgroundTask>): BackgroundTask => ({
 	id: 't1',
@@ -13,20 +14,32 @@ const aTask = (task: Partial<BackgroundTask>): BackgroundTask => ({
 	...task
 });
 
-/** « Mes tâches » (F8) : pastille des tâches terminées non vues, notification de fin, panneau (vu, relance). */
+/**
+ * « Mes tâches » (F8) : pastille des tâches terminées non vues (lue au démarrage), suivi seulement après le lancement
+ * d'une tâche par l'assistant, notification de fin, panneau (vu, relance).
+ */
 test('Mes tâches : notification de fin, pastille, liste et relance', async ({page, backend}) => {
-	backend.tasks = [aTask({id: 't1'}), aTask({id: 't2', title: 'Traduction', status: 'RUNNING', finishedAt: undefined})];
+	backend.tasks = [aTask({id: 't1'})];
+	backend.reply(ev.start(), ev.toolCall('c1', 'translate_file'), ev.toolResult('c1', 'translate_file'), ev.text('Traduction lancée.'), ev.done());
 	await page.clock.install();
-	await new ChatPage(page).open();
+	const chat = new ChatPage(page);
+	await chat.open();
 
 	const bell = page.getByRole('button', {name: 'Mes tâches (1 nouvelle(s))'});
 	await expect(bell).toBeVisible();
 	await expect(page.getByText('Tâche terminée : Résumé du dossier')).toHaveCount(0);
+	await page.clock.fastForward(60_000);
+	expect(backend.requestsTo('GET', '/tasks')).toHaveLength(1);
 
+	backend.tasks.push(aTask({id: 't2', title: 'Traduction', status: 'RUNNING', finishedAt: undefined}));
+	await chat.ask('Traduis le contrat en allemand');
+	await expect(chat.answers.last()).toContainText('Traduction lancée.');
 	backend.tasks[1] = {...backend.tasks[1], status: 'FAILED', error: 'Fichier illisible.', finishedAt: '2026-12-11T08:06:00Z'};
 	await page.clock.fastForward(15_000);
 	await expect(page.getByText('Tâche en échec : Traduction')).toBeVisible();
 	await expect(page.getByRole('button', {name: 'Mes tâches (2 nouvelle(s))'})).toBeVisible();
+	await page.clock.fastForward(60_000);
+	expect(backend.requestsTo('GET', '/tasks')).toHaveLength(2);
 
 	await page.getByRole('button', {name: /^Mes tâches/}).click();
 	const panel = page.getByRole('menu');

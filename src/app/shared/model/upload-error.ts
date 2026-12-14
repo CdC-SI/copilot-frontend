@@ -15,7 +15,8 @@ export type UploadErrorCode =
 	| 'EMBEDDING_TIMEOUT'
 	| 'EMBEDDING_NO_CONTENT'
 	| 'EMBEDDING_FAILED'
-	| 'OCR_FAILED';
+	| 'OCR_FAILED'
+	| 'CONTENT_REJECTED';
 
 export const UPLOAD_ERROR_CODES: readonly UploadErrorCode[] = [
 	'NO_FILE',
@@ -30,7 +31,8 @@ export const UPLOAD_ERROR_CODES: readonly UploadErrorCode[] = [
 	'EMBEDDING_TIMEOUT',
 	'EMBEDDING_NO_CONTENT',
 	'EMBEDDING_FAILED',
-	'OCR_FAILED'
+	'OCR_FAILED',
+	'CONTENT_REJECTED'
 ];
 
 /**
