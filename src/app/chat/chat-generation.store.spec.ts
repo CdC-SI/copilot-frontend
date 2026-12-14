@@ -7,6 +7,7 @@ import {ConversationService} from '../shared/services/conversation.service';
 import {DynamicFormService} from '../shared/services/dynamic-form.service';
 import {RagService} from '../shared/services/rag.service';
 import {StreamHttpError} from '../shared/services/sse-client.service';
+import {TaskService} from '../shared/services/task.service';
 import {NotificationMock, notificationMock, provideNotificationMock, provideTranslateStub} from '../../testing/angular';
 import {streamEvents as ev} from '../../testing/stream-events';
 import {ChatGenerationStore, RESUME_DELAYS_MS, STOP_TIMEOUT_MS, StreamingCallbacks, StreamingTarget} from './chat-generation.store';
@@ -19,6 +20,7 @@ describe('ChatGenerationStore', () => {
 	let ragService: {process: jest.Mock; resume: jest.Mock};
 	let conversationService: {stopGeneration: jest.Mock; decideToolApproval: jest.Mock; getConversation: jest.Mock};
 	let notif: NotificationMock;
+	let taskService: {launched: jest.Mock};
 
 	const CONVERSATION = 'c1';
 	const emit = (...events: ChatStreamEvent[]): void => {
@@ -50,11 +52,13 @@ describe('ChatGenerationStore', () => {
 		ragService = {process: jest.fn(next), resume: jest.fn(next)};
 		conversationService = {stopGeneration: jest.fn(() => of(undefined)), decideToolApproval: jest.fn(() => of(undefined)), getConversation: jest.fn()};
 		notif = notificationMock();
+		taskService = {launched: jest.fn()};
 		TestBed.configureTestingModule({
 			providers: [
 				ChatGenerationStore,
 				{provide: RagService, useValue: ragService},
 				{provide: ConversationService, useValue: conversationService},
+				{provide: TaskService, useValue: taskService},
 				{provide: DynamicFormService, useValue: {}},
 				provideTranslateStub(),
 				provideNotificationMock(notif)
@@ -86,6 +90,20 @@ describe('ChatGenerationStore', () => {
 		expect(manager.find(CONVERSATION, target.questionId).workspace).toBe('AVS');
 		expect(TestBed.inject(ChatSuggestionService).getSpecificSuggestions()).toEqual([{text: 'action_suggestions.ii-salary', action: 'ii-salary'}]);
 		expect(updated).toHaveBeenCalledTimes(1);
+	});
+
+	it('signale à « Mes tâches » chaque tâche lancée par un outil', () => {
+		start();
+
+		emit(
+			ev.start('g1'),
+			ev.toolResult('t1', 'translate_file'),
+			ev.toolResult('t2', 'translate_file', 'error'),
+			ev.toolResult('t3', 'translate_text'),
+			ev.toolResult('t4', 'translate_file')
+		);
+
+		expect(taskService.launched).toHaveBeenCalledTimes(2);
 	});
 
 	it('met la réponse en erreur à la réception d’un événement `error`', () => {

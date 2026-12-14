@@ -12,12 +12,25 @@
 	[matBadgeHidden]="!count"
 	matBadgeSize="small"
 >
-	<mat-icon svgIcon="bell" />
+	<mat-icon svgIcon="notification" />
 </button>
 
 <mat-menu #panel="matMenu" xPosition="before" class="task-inbox-menu">
 	<div class="task-inbox-panel" role="presentation" (click)="$event.stopPropagation()">
-		<h2 class="task-inbox-title">{{ "tasks.title" | translate }}</h2>
+		<div class="task-inbox-header">
+			<h2 class="task-inbox-title">{{ "tasks.title" | translate }}</h2>
+			@let refreshLabel = "tasks.refresh" | translate;
+			<button
+				type="button"
+				mat-menu-item
+				class="task-inbox-action task-inbox-refresh"
+				[matTooltip]="refreshLabel"
+				[attr.aria-label]="refreshLabel"
+				(click)="reload()"
+			>
+				<mat-icon svgIcon="refresh" />
+			</button>
+		</div>
 		@let list = tasks();
 		@if (list === null) {
 			<p class="task-inbox-empty">{{ "tasks.loading" | translate }}</p>

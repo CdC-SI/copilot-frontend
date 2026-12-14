@@ -7,10 +7,12 @@ import {ChatHistoryMessage} from '../shared/model/chat-history';
 import {ChatMessage, ChatMessageSource} from '../shared/model/chat-message';
 import {ChatRequest} from '../shared/model/rag';
 import {ChatStreamEvent} from '../shared/model/chat-stream-event';
+import {TASK_TOOLS} from '../shared/model/task';
 import {ToolApproval, ToolApprovalDecision, cancelPendingToolSteps} from '../shared/model/tool-step';
 import {ConversationService} from '../shared/services/conversation.service';
 import {RagService} from '../shared/services/rag.service';
 import {StreamHttpError} from '../shared/services/sse-client.service';
+import {TaskService} from '../shared/services/task.service';
 import {FrameBatcher} from '../shared/utils/frame-batcher';
 import {clearNullAndEmpty} from '../shared/utils/zco-utils';
 import {ChatConversationManagerService, ChatStreamProcessorService, ChatSuggestionService} from './services';
@@ -68,6 +70,7 @@ export class ChatGenerationStore implements OnDestroy {
 	private readonly suggestionService = inject(ChatSuggestionService);
 	private readonly translateService = inject(TranslateService);
 	private readonly notif = inject(ObNotificationService);
+	private readonly taskService = inject(TaskService);
 
 	ngOnDestroy(): void {
 		this.cancelPending();
@@ -255,6 +258,9 @@ export class ChatGenerationStore implements OnDestroy {
 			this.manager.patchMessage(target.conversationId, target.questionId, {workspace});
 		}
 		result.newSuggestions.forEach(suggestion => this.suggestionService.addSpecificSuggestion(suggestion));
+		events
+			.filter(event => event.type === 'tool_result' && event.data.status === 'ok' && TASK_TOOLS.has(event.data.name))
+			.forEach(() => this.taskService.launched());
 		if (result.completed) this.streams.get(target)?.stop?.unsubscribe();
 		callbacks.updated?.();
 	}
