@@ -24,6 +24,8 @@ describe('TaskInboxComponent', () => {
 	let fixture: ComponentFixture<TaskInboxComponent>;
 	let notif: NotificationMock;
 	let unseen: BackgroundTask[] | Error;
+	/** Liste complète (list), lue par le panneau et pendant le suivi d'un lancement. */
+	let all: BackgroundTask[] | Error;
 	let tasks: {
 		unseen: jest.Mock;
 		list: jest.Mock;
@@ -61,12 +63,11 @@ describe('TaskInboxComponent', () => {
 		jest.useFakeTimers();
 		notif = notificationMock();
 		unseen = [];
+		all = [aTask(), aTask({id: 't2', title: 'Traduction', status: 'FAILED', error: 'Fichier illisible.'}), aTask({id: 't3', status: 'RUNNING'})];
 		const launches = new Subject<void>();
 		tasks = {
 			unseen: jest.fn(() => (unseen instanceof Error ? throwError(() => unseen) : of(unseen))),
-			list: jest.fn(() =>
-				of([aTask(), aTask({id: 't2', title: 'Traduction', status: 'FAILED', error: 'Fichier illisible.'}), aTask({id: 't3', status: 'RUNNING'})])
-			),
+			list: jest.fn(() => (all instanceof Error ? throwError(() => all) : of(all))),
 			get: jest.fn((id: string) => of(aTask({id}))),
 			cancel: jest.fn((id: string) => of(aTask({id, status: 'CANCELLED'}))),
 			retry: jest.fn((id: string) => of(aTask({id, title: 'Traduction', status: 'QUEUED'}))),
@@ -108,36 +109,55 @@ describe('TaskInboxComponent', () => {
 		expect(tasks.unseen).toHaveBeenCalledTimes(1);
 	});
 
-	it('interroge après le lancement d’une tâche jusqu’à sa fin, puis s’arrête', () => {
+	it('suit la liste après un lancement jusqu’à ce qu’aucune tâche ne soit en attente ou en cours, puis s’arrête', () => {
 		create();
 		expect(badge().classList).toContain('mat-badge-hidden');
 		expect(trigger().getAttribute('aria-label')).toBe('tasks.open');
 
+		all = [aTask({id: 't1', status: 'RUNNING', finishedAt: undefined}), aTask({id: 't2', title: 'Traduction', status: 'QUEUED', finishedAt: undefined})];
+		// Lancements répétés (flux rejoué) : un seul suivi.
 		launch();
 		launch();
-		expect(tasks.unseen).toHaveBeenCalledTimes(1);
+		expect(tasks.list).not.toHaveBeenCalled();
 		poll();
-		expect(tasks.unseen).toHaveBeenCalledTimes(2);
-		unseen = [aTask()];
+		expect(tasks.list).toHaveBeenCalledTimes(1);
+		expect(tasks.list).toHaveBeenLastCalledWith(true);
+		all = [aTask(), aTask({id: 't2', title: 'Traduction', status: 'RUNNING', finishedAt: undefined})];
 		poll();
-		unseen = [aTask(), aTask({id: 't2', title: 'Traduction', status: 'FAILED'})];
+		all = [aTask(), aTask({id: 't2', title: 'Traduction', status: 'FAILED'})];
 		poll();
 		poll(TASKS_POLL_TTL_MS);
 
-		expect(tasks.unseen).toHaveBeenCalledTimes(4);
+		expect(tasks.list).toHaveBeenCalledTimes(3);
+		expect(tasks.unseen).toHaveBeenCalledTimes(1);
+		expect(el().querySelector('.mat-badge-content').textContent).toBe('2');
 		expect(notif.success).toHaveBeenCalledTimes(1);
 		expect(notif.success).toHaveBeenCalledWith({message: 'tasks.notification.succeeded', messageParams: {title: 'Résumé du dossier'}});
 		expect(notif.error).toHaveBeenCalledTimes(1);
 		expect(notif.error).toHaveBeenCalledWith({message: 'tasks.notification.failed', messageParams: {title: 'Traduction'}});
 	});
 
+	it('s’arrête quand la tâche suivie est annulée', () => {
+		create();
+		all = [aTask({status: 'RUNNING', finishedAt: undefined})];
+		launch();
+		poll();
+		all = [aTask({status: 'CANCELLED', seen: true})];
+		poll();
+		poll(TASKS_POLL_TTL_MS);
+
+		expect(tasks.list).toHaveBeenCalledTimes(2);
+		expect(notif.success).not.toHaveBeenCalled();
+		expect(notif.error).not.toHaveBeenCalled();
+	});
+
 	it('notifie à nouveau une tâche relancée qui se termine', () => {
 		create();
 		launch();
-		unseen = [aTask()];
+		all = [aTask()];
 		poll();
 		launch();
-		unseen = [aTask({finishedAt: '2026-12-11T09:00:00Z'})];
+		all = [aTask({finishedAt: '2026-12-11T09:00:00Z'})];
 		poll();
 
 		expect(notif.success).toHaveBeenCalledTimes(2);
@@ -145,34 +165,34 @@ describe('TaskInboxComponent', () => {
 
 	it('cesse d’interroger au-delà de la durée maximale, même sans fin de tâche', () => {
 		create();
+		all = [aTask({status: 'RUNNING', finishedAt: undefined})];
 		launch();
 		poll(TASKS_POLL_TTL_MS);
-		const calls = tasks.unseen.mock.calls.length;
+		const calls = tasks.list.mock.calls.length;
 		poll(TASKS_POLL_TTL_MS);
 
-		expect(calls).toBe(TASKS_POLL_TTL_MS / TASKS_POLL_INTERVAL_MS);
-		expect(tasks.unseen).toHaveBeenCalledTimes(calls);
+		expect(calls).toBe(TASKS_POLL_TTL_MS / TASKS_POLL_INTERVAL_MS - 1);
+		expect(tasks.list).toHaveBeenCalledTimes(calls);
 
 		launch();
 		poll();
-		unseen = [aTask()];
+		all = [aTask()];
 		poll();
 		poll();
-		expect(tasks.unseen).toHaveBeenCalledTimes(calls + 2);
+		expect(tasks.list).toHaveBeenCalledTimes(calls + 2);
 	});
 
 	it('continue d’interroger après une erreur', () => {
 		create();
 		launch();
-		unseen = new Error('503');
+		all = new Error('503');
 		poll();
-		unseen = [aTask()];
+		all = [aTask()];
 		poll();
 
-		expect(tasks.unseen).toHaveBeenCalledTimes(3);
+		expect(tasks.list).toHaveBeenCalledTimes(2);
 		expect(el().querySelector('.mat-badge-content').textContent).toBe('1');
 	});
-
 	it('liste les tâches à l’ouverture et marque vues les tâches terminées', () => {
 		unseen = [aTask(), aTask({id: 't2', status: 'FAILED'})];
 		create();
@@ -212,7 +232,6 @@ describe('TaskInboxComponent', () => {
 		launch();
 
 		openPanel();
-		unseen = [aTask()];
 		poll();
 
 		expect(tasks.markSeen).toHaveBeenNthCalledWith(1, 't1');
@@ -225,10 +244,9 @@ describe('TaskInboxComponent', () => {
 		tasks.list.mockReturnValue(throwError(() => new Error('503')));
 		openPanel();
 		tasks.list.mockReturnValue(of([aTask()]));
-		unseen = [aTask()];
 		poll();
 
-		expect(tasks.list).toHaveBeenCalledTimes(2);
+		expect(tasks.list).toHaveBeenCalledTimes(3);
 		expect(tasks.markSeen.mock.calls).toEqual([['t1']]);
 		expect(items()).toHaveLength(1);
 	});
@@ -247,10 +265,9 @@ describe('TaskInboxComponent', () => {
 		openPanel();
 		launch();
 		expect(tasks.list).toHaveBeenLastCalledWith(false);
-		tasks.list.mockReturnValue(
-			new Observable<BackgroundTask[]>(subscriber => void setTimeout(() => subscriber.next([aTask({id: 't2', status: 'FAILED'})]), 10))
-		);
-		unseen = [aTask({id: 't9'})];
+		tasks.list
+			.mockReturnValueOnce(of([aTask({id: 't9'})]))
+			.mockReturnValue(new Observable<BackgroundTask[]>(subscriber => void setTimeout(() => subscriber.next([aTask({id: 't2', status: 'FAILED'})]), 10)));
 		poll();
 		expect(tasks.list).toHaveBeenLastCalledWith(true);
 
@@ -285,28 +302,28 @@ describe('TaskInboxComponent', () => {
 		launch();
 		expect(items()[0].querySelector('.task-inbox-action').getAttribute('aria-label')).toBe('tasks.cancel');
 
-		tasks.list.mockReturnValue(of([aTask({status: 'FAILED'})]));
-		unseen = [aTask({status: 'FAILED'})];
+		tasks.list.mockReturnValue(of([aTask({status: 'FAILED'}), aTask({id: 't3', status: 'RUNNING', finishedAt: undefined})]));
 		poll();
 
 		expect(notif.error).toHaveBeenCalledTimes(1);
 		expect(items()[0].querySelector('.task-inbox-action').getAttribute('aria-label')).toBe('tasks.retry');
 		expect(tasks.markSeen.mock.calls).toEqual([['t1']]);
 		expect(badge().classList).toContain('mat-badge-hidden');
+		expect(tasks.list).toHaveBeenCalledTimes(3);
 
 		document.querySelector<HTMLElement>('.cdk-overlay-backdrop').click();
 		fixture.detectChanges();
-		unseen = [aTask({id: 't2'})];
+		tasks.list.mockReturnValue(of([aTask({status: 'FAILED', seen: true}), aTask({id: 't3', status: 'SUCCEEDED'})]));
 		poll();
 
-		expect(tasks.list).toHaveBeenCalledTimes(2);
+		expect(tasks.list).toHaveBeenCalledTimes(4);
+		expect(notif.success).toHaveBeenCalledTimes(1);
 	});
 
 	it('garde la liste affichée si son rafraîchissement échoue', () => {
 		openPanel();
 		launch();
 		tasks.list.mockReturnValue(throwError(() => new Error('503')));
-		unseen = [aTask({id: 't9'})];
 		poll();
 
 		expect(items()).toHaveLength(3);

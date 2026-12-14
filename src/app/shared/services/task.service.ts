@@ -6,7 +6,7 @@ import {ConfigurationService} from '../../core/app-configuration/configuration.s
 import {BackgroundTask} from '../model/task';
 
 /**
- * « Mes tâches » (F8, `/api/tasks`). Les appels de fond (`unseen()`, interrogé après le lancement d'une tâche, `markSeen()` et `list(true)`) ne
+ * « Mes tâches » (F8, `/api/tasks`). Les appels de fond (`unseen()` au démarrage, `list(true)` pendant le suivi d'un lancement, `markSeen()`) ne
  * déclenchent pas la notification générique d'Oblique en cas d'échec : le polling réessaie au passage suivant.
  */
 @Injectable({
@@ -18,7 +18,7 @@ export class TaskService {
 	private readonly http = inject(HttpClient);
 	private readonly interceptorEvents = inject(ObHttpApiInterceptorEvents);
 
-	/** Une tâche vient d'être lancée : « Mes tâches » interroge le backend jusqu'à sa fin (durée bornée). */
+	/** Une tâche vient d'être lancée : « Mes tâches » suit la liste jusqu'à la fin des tâches en cours (durée bornée). */
 	launched(): void {
 		this.launchedSubject.next();
 	}

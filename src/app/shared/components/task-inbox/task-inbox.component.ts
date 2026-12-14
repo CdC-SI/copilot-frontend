@@ -21,9 +21,9 @@ export const TASKS_POLL_TTL_MS = 10 * 60_000;
 
 /**
  * « Mes tâches » (F8) : bouton de l'en-tête. Les tâches terminées pas encore vues (pastille) sont lues une fois au
- * démarrage, puis interrogées seulement après le lancement d'une tâche (`TaskService.launched()`, relance depuis le
- * panneau), jusqu'à la fin des tâches lancées ou au plus `TASKS_POLL_TTL_MS`. Celles qui se terminent pendant ce suivi
- * sont notifiées ; le panneau liste les tâches (bouton « Actualiser »), permet d'annuler ou de relancer, de télécharger
+ * démarrage. Après le lancement d'une tâche (`TaskService.launched()`, relance depuis le panneau), la liste est
+ * interrogée jusqu'à ce qu'aucune tâche ne soit en attente ou en cours, ou au plus `TASKS_POLL_TTL_MS` après le dernier
+ * lancement. Les tâches qui se terminent pendant ce suivi sont notifiées ; le panneau liste les tâches (bouton « Actualiser »), permet d'annuler ou de relancer, de télécharger
  * le fichier d'une traduction (F7), et marque vues les tâches terminées (rafraîchi, tant qu'il est ouvert, quand une
  * tâche se termine).
  */
@@ -43,8 +43,7 @@ export class TaskInboxComponent {
 	private readonly conversationService = inject(ConversationService);
 	/** Issues déjà connues, par tâche et date de fin (une tâche relancée peut se terminer à nouveau). */
 	private readonly known = new Set<string>();
-	/** Tâches lancées dont la fin n'a pas encore été vue : le polling s'arrête à zéro. */
-	private pending = 0;
+	/** Fin du suivi lancé par le dernier lancement de tâche. */
 	private deadline = 0;
 	private panelOpen = false;
 	private loading?: Subscription;
@@ -56,21 +55,26 @@ export class TaskInboxComponent {
 		this.taskService
 			.launches()
 			.pipe(
-				tap(() => {
-					this.pending++;
-					this.deadline = Date.now() + TASKS_POLL_TTL_MS;
-				}),
+				tap(() => (this.deadline = Date.now() + TASKS_POLL_TTL_MS)),
+				// Un lancement pendant le suivi ne fait que repousser son échéance (répétitions d'un flux rejoué comprises).
 				exhaustMap(() =>
-					pollUntil(() => this.fetchUnseen(), {
+					pollUntil(() => this.fetchAll(), {
 						intervalMs: TASKS_POLL_INTERVAL_MS,
 						initialDelayMs: TASKS_POLL_INTERVAL_MS,
-						isDone: () => this.pending === 0,
-						continueWhile: () => this.watching()
+						isDone: tasks => !!tasks && !tasks.some(task => this.canCancel(task)),
+						continueWhile: () => Date.now() < this.deadline
 					})
 				),
 				takeUntilDestroyed()
 			)
-			.subscribe(tasks => tasks && this.onUnseen(tasks, true));
+			.subscribe(
+				tasks =>
+					tasks &&
+					this.onUnseen(
+						tasks.filter(task => !task.seen && !this.canCancel(task)),
+						true
+					)
+			);
 	}
 
 	open(): void {
@@ -134,7 +138,7 @@ export class TaskInboxComponent {
 			if (watching) {
 				this.notify(task);
 			}
-			this.remember(task);
+			this.known.add(this.key(task));
 		}
 		// Panneau ouvert : tant que des tâches restent non vues (fin récente, échec d'un chargement ou d'un accusé), recharger.
 		if (this.panelOpen && tasks.length) {
@@ -142,20 +146,13 @@ export class TaskInboxComponent {
 		}
 	}
 
-	/** Issue d'une tâche connue : une tâche lancée de moins à suivre. */
-	private remember(task: BackgroundTask): void {
-		this.known.add(this.key(task));
-		this.pending = Math.max(0, this.pending - 1);
-	}
-
-	/** Suivi en cours ; au-delà du délai, les tâches lancées restantes sont abandonnées (un lancement suivant repart de zéro). */
-	private watching(): boolean {
-		if (Date.now() >= this.deadline) this.pending = 0;
-		return this.pending > 0;
-	}
-
 	private fetchUnseen(): Observable<BackgroundTask[] | null> {
 		return this.taskService.unseen().pipe(catchError(() => of(null)));
+	}
+
+	/** Liste complète pendant le suivi : les tâches en attente ou en cours décident de sa fin. */
+	private fetchAll(): Observable<BackgroundTask[] | null> {
+		return this.taskService.list(true).pipe(catchError(() => of(null)));
 	}
 
 	private notify(task: BackgroundTask): void {
@@ -186,7 +183,7 @@ export class TaskInboxComponent {
 		const seen = new Set<string>();
 		for (const task of tasks.filter(t => !t.seen && !this.canCancel(t))) {
 			seen.add(task.id);
-			if (!this.known.has(this.key(task))) this.remember(task);
+			this.known.add(this.key(task));
 			this.taskService.markSeen(task.id).subscribe({error: () => undefined});
 		}
 		this.unseen.update(unseen => unseen.filter(task => !seen.has(task.id)));
