@@ -226,6 +226,7 @@ describe('ArtifactsPanelComponent', () => {
 			rangeRect = Range.prototype.getBoundingClientRect;
 			Range.prototype.getBoundingClientRect = jest.fn(() => ({bottom: 60, left: 30}) as DOMRect);
 			jest.spyOn(query('.artifacts-body'), 'getBoundingClientRect').mockReturnValue({top: 10, left: 10} as DOMRect);
+			jest.spyOn(query('.artifacts-body'), 'clientWidth', 'get').mockReturnValue(300);
 		});
 
 		afterEach(() => {
@@ -238,6 +239,7 @@ describe('ArtifactsPanelComponent', () => {
 			const bubble = query<HTMLButtonElement>('.artifacts-ask');
 			expect(bubble.style.top).toBe('54px');
 			expect(bubble.style.left).toBe('20px');
+			expect(bubble.style.right).toBe('');
 			const mousedown = new MouseEvent('mousedown', {cancelable: true});
 			bubble.dispatchEvent(mousedown);
 			expect(mousedown.defaultPrevented).toBe(true);
@@ -247,6 +249,16 @@ describe('ArtifactsPanelComponent', () => {
 			expect(asked).toEqual(['artifacts.ask.prompt\n> Courrier\n\n']);
 			expect(document.getSelection().isCollapsed).toBe(true);
 			expect(query('.artifacts-ask')).toBeNull();
+		});
+
+		it('aligne la bulle sur la fin d’un passage situé à droite, sans déborder du panneau', () => {
+			Range.prototype.getBoundingClientRect = jest.fn(() => ({bottom: 60, left: 250, right: 280}) as DOMRect);
+
+			select(contentText(), 2);
+
+			const bubble = query<HTMLButtonElement>('.artifacts-ask');
+			expect(bubble.style.left).toBe('');
+			expect(bubble.style.right).toBe('30px');
 		});
 
 		it('cite chaque ligne et tronque un long passage', () => {

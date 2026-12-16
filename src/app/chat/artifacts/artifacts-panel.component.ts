@@ -29,7 +29,9 @@ export const ASK_PASSAGE_MAX_LENGTH = 1000;
 interface PassageSelection {
 	text: string;
 	top: number;
-	left: number;
+	/** Bulle alignée sur le début du passage, ou sur sa fin s'il commence dans la moitié droite (pas de débordement). */
+	left: number | null;
+	right: number | null;
 }
 
 /**
@@ -113,7 +115,10 @@ export class ArtifactsPanelComponent {
 		}
 		const passage = selection.getRangeAt(0).getBoundingClientRect();
 		const origin = body.getBoundingClientRect();
-		this.selection.set({text, top: passage.bottom - origin.top + body.scrollTop + 4, left: Math.max(0, passage.left - origin.left)});
+		const top = passage.bottom - origin.top + body.scrollTop + 4;
+		const left = passage.left - origin.left;
+		const atEnd = left > body.clientWidth / 2;
+		this.selection.set({text, top, left: atEnd ? null : Math.max(0, left), right: atEnd ? Math.max(0, origin.left + body.clientWidth - passage.right) : null});
 	}
 
 	/** Cite le passage sélectionné dans la question, à compléter par l'utilisateur. */
