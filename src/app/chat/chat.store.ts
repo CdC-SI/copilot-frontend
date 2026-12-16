@@ -101,6 +101,14 @@ export class ChatStore {
 		this.searchCtrl.setValue('');
 	}
 
+	/** Place `text` en tête de la question (« Demander à ZIA » sur un passage) et rend le focus à la saisie. */
+	prefill(text: string): void {
+		this.closeForm();
+		const current: unknown = this.searchCtrl.value;
+		this.searchCtrl.setValue(typeof current === 'string' && current.trim() ? `${text}${current}` : text);
+		this.focusRequests.next();
+	}
+
 	send(): void {
 		if (!this.canSend()) return;
 		this.ask(this.searchCtrl.value);

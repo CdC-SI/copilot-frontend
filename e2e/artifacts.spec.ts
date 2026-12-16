@@ -4,9 +4,9 @@ import {streamEvents as ev} from '../src/testing/stream-events';
 
 /**
  * Panneau « Documents » (artefacts, F4b) : un document rédigé par ZIA s'ouvre à côté du fil ; export Word / PDF,
- * édition du Markdown avec aperçu, réouverture depuis le composer.
+ * édition mise en forme ou en Markdown, « Demander à ZIA » sur un passage, réouverture depuis le composer.
  */
-test('Documents : ouverture après l’outil, export, édition et réouverture', async ({page, backend}) => {
+test('Documents : ouverture après l’outil, export, édition, réouverture et « Demander à ZIA »', async ({page, backend}) => {
 	const stream = await backend.manualStream();
 	const chat = new ChatPage(page);
 	await chat.open();
@@ -36,16 +36,29 @@ test('Documents : ouverture après l’outil, export, édition et réouverture',
 	expect(backend.requestsTo('GET', /\/artifacts\/a1\/export$/)[0].query).toEqual({format: 'pdf'});
 
 	await panel.getByRole('button', {name: 'Modifier'}).click();
-	await panel.getByLabel('Contenu (Markdown)').fill('# Courrier de refus\n\nMadame,');
-	await panel.getByRole('button', {name: 'Aperçu'}).click();
-	await expect(panel.getByText('Madame,')).toBeVisible();
+	const editor = panel.getByRole('textbox', {name: 'Contenu du document'});
+	await editor.click();
+	await editor.press('Control+End');
+	await editor.pressSequentially(' bonjour');
+	await editor.press('Enter');
+	await panel.getByRole('button', {name: 'Gras'}).click();
+	await editor.pressSequentially('Cordialement');
+	await panel.getByRole('button', {name: 'Markdown'}).click();
+	await expect(panel.getByLabel('Contenu (Markdown)')).toHaveValue(/Madame, Monsieur, bonjour\n\n\*\*Cordialement\*\*/);
 	await panel.getByRole('button', {name: 'Enregistrer'}).click();
 	await expect(panel.getByRole('button', {name: 'Modifier'})).toBeVisible();
-	expect(backend.requestsTo('PUT', /\/artifacts\/a1$/)[0].body).toEqual({title: 'Courrier de refus', content: '# Courrier de refus\n\nMadame,'});
+	const saved = backend.requestsTo('PUT', /\/artifacts\/a1$/)[0].body as {title: string; content: string};
+	expect(saved.title).toBe('Courrier de refus');
+	expect(saved.content.trimEnd()).toBe('# Courrier de refus\n\nMadame, Monsieur, bonjour\n\n**Cordialement**');
 
 	await panel.getByRole('button', {name: 'Fermer le panneau des documents'}).click();
 	await expect(panel).toHaveCount(0);
 	await page.getByRole('button', {name: 'Documents (1)'}).click();
 	await expect(panel).toBeVisible();
-	await expect(panel.getByText('Madame,')).toBeVisible();
+	await expect(panel.getByText('Cordialement')).toBeVisible();
+
+	await panel.getByText('Madame, Monsieur, bonjour').selectText();
+	await panel.getByRole('button', {name: 'Demander à ZIA'}).click();
+	await expect(chat.composer).toHaveValue('À propos de ce passage du document « Courrier de refus » :\n> Madame, Monsieur, bonjour\n\n');
+	await expect(chat.composer).toBeFocused();
 });

@@ -1,0 +1,98 @@
+@use "@oblique/oblique/styles/scss/core/palette";
+
+:host {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	border: 1px solid palette.$ob-secondary-300;
+	border-radius: 4px;
+}
+
+.rich-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+	padding: 4px;
+	border-bottom: 1px solid palette.$ob-secondary-100;
+}
+
+.rich-format {
+	min-width: 32px;
+	height: 32px;
+	padding: 0 6px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+
+	&:hover:not(:disabled) {
+		background: palette.$ob-secondary-50;
+	}
+
+	&[aria-pressed="true"] {
+		border-color: palette.$ob-secondary-300;
+		background: palette.$ob-secondary-50;
+	}
+
+	&:disabled {
+		cursor: default;
+		opacity: 0.6;
+	}
+}
+
+.rich-format-bold {
+	font-weight: 700;
+}
+
+.rich-format-italic {
+	font-style: italic;
+}
+
+.rich-separator {
+	width: 1px;
+	height: 20px;
+	margin: 0 4px;
+	background: palette.$ob-secondary-100;
+}
+
+.rich-loading {
+	margin: 8px;
+	font-size: 0.875rem;
+	color: palette.$ob-secondary-500;
+}
+
+.rich-host {
+	flex: 1 1 auto;
+	min-height: 280px;
+	overflow-y: auto;
+
+	::ng-deep .ProseMirror {
+		min-height: 280px;
+		padding: 8px 12px;
+		outline: none;
+		overflow-wrap: anywhere;
+
+		&:focus-visible {
+			outline: 2px solid palette.$ob-secondary-500;
+			outline-offset: -2px;
+		}
+
+		img {
+			max-width: 100%;
+		}
+
+		table {
+			border-collapse: collapse;
+		}
+
+		th,
+		td {
+			padding: 4px 8px;
+			border: 1px solid palette.$ob-secondary-300;
+		}
+	}
+}

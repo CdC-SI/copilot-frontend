@@ -1,0 +1,45 @@
+<div class="rich-toolbar" role="toolbar" [attr.aria-label]="'artifacts.format.toolbar' | translate">
+	@for (item of formats; track item.format) {
+		<button
+			type="button"
+			[class]="'rich-format rich-format-' + item.format"
+			[attr.aria-pressed]="active().has(item.format)"
+			[attr.aria-label]="item.label | translate"
+			[matTooltip]="item.label | translate"
+			[disabled]="!ready()"
+			(mousedown)="$event.preventDefault()"
+			(click)="editor?.toggle(item.format)"
+		>
+			<span aria-hidden="true">{{ item.glyph }}</span>
+		</button>
+	}
+	<span class="rich-separator" aria-hidden="true"></span>
+	<button
+		mat-icon-button
+		type="button"
+		class="rich-undo"
+		[attr.aria-label]="'artifacts.format.undo' | translate"
+		[matTooltip]="'artifacts.format.undo' | translate"
+		[disabled]="!ready()"
+		(mousedown)="$event.preventDefault()"
+		(click)="editor?.undo()"
+	>
+		<mat-icon svgIcon="undo" />
+	</button>
+	<button
+		mat-icon-button
+		type="button"
+		class="rich-redo"
+		[attr.aria-label]="'artifacts.format.redo' | translate"
+		[matTooltip]="'artifacts.format.redo' | translate"
+		[disabled]="!ready()"
+		(mousedown)="$event.preventDefault()"
+		(click)="editor?.redo()"
+	>
+		<mat-icon svgIcon="redo" />
+	</button>
+</div>
+@if (!ready()) {
+	<p class="rich-loading">{{ "artifacts.edit.richLoading" | translate }}</p>
+}
+<div #host class="rich-host"></div>

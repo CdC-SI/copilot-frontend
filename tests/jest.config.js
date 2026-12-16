@@ -19,5 +19,5 @@ module.exports = {
 		'./src/app/core/': {statements: 100, branches: 100, functions: 100, lines: 100}
 	},
 	// Paquets publiés en ESM uniquement (.js), importés par les composants standalone : à transpiler pour Jest.
-	transformIgnorePatterns: ['node_modules/(?!(.*\\.mjs$|marked/|nanoid/))']
+	transformIgnorePatterns: ['node_modules/(?!(.*\\.mjs$|(@tiptap/markdown/node_modules/)?marked/|nanoid/))']
 };

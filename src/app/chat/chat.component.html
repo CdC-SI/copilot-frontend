@@ -44,7 +44,7 @@
 						<mat-icon svgIcon="arrow_left" />
 						{{ "dossier.documents.back" | translate }}
 					</button>
-					<zco-artifacts-panel id="artifacts-panel" class="dossier-viewer"></zco-artifacts-panel>
+					<zco-artifacts-panel id="artifacts-panel" class="dossier-viewer" (asked)="askZia($event)"></zco-artifacts-panel>
 				}
 				<!-- Liste conservée (masquée) pendant la lecture : le focus revient au document à la fermeture. -->
 				<zco-dossier-documents [class.documents-hidden]="sidePanel() !== null"></zco-dossier-documents>
@@ -106,6 +106,7 @@
 					class="chat-side-panel"
 					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
 					[overlay]="panelOverlay()"
+					(asked)="askZia($event)"
 				></zco-artifacts-panel>
 			}
 		}

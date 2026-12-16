@@ -15,7 +15,7 @@ import {ArtifactsStore} from './artifacts/artifacts.store';
 describe('ChatComponent', () => {
 	let component: ChatComponent;
 	let viewer: SourceViewerStore;
-	let dossier: {active: WritableSignal<boolean>; viewerOpened: jest.Mock; viewerClosed: jest.Mock};
+	let dossier: {active: WritableSignal<boolean>; pane: WritableSignal<string>; viewerOpened: jest.Mock; viewerClosed: jest.Mock};
 	let artifacts: {isOpen: WritableSignal<boolean>; draft: WritableSignal<object | null>; load: jest.Mock; close: jest.Mock};
 	let dialog: {openDialogs: unknown[]};
 	let narrowScreen: BehaviorSubject<BreakpointState>;
@@ -25,6 +25,7 @@ describe('ChatComponent', () => {
 		isStopping: ReturnType<typeof signal<boolean>>;
 		stopGeneration: jest.Mock;
 		addAttachments: jest.Mock;
+		prefill: jest.Mock;
 	};
 
 	const files = (...names: string[]): File[] => names.map(name => new File(['x'], name));
@@ -36,9 +37,10 @@ describe('ChatComponent', () => {
 			isGenerating: signal(false),
 			isStopping: signal(false),
 			stopGeneration: jest.fn(),
-			addAttachments: jest.fn()
+			addAttachments: jest.fn(),
+			prefill: jest.fn()
 		};
-		dossier = {active: signal(false), viewerOpened: jest.fn(), viewerClosed: jest.fn()};
+		dossier = {active: signal(false), pane: signal('documents'), viewerOpened: jest.fn(), viewerClosed: jest.fn()};
 		artifacts = {isOpen: signal(false), draft: signal(null), load: jest.fn(), close: jest.fn(() => artifacts.isOpen.set(false))};
 		dialog = {openDialogs: []};
 		narrowScreen = new BehaviorSubject<BreakpointState>({matches: false, breakpoints: {}});
@@ -141,6 +143,27 @@ describe('ChatComponent', () => {
 		expect(sidePanel()).toBe('viewer');
 		viewer.close();
 		expect(sidePanel()).toBe('artifacts');
+	});
+
+	it('« Demander à ZIA » prépare la question et ferme le panneau en surcouche', () => {
+		artifacts.isOpen.set(true);
+		component.askZia('> passage\n\n');
+		expect(chatStore.prefill).toHaveBeenCalledWith('> passage\n\n');
+		expect(artifacts.close).not.toHaveBeenCalled();
+
+		narrowScreen.next({matches: true, breakpoints: {}});
+		component.askZia('> autre\n\n');
+		expect(artifacts.close).toHaveBeenCalled();
+	});
+
+	it('« Demander à ZIA » en mode Dossier affiche le volet du chat', () => {
+		dossier.active.set(true);
+		dossier.pane.set('documents');
+
+		component.askZia('> passage\n\n');
+
+		expect(dossier.pane()).toBe('chat');
+		expect(chatStore.prefill).toHaveBeenCalledWith('> passage\n\n');
 	});
 
 	it('en mode Dossier, affiche les documents ouverts dans le volet des documents', () => {

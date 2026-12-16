@@ -418,6 +418,26 @@ describe('ChatStore', () => {
 	});
 
 	describe('conversations', () => {
+		it('place une citation en tête de la question et rend le focus à la saisie', () => {
+			jest.spyOn(TestBed.inject(ChatSuggestionService), 'handleSuggestionAction').mockReturnValue({
+				shouldShowForm: true,
+				formDef: {} as never,
+				formGroup: new FormGroup({})
+			});
+			store.handleSuggestionAction('ii-salary');
+			const focus = jest.fn();
+			store.focusRequests.subscribe(focus);
+
+			store.prefill('> passage\n\n');
+			expect(store.activeForm()).toBeUndefined();
+			expect(store.searchCtrl.value).toBe('> passage\n\n');
+			store.searchCtrl.setValue('Reformule');
+			store.prefill('> autre\n\n');
+
+			expect(store.searchCtrl.value).toBe('> autre\n\nReformule');
+			expect(focus).toHaveBeenCalledTimes(2);
+		});
+
 		it('repart d’une conversation vierge', () => {
 			completeTurn();
 			const focus = jest.fn();
