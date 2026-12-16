@@ -16,6 +16,10 @@
 		align-items: center;
 		gap: 8px;
 		margin-bottom: 6px;
+
+		&[hidden] {
+			display: none;
+		}
 	}
 
 	.dossier-detected-chip {

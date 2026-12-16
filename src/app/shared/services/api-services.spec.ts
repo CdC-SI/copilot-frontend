@@ -7,6 +7,7 @@ import {BehaviorSubject, Observable} from 'rxjs';
 import {TEST_API, provideApiTesting, provideTranslateStub} from '../../../testing/angular';
 import {SettingsType} from '../model/settings';
 import {IUser} from '../model/user';
+import {ArtifactService} from './artifact.service';
 import {AuthenticationServiceV2} from './auth.service';
 import {CatalogService} from './catalog.service';
 import {ConversationService} from './conversation.service';
@@ -151,6 +152,23 @@ describe('Services d’API', () => {
 			call: () => svc(DossierService).file('c 1', 'a/b'),
 			method: 'GET',
 			url: '/conversations/c%201/dossier/documents/a%2Fb/file',
+			check: r => expect(r.responseType).toBe('blob')
+		},
+		// Documents de la conversation (F4, identifiants encodés)
+		{name: 'documents: liste', call: () => svc(ArtifactService).list('c 1'), method: 'GET', url: '/conversations/c%201/artifacts'},
+		{name: 'documents: lecture', call: () => svc(ArtifactService).get('c1', 'a/1'), method: 'GET', url: '/conversations/c1/artifacts/a%2F1'},
+		{
+			name: 'documents: modification',
+			call: () => svc(ArtifactService).update('c1', 'a1', {title: 'T', content: '# T'}),
+			method: 'PUT',
+			url: '/conversations/c1/artifacts/a1',
+			check: r => expect(r.body).toEqual({title: 'T', content: '# T'})
+		},
+		{
+			name: 'documents: export',
+			call: () => svc(ArtifactService).export('c1', 'a1', 'pdf'),
+			method: 'GET',
+			url: '/conversations/c1/artifacts/a1/export?format=pdf',
 			check: r => expect(r.responseType).toBe('blob')
 		},
 		// FAQ
@@ -319,6 +337,17 @@ describe('Services d’API', () => {
 		http.expectOne(`${TEST_API}/conversations/c1/dossier/person`).flush({person: null});
 		dossier.unpin('c1').subscribe();
 		http.expectOne(`${TEST_API}/conversations/c1/dossier`).flush(null);
+
+		expect(deactivate).toHaveBeenCalledTimes(1);
+	});
+
+	it('recharge la liste des documents sans notification générique', () => {
+		const deactivate = jest.spyOn(TestBed.inject(ObHttpApiInterceptorEvents), 'deactivateNotificationOnNextAPICalls');
+
+		svc(ArtifactService).list('c1').subscribe();
+		http.expectOne(`${TEST_API}/conversations/c1/artifacts`).flush([]);
+		svc(ArtifactService).get('c1', 'a1').subscribe();
+		http.expectOne(`${TEST_API}/conversations/c1/artifacts/a1`).flush({});
 
 		expect(deactivate).toHaveBeenCalledTimes(1);
 	});

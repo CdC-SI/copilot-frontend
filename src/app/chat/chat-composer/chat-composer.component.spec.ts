@@ -1,4 +1,4 @@
-import {Component, EventEmitter, Input, Output, signal} from '@angular/core';
+import {Component, EventEmitter, Input, Output, WritableSignal, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {FormControl, FormGroup} from '@angular/forms';
 import {MatIcon} from '@angular/material/icon';
@@ -11,6 +11,7 @@ import {AutocompleteInputComponent} from '../../shared/components/autocomplete-i
 import {DynamicFormComponent} from '../../shared/components/dynamic-form/dynamic-form.component';
 import {ChatStore} from '../chat.store';
 import {DossierStore} from '../dossier/dossier.store';
+import {ArtifactsStore} from '../artifacts/artifacts.store';
 import {ChatAttachmentsComponent} from './chat-attachments/chat-attachments.component';
 import {ChatComposerComponent} from './chat-composer.component';
 
@@ -39,6 +40,7 @@ class ChatAttachmentsStubComponent {}
 describe('ChatComposerComponent', () => {
 	let fixture: ComponentFixture<ChatComposerComponent>;
 	let store: ReturnType<typeof createStore>;
+	let artifacts: {artifacts: WritableSignal<unknown[]>; isOpen: WritableSignal<boolean>; openLatest: jest.Mock};
 	let dossier: {
 		active: ReturnType<typeof signal<boolean>>;
 		opening: ReturnType<typeof signal<boolean>>;
@@ -77,10 +79,16 @@ describe('ChatComposerComponent', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
 		store = createStore();
+		artifacts = {artifacts: signal<unknown[]>([]), isOpen: signal(false), openLatest: jest.fn()};
 		dossier = {active: signal(false), opening: signal(false), openError: signal<string | null>(null), attach: jest.fn()};
 		TestBed.configureTestingModule({
 			imports: [ChatComposerComponent],
-			providers: [provideTranslateService(), {provide: ChatStore, useValue: store}, {provide: DossierStore, useValue: dossier}]
+			providers: [
+				provideTranslateService(),
+				{provide: ChatStore, useValue: store},
+				{provide: DossierStore, useValue: dossier},
+				{provide: ArtifactsStore, useValue: artifacts}
+			]
 		});
 		// Oblique (`obButton`) observe `aria-describedby` et plante quand l'info-bulle le retire : retiré, sans incidence ici.
 		TestBed.overrideComponent(ChatComposerComponent, {
@@ -191,6 +199,22 @@ describe('ChatComposerComponent', () => {
 		expect(autocomplete()).toBeUndefined();
 		expect(child(ActionSuggestionsStubComponent)).toBeUndefined();
 		expect(child(ChatAttachmentsStubComponent)).toBeDefined();
+	});
+
+	it('propose d’ouvrir les documents de la conversation tant que leur panneau est fermé', () => {
+		const shortcut = (): HTMLButtonElement | null => el().querySelector('.artifacts-chip');
+		expect(shortcut()).toBeNull();
+
+		artifacts.artifacts.set([{}, {}]);
+		fixture.detectChanges();
+		shortcut().click();
+		expect(artifacts.openLatest).toHaveBeenCalled();
+		expect(shortcut().textContent.trim()).toBe('artifacts.open');
+
+		artifacts.isOpen.set(true);
+		fixture.detectChanges();
+		// Masqué, pas retiré : le panneau lui rend le focus à sa fermeture.
+		expect(shortcut().closest<HTMLElement>('.dossier-detected').hidden).toBe(true);
 	});
 
 	describe('NAVS détecté', () => {

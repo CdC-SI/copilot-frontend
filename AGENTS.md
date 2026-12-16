@@ -99,6 +99,13 @@ administration (workspaces, FAQ, sources, alertes, feedback/KPI, comptes, réten
   (`zco.sourceViewer.width`) ; les groupes repliés de l'historique le sont aussi (`zco.chatHistory.collapsed`).
   Tests : remplacer `PdfJsService` par un faux (jsdom n'a ni canvas ni `Blob.arrayBuffer`) ; le rendu réel
   est couvert par l'e2e `source-viewer.spec.ts` (PDF généré par `e2e/support/pdf.ts`).
+- Panneau « Documents » (artefacts, F4b) : `chat/artifacts/`. `ArtifactsStore` (fourni par `ChatComponent`) charge la
+  liste à chaque changement de conversation (`ArtifactService`, `/api/conversations/{id}/artifacts`, sans
+  notification) ; un `tool_result` réussi de `create_document` / `edit_document` (`ARTIFACT_TOOLS`) la recharge et ouvre
+  le document modifié en dernier (pendant une édition, le document de l'utilisateur reste affiché). Il partage la place
+  et la largeur du panneau des sources : ouvrir un document ferme les sources ; une source ouverte passe devant et, à sa
+  fermeture, le document réapparaît. Édition du Markdown brut
+  (aperçu, `PUT`), export DOCX / PDF ; le raccourci « Documents (n) » du composer rouvre le panneau.
 
 ## Principes d'ingénierie (sobriété)
 

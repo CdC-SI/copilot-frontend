@@ -9,12 +9,14 @@ import {UserAuthDialogService} from './services';
 import {ChatComponent} from './chat.component';
 import {ChatStore} from './chat.store';
 import {DossierStore} from './dossier/dossier.store';
+import {ArtifactsStore} from './artifacts/artifacts.store';
 
 /** Logique de la page (raccourcis, dépôt de fichiers), sans rendu du gabarit. */
 describe('ChatComponent', () => {
 	let component: ChatComponent;
 	let viewer: SourceViewerStore;
 	let dossier: {active: WritableSignal<boolean>; viewerOpened: jest.Mock; viewerClosed: jest.Mock};
+	let artifacts: {isOpen: WritableSignal<boolean>; draft: WritableSignal<object | null>; load: jest.Mock; close: jest.Mock};
 	let dialog: {openDialogs: unknown[]};
 	let narrowScreen: BehaviorSubject<BreakpointState>;
 	let chatStore: {
@@ -37,6 +39,7 @@ describe('ChatComponent', () => {
 			addAttachments: jest.fn()
 		};
 		dossier = {active: signal(false), viewerOpened: jest.fn(), viewerClosed: jest.fn()};
+		artifacts = {isOpen: signal(false), draft: signal(null), load: jest.fn(), close: jest.fn(() => artifacts.isOpen.set(false))};
 		dialog = {openDialogs: []};
 		narrowScreen = new BehaviorSubject<BreakpointState>({matches: false, breakpoints: {}});
 		TestBed.configureTestingModule({
@@ -44,6 +47,7 @@ describe('ChatComponent', () => {
 				SourceViewerStore,
 				{provide: ChatStore, useValue: chatStore},
 				{provide: DossierStore, useValue: dossier},
+				{provide: ArtifactsStore, useValue: artifacts},
 				{provide: MatDialog, useValue: dialog},
 				{provide: BreakpointObserver, useValue: {observe: () => narrowScreen}},
 				{provide: UserAuthDialogService, useValue: {}}
@@ -62,6 +66,22 @@ describe('ChatComponent', () => {
 			component.onEscape();
 
 			expect(viewer.isOpen()).toBe(false);
+			expect(chatStore.stopGeneration).not.toHaveBeenCalled();
+		});
+
+		it('ferme ensuite le panneau des documents, sauf pendant une édition', () => {
+			chatStore.isGenerating.set(true);
+			artifacts.isOpen.set(true);
+			artifacts.draft.set({});
+
+			component.onEscape();
+			expect(artifacts.close).not.toHaveBeenCalled();
+			expect(chatStore.stopGeneration).toHaveBeenCalledTimes(1);
+
+			artifacts.draft.set(null);
+			chatStore.stopGeneration.mockClear();
+			component.onEscape();
+			expect(artifacts.close).toHaveBeenCalledTimes(1);
 			expect(chatStore.stopGeneration).not.toHaveBeenCalled();
 		});
 
@@ -94,15 +114,46 @@ describe('ChatComponent', () => {
 		});
 	});
 
-	it('ferme le panneau des sources au changement de conversation', () => {
+	it('ferme le panneau des sources et recharge les documents au changement de conversation', () => {
 		viewer.open(aSource({documentId: 'doc-1'}));
 		TestBed.tick();
 		expect(viewer.isOpen()).toBe(true);
+		expect(artifacts.load).toHaveBeenCalledWith('c-1');
 
 		chatStore.currentConversation.set({conversationId: 'c-2'});
 		TestBed.tick();
 
 		expect(viewer.isOpen()).toBe(false);
+		expect(artifacts.load).toHaveBeenLastCalledWith('c-2');
+	});
+
+	it('affiche les sources en priorité, puis les documents, dans le même panneau latéral', () => {
+		const sidePanel = (): string | null => (component as unknown as {sidePanel: () => string | null}).sidePanel();
+		const overlay = (): boolean => (component as unknown as {panelOverlay: () => boolean}).panelOverlay();
+		expect(sidePanel()).toBeNull();
+
+		artifacts.isOpen.set(true);
+		expect(sidePanel()).toBe('artifacts');
+		narrowScreen.next({matches: true, breakpoints: {}});
+		expect(overlay()).toBe(true);
+
+		viewer.open(aSource({documentId: 'doc-1'}));
+		expect(sidePanel()).toBe('viewer');
+		viewer.close();
+		expect(sidePanel()).toBe('artifacts');
+	});
+
+	it('en mode Dossier, affiche les documents ouverts dans le volet des documents', () => {
+		dossier.active.set(true);
+		TestBed.tick();
+		artifacts.isOpen.set(true);
+		TestBed.tick();
+		expect(dossier.viewerOpened).toHaveBeenCalledTimes(1);
+
+		dossier.viewerClosed.mockClear();
+		artifacts.isOpen.set(false);
+		TestBed.tick();
+		expect(dossier.viewerClosed).toHaveBeenCalledTimes(1);
 	});
 
 	it('ajoute les fichiers collés et ignore un collage sans fichier', () => {
