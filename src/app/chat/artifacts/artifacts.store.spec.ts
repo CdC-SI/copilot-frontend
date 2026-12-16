@@ -82,6 +82,19 @@ describe('ArtifactsStore', () => {
 		expect(store.document()).toEqual({status: 'ready', artifact: withContent(newer)});
 	});
 
+	it('rafraîchit la liste après une reprise sans toucher au document affiché', () => {
+		store.load('c1');
+		store.open('a1');
+		store.startEdit();
+		service.list.mockReturnValueOnce(of([older]));
+		store.refresh('c2');
+		store.refresh('c1');
+
+		expect(store.artifacts()).toEqual([older]);
+		expect(store.selectedId()).toBe('a1');
+		expect(store.draft()).not.toBeNull();
+	});
+
 	it('ignore un outil d’une autre conversation et une liste vide', () => {
 		store.load('c1');
 		store.changed('c2');
@@ -162,6 +175,7 @@ describe('ArtifactsStore', () => {
 		store.load('c1');
 		store.open('a1');
 		button.blur();
+		store.open('a2');
 
 		store.close();
 		jest.runAllTimers();
@@ -213,6 +227,47 @@ describe('ArtifactsStore', () => {
 			expect(store.draft()).toBeNull();
 			expect(store.document()?.artifact).toEqual(saved);
 			expect(store.artifacts()[0].title).toBe('Nouveau titre');
+		});
+
+		it('l’enregistrement l’emporte sur une relecture en cours', () => {
+			const saved = {...withContent(older), content: '# Enregistré', updatedAt: '2026-12-14T11:00:00Z'};
+			service.update.mockReturnValue(of(saved));
+			const reread = new Subject<Artifact>();
+			service.get.mockReturnValueOnce(reread);
+			store.startEdit();
+			store.changed('c1');
+
+			store.save();
+			reread.next(withContent(older));
+
+			expect(store.document()?.artifact).toEqual(saved);
+		});
+
+		it('garde un brouillon modifié pendant l’enregistrement, sur la version enregistrée', () => {
+			const saved = {...withContent(older), updatedAt: '2026-12-14T11:00:00Z'};
+			const response = new Subject<Artifact>();
+			service.update.mockReturnValue(response);
+			store.startEdit();
+			store.save();
+			store.updateDraft({content: '# Suite'});
+
+			response.next(saved);
+
+			expect(store.draft()).toEqual({title: 'Ancien', content: '# Suite', base: saved.updatedAt});
+		});
+
+		it('ignore un enregistrement terminé après le changement de document', () => {
+			const response = new Subject<Artifact>();
+			service.update.mockReturnValue(response);
+			store.startEdit();
+			store.save();
+			store.open('a2');
+			store.startEdit();
+
+			response.next({...withContent(older), updatedAt: '2026-12-14T11:00:00Z'});
+
+			expect(store.draft()).toEqual({title: 'Récent', content: '# Récent', base: newer.updatedAt});
+			expect(store.document()?.artifact?.id).toBe('a2');
 		});
 
 		it('conserve le brouillon si l’enregistrement échoue', () => {

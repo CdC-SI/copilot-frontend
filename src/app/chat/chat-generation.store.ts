@@ -228,6 +228,8 @@ export class ChatGenerationStore implements OnDestroy {
 				const restored = {...this.manager.historyMessageToChatMessage(saved), clientId: answer.clientId};
 				this.manager.replaceMessage(target.conversationId, target.answerId, restored);
 				this.suggestionService.setSpecificSuggestionsFromMessages([restored]);
+				// Un outil de document a pu aboutir sans que son résultat soit reçu.
+				this.artifacts?.refresh(target.conversationId);
 			} else {
 				this.markAnswerInError(target, 'chat.stream.error.incomplete');
 			}

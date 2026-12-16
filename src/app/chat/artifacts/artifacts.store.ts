@@ -72,9 +72,16 @@ export class ArtifactsStore {
 		if (conversationId === this.conversationId) this.lists.next({conversationId, openLatest: true});
 	}
 
+	/** Réponse relue après une reprise : la liste est mise à jour, sans changer le document affiché. */
+	refresh(conversationId: string): void {
+		if (conversationId === this.conversationId) this.lists.next({conversationId, openLatest: false});
+	}
+
 	open(id: string): void {
-		const active = document.activeElement;
-		this.returnFocus = active instanceof HTMLElement && active !== document.body ? active : undefined;
+		if (!this.isOpen()) {
+			const active = document.activeElement;
+			this.returnFocus = active instanceof HTMLElement && active !== document.body ? active : undefined;
+		}
 		this.viewer?.close();
 		this.select(id);
 	}
@@ -122,7 +129,11 @@ export class ArtifactsStore {
 			.pipe(finalize(() => this.saving.set(false)))
 			.subscribe({
 				next: artifact => {
-					this.draft.set(null);
+					if (artifact.id !== this.selectedId()) return;
+					// Une relecture en cours rapporterait la version d'avant l'enregistrement.
+					this.documentRequest?.unsubscribe();
+					// Brouillon modifié pendant l'enregistrement : il est conservé, sur la version enregistrée.
+					this.draft.update(current => (current === draft ? null : current && {...current, base: artifact.updatedAt}));
 					this.showDocument(artifact);
 				},
 				error: () => undefined

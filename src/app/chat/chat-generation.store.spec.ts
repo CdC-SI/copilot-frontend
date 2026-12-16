@@ -22,7 +22,7 @@ describe('ChatGenerationStore', () => {
 	let conversationService: {stopGeneration: jest.Mock; decideToolApproval: jest.Mock; getConversation: jest.Mock};
 	let notif: NotificationMock;
 	let taskService: {launched: jest.Mock};
-	let artifacts: {changed: jest.Mock};
+	let artifacts: {changed: jest.Mock; refresh: jest.Mock};
 
 	const CONVERSATION = 'c1';
 	const emit = (...events: ChatStreamEvent[]): void => {
@@ -55,7 +55,7 @@ describe('ChatGenerationStore', () => {
 		conversationService = {stopGeneration: jest.fn(() => of(undefined)), decideToolApproval: jest.fn(() => of(undefined)), getConversation: jest.fn()};
 		notif = notificationMock();
 		taskService = {launched: jest.fn()};
-		artifacts = {changed: jest.fn()};
+		artifacts = {changed: jest.fn(), refresh: jest.fn()};
 		TestBed.configureTestingModule({
 			providers: [
 				ChatGenerationStore,
@@ -303,6 +303,7 @@ describe('ChatGenerationStore', () => {
 			expect(TestBed.inject(ChatSuggestionService).getSpecificSuggestions()).toEqual([{text: 'action_suggestions.ii-salary', action: 'ii-salary'}]);
 			expect(store.isGenerating()).toBe(false);
 			expect(closed).toHaveBeenCalled();
+			expect(artifacts.refresh).toHaveBeenCalledWith(CONVERSATION);
 		});
 
 		it('404 sans réponse enregistrée : la réponse passe en erreur', () => {

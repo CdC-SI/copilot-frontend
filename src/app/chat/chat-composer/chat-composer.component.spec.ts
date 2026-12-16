@@ -213,7 +213,8 @@ describe('ChatComposerComponent', () => {
 
 		artifacts.isOpen.set(true);
 		fixture.detectChanges();
-		expect(shortcut()).toBeNull();
+		// Masqué, pas retiré : le panneau lui rend le focus à sa fermeture.
+		expect(shortcut().closest<HTMLElement>('.dossier-detected').hidden).toBe(true);
 	});
 
 	describe('NAVS détecté', () => {

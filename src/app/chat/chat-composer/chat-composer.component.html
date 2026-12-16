@@ -18,8 +18,9 @@
 		}
 	</div>
 }
-@if (artifacts && artifacts.artifacts().length > 0 && !artifacts.isOpen()) {
-	<div class="dossier-detected">
+@if (artifacts && artifacts.artifacts().length > 0) {
+	<!-- Masqué (pas retiré) panneau ouvert : il reçoit le focus à la fermeture. -->
+	<div class="dossier-detected" [hidden]="artifacts.isOpen()">
 		<button type="button" class="dossier-detected-chip artifacts-chip" (click)="artifacts.openLatest()">
 			<mat-icon svgIcon="file_text" aria-hidden="true"></mat-icon>
 			<span>{{ "artifacts.open" | translate: { count: artifacts.artifacts().length } }}</span>
