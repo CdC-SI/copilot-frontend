@@ -149,9 +149,13 @@ export class ChatComponent {
 		}
 	}
 
-	/** « Demander à ZIA » sur un passage : la question est préparée ; en surcouche, le panneau se ferme pour la montrer. */
+	/**
+	 * « Demander à ZIA » sur un passage : la question est préparée et rendue visible (panneau en surcouche fermé, volet
+	 * chat du mode Dossier affiché sur écran étroit).
+	 */
 	askZia(prompt: string): void {
 		if (this.panelOverlay()) this.artifacts.close();
+		if (this.dossier.active()) this.dossier.pane.set('chat');
 		this.store.prefill(prompt);
 	}
 

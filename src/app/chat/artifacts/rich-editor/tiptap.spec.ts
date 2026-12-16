@@ -14,6 +14,8 @@ describe('createRichEditor', () => {
 		'',
 		'> Citation de la décision.',
 		'',
+		'Logo : ![logo](https://example.com/logo.png)',
+		'',
 		'| Période | Montant |',
 		'| --- | --- |',
 		'| 2026 | 1200 CHF |'
@@ -37,7 +39,7 @@ describe('createRichEditor', () => {
 		element.remove();
 	});
 
-	it('restitue le Markdown du document : titres, emphase, liens, listes, citation et tableau', () => {
+	it('restitue le Markdown du document : titres, emphase, liens, listes, citation, image et tableau', () => {
 		editor = create(DOCUMENT);
 		expect(element.querySelector('[role="textbox"]')?.getAttribute('aria-label')).toBe('Contenu');
 
@@ -52,6 +54,7 @@ describe('createRichEditor', () => {
 			'- premier motif\n- second motif',
 			'1. étape un\n2. étape deux',
 			'> Citation de la décision.',
+			'Logo : ![logo](https://example.com/logo.png)',
 			'| 2026'
 		]) {
 			expect(markdown()).toContain(fragment);

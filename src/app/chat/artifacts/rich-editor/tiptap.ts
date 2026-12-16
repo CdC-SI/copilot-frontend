@@ -1,4 +1,5 @@
 import {ChainedCommands, Editor} from '@tiptap/core';
+import {Image} from '@tiptap/extension-image';
 import {TableKit} from '@tiptap/extension-table';
 import {Markdown} from '@tiptap/markdown';
 import {StarterKit} from '@tiptap/starter-kit';
@@ -32,12 +33,13 @@ const FORMATS: Record<RichFormat, {active: [string, Record<string, unknown>?]; t
 
 /**
  * Éditeur TipTap sur `element`, alimenté et relu en Markdown (seul format du document côté backend). Module chargé
- * à la demande (`import()`), hors du bundle initial. Pas de souligné : il n'existe pas en Markdown.
+ * à la demande (`import()`), hors du bundle initial. Pas de souligné : il n'existe pas en Markdown. Les images
+ * sont prises en charge pour ne pas perdre celles saisies en Markdown brut.
  */
 export function createRichEditor(element: HTMLElement, options: RichEditorOptions): RichEditor {
 	const editor = new Editor({
 		element,
-		extensions: [StarterKit.configure({underline: false, link: {openOnClick: false}}), TableKit, Markdown],
+		extensions: [StarterKit.configure({underline: false, link: {openOnClick: false}}), Image.configure({inline: true}), TableKit, Markdown],
 		content: options.content,
 		contentType: 'markdown',
 		editorProps: {attributes: {role: 'textbox', 'aria-multiline': 'true', 'aria-label': options.label, spellcheck: 'true'}},
