@@ -12,6 +12,7 @@ import {NotificationMock, notificationMock, provideNotificationMock, provideTran
 import {streamEvents as ev} from '../../testing/stream-events';
 import {ChatGenerationStore, RESUME_DELAYS_MS, STOP_TIMEOUT_MS, StreamingCallbacks, StreamingTarget} from './chat-generation.store';
 import {ChatConversationManagerService, ChatSuggestionService} from './services';
+import {ArtifactsStore} from './artifacts/artifacts.store';
 
 describe('ChatGenerationStore', () => {
 	let store: ChatGenerationStore;
@@ -21,6 +22,7 @@ describe('ChatGenerationStore', () => {
 	let conversationService: {stopGeneration: jest.Mock; decideToolApproval: jest.Mock; getConversation: jest.Mock};
 	let notif: NotificationMock;
 	let taskService: {launched: jest.Mock};
+	let artifacts: {changed: jest.Mock};
 
 	const CONVERSATION = 'c1';
 	const emit = (...events: ChatStreamEvent[]): void => {
@@ -53,12 +55,14 @@ describe('ChatGenerationStore', () => {
 		conversationService = {stopGeneration: jest.fn(() => of(undefined)), decideToolApproval: jest.fn(() => of(undefined)), getConversation: jest.fn()};
 		notif = notificationMock();
 		taskService = {launched: jest.fn()};
+		artifacts = {changed: jest.fn()};
 		TestBed.configureTestingModule({
 			providers: [
 				ChatGenerationStore,
 				{provide: RagService, useValue: ragService},
 				{provide: ConversationService, useValue: conversationService},
 				{provide: TaskService, useValue: taskService},
+				{provide: ArtifactsStore, useValue: artifacts},
 				{provide: DynamicFormService, useValue: {}},
 				provideTranslateStub(),
 				provideNotificationMock(notif)
@@ -104,6 +108,17 @@ describe('ChatGenerationStore', () => {
 		);
 
 		expect(taskService.launched).toHaveBeenCalledTimes(2);
+	});
+
+	it('rafraîchit le panneau des documents après un outil de document réussi (une fois par lot)', () => {
+		start();
+
+		emit(ev.start('g1'), ev.toolResult('d1', 'read_document'), ev.toolResult('d2', 'create_document', 'error'));
+		expect(artifacts.changed).not.toHaveBeenCalled();
+
+		emit(ev.toolResult('d3', 'create_document'), ev.toolResult('d4', 'edit_document'));
+		expect(artifacts.changed).toHaveBeenCalledTimes(1);
+		expect(artifacts.changed).toHaveBeenCalledWith(CONVERSATION);
 	});
 
 	it('met la réponse en erreur à la réception d’un événement `error`', () => {

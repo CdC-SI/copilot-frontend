@@ -9,7 +9,7 @@
 		#main
 		class="chat-main"
 		[class.mode-dossier]="dossier.active()"
-		[class.viewer-open]="viewer.isOpen()"
+		[class.viewer-open]="sidePanel() !== null"
 		[style.--zco-dossier-chat-width]="chatWidth() === null ? null : chatWidth() + 'px'"
 	>
 		@if (dossier.active()) {
@@ -39,9 +39,15 @@
 						{{ "dossier.documents.back" | translate }}
 					</button>
 					<zco-source-viewer-panel id="source-viewer-panel" class="dossier-viewer"></zco-source-viewer-panel>
+				} @else if (artifacts.isOpen()) {
+					<button mat-button type="button" class="dossier-back" (click)="artifacts.close()">
+						<mat-icon svgIcon="arrow_left" />
+						{{ "dossier.documents.back" | translate }}
+					</button>
+					<zco-artifacts-panel id="artifacts-panel" class="dossier-viewer"></zco-artifacts-panel>
 				}
 				<!-- Liste conservée (masquée) pendant la lecture : le focus revient au document à la fermeture. -->
-				<zco-dossier-documents [class.documents-hidden]="viewer.isOpen()"></zco-dossier-documents>
+				<zco-dossier-documents [class.documents-hidden]="sidePanel() !== null"></zco-dossier-documents>
 			</section>
 			@if (!narrow()) {
 				<div
@@ -75,24 +81,33 @@
 			<zco-chat-timeline></zco-chat-timeline>
 			<zco-chat-composer></zco-chat-composer>
 		</div>
-		@if (!dossier.active() && viewer.isOpen()) {
+		@if (!dossier.active() && sidePanel(); as panel) {
 			@if (!panelOverlay()) {
 				<div
 					class="viewer-resizer"
 					zcoPanelResizer
 					[container]="main"
 					[(width)]="viewerWidth"
-					aria-controls="source-viewer-panel"
+					[attr.aria-controls]="panel === 'viewer' ? 'source-viewer-panel' : 'artifacts-panel'"
 					[attr.aria-label]="'sourceViewer.resize' | translate"
 					[title]="'sourceViewer.resize.hint' | translate"
 				></div>
 			}
-			<zco-source-viewer-panel
-				id="source-viewer-panel"
-				class="chat-side-panel"
-				[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
-				[overlay]="panelOverlay()"
-			></zco-source-viewer-panel>
+			@if (panel === "viewer") {
+				<zco-source-viewer-panel
+					id="source-viewer-panel"
+					class="chat-side-panel"
+					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
+					[overlay]="panelOverlay()"
+				></zco-source-viewer-panel>
+			} @else {
+				<zco-artifacts-panel
+					id="artifacts-panel"
+					class="chat-side-panel"
+					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
+					[overlay]="panelOverlay()"
+				></zco-artifacts-panel>
+			}
 		}
 	</div>
 </ob-column-layout>

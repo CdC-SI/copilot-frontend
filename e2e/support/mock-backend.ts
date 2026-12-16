@@ -1,6 +1,7 @@
 import {Page, Request, Route, test as base} from '@playwright/test';
 import type {ChatStreamEvent} from '../../src/app/shared/model/chat-stream-event';
 import type {AttachmentUploadResponse, ChatTitle, Conversation} from '../../src/app/shared/model/chat-history';
+import type {Artifact} from '../../src/app/shared/model/artifact';
 import type {DossierDocuments, InsuredPerson} from '../../src/app/shared/model/dossier';
 import type {IUser} from '../../src/app/shared/model/user';
 import type {SourceView} from '../../src/app/shared/model/source-view';
@@ -97,6 +98,11 @@ export class MockBackend {
 	 * accusé de lecture modifient l'élément.
 	 */
 	tasks: BackgroundTask[] = [];
+	/**
+	 * Documents (artefacts, F4) de toute conversation : liste (sans contenu), lecture, modification (`PUT`) et export
+	 * (`…/export?format=`, fichier factice) ; absent : 404.
+	 */
+	artifacts: Artifact[] = [];
 	/** Toutes les requêtes `/zia/api/**` émises par la page (prévues ou non), dans l'ordre. */
 	readonly requests: ApiRequest[] = [];
 	readonly unexpected: string[] = [];
@@ -208,6 +214,25 @@ export class MockBackend {
 		await this.page.route(/\/zia\/api\/documents\?/, route => this.document(route));
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/dossier(\/.*)?$/, route => this.dossier(route));
 		await this.page.route(/\/zia\/api\/tasks(\/[^/?]+\/(cancel|retry|seen))?(\?.*)?$/, route => this.task(route));
+		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/artifacts(\/[^/?]+(\/export)?)?(\?.*)?$/, route => this.artifact(route));
+	}
+
+	private async artifact(route: Route): Promise<void> {
+		const request = route.request();
+		const [, id, exported] = /\/artifacts(?:\/([^/]+)(\/export)?)?$/.exec(new URL(request.url()).pathname) ?? [];
+		if (!id) return route.fulfill({json: this.artifacts.map(({content: _, ...artifact}) => artifact)});
+		const index = this.artifacts.findIndex(artifact => artifact.id === decodeURIComponent(id));
+		if (index < 0) return route.fulfill({status: 404, json: {MESSAGE: 'NOT_FOUND'}});
+		if (exported) {
+			const format = new URL(request.url()).searchParams.get('format');
+			const contentType = format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+			return route.fulfill({body: Buffer.from(`export ${format}`), contentType});
+		}
+		if (request.method() === 'PUT') {
+			const changes = request.postDataJSON() as Partial<Artifact>;
+			this.artifacts[index] = {...this.artifacts[index], ...changes, updatedAt: new Date().toISOString()};
+		}
+		return route.fulfill({json: this.artifacts[index]});
 	}
 
 	private async task(route: Route): Promise<void> {

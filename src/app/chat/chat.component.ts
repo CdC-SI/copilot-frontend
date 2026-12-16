@@ -36,6 +36,8 @@ import {PANEL_MIN_WIDTH, PanelResizerDirective} from '../shared/components/sourc
 import {DossierStore} from './dossier/dossier.store';
 import {DossierHeaderComponent} from './dossier/dossier-header/dossier-header.component';
 import {DossierDocumentsComponent} from './dossier/dossier-documents/dossier-documents.component';
+import {ArtifactsStore} from './artifacts/artifacts.store';
+import {ArtifactsPanelComponent} from './artifacts/artifacts-panel.component';
 
 const VIEWER_OVERLAY_QUERY = '(max-width: 1100px)';
 const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
@@ -50,7 +52,7 @@ const DOSSIER_CHAT_WIDTH_KEY = 'zco.dossier.chatWidth';
 	templateUrl: './chat.component.html',
 	styleUrls: ['./chat.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	providers: [ChatStore, ChatConversationsStore, ChatGenerationStore, ChatAttachmentsStore, SourceViewerStore, DossierStore],
+	providers: [ChatStore, ChatConversationsStore, ChatGenerationStore, ChatAttachmentsStore, SourceViewerStore, DossierStore, ArtifactsStore],
 	imports: [
 		AlertBannerComponent,
 		ObColumnLayoutComponent,
@@ -58,6 +60,7 @@ const DOSSIER_CHAT_WIDTH_KEY = 'zco.dossier.chatWidth';
 		ChatTimelineComponent,
 		ChatComposerComponent,
 		SourceViewerPanelComponent,
+		ArtifactsPanelComponent,
 		DossierHeaderComponent,
 		DossierDocumentsComponent,
 		PanelResizerDirective,
@@ -79,12 +82,17 @@ export class ChatComponent {
 	protected readonly store = inject(ChatStore);
 	protected readonly viewer = inject(SourceViewerStore);
 	protected readonly dossier = inject(DossierStore);
+	protected readonly artifacts = inject(ArtifactsStore);
+	/** Panneau latéral affiché : les sources priment ; les documents (artefacts) réapparaissent à leur fermeture. */
+	protected readonly sidePanel = computed<'viewer' | 'artifacts' | null>(() =>
+		this.viewer.isOpen() ? 'viewer' : this.artifacts.isOpen() ? 'artifacts' : null
+	);
 	/** Largeur choisie pour le panneau des sources (px, conservée d'une session à l'autre) ; `null` : par défaut. */
 	protected readonly viewerWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView, VIEWER_WIDTH_KEY));
 	/** Largeur choisie pour le chat en mode Dossier (px, conservée) ; `null` : par défaut. */
 	protected readonly chatWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView, DOSSIER_CHAT_WIDTH_KEY));
-	/** Panneau des sources ouvert en surcouche (mode classique, écran étroit) : fil inerte, focus confiné au panneau. */
-	protected readonly panelOverlay = computed(() => this.viewer.isOpen() && this.narrow() && !this.dossier.active());
+	/** Panneau latéral ouvert en surcouche (mode classique, écran étroit) : fil inerte, focus confiné au panneau. */
+	protected readonly panelOverlay = computed(() => this.sidePanel() !== null && this.narrow() && !this.dossier.active());
 	/**
 	 * Écran étroit (même seuil que `chat.component.scss`) : le panneau des sources recouvre le fil ; en mode Dossier,
 	 * documents et chat s'affichent l'un ou l'autre.
@@ -101,10 +109,13 @@ export class ChatComponent {
 	private readonly layout = viewChild(ObColumnLayoutComponent);
 
 	constructor() {
-		// Les sources affichées appartiennent à la conversation : le panneau se ferme quand on en change.
+		// Sources et documents appartiennent à la conversation : le panneau se ferme quand on en change.
 		effect(() => {
-			this.conversationId();
-			untracked(() => this.viewer.close());
+			const conversationId = this.conversationId();
+			untracked(() => {
+				this.viewer.close();
+				this.artifacts.load(conversationId);
+			});
 		});
 		// Mode Dossier : l'historique se replie (toujours accessible par sa poignée) et se rouvre au retour.
 		effect(() => {
@@ -114,7 +125,7 @@ export class ChatComponent {
 		});
 		// Écran étroit : chaque source s'affiche dans le volet des documents ; à la fermeture, retour au volet d'origine.
 		effect(() => {
-			const open = !!this.viewer.target() && this.dossier.active();
+			const open = (!!this.viewer.target() || this.artifacts.isOpen()) && this.dossier.active();
 			untracked(() => (open ? this.dossier.viewerOpened() : this.dossier.viewerClosed()));
 		});
 		const view = inject(DOCUMENT).defaultView;
@@ -123,14 +134,16 @@ export class ChatComponent {
 	}
 
 	/**
-	 * Échap (sauf si une boîte de dialogue est ouverte) ferme d'abord le panneau des sources, sinon arrête la
-	 * génération en cours.
+	 * Échap (sauf si une boîte de dialogue est ouverte) ferme d'abord le panneau des sources, puis celui des documents
+	 * (hors édition), sinon arrête la génération en cours.
 	 */
 	@HostListener('document:keydown.escape')
 	onEscape(): void {
 		if (this.dialog.openDialogs.length > 0) return;
 		if (this.viewer.isOpen()) {
 			this.viewer.close();
+		} else if (this.artifacts.isOpen() && !this.artifacts.draft()) {
+			this.artifacts.close();
 		} else if (this.store.isGenerating() && !this.store.isStopping()) {
 			this.store.stopGeneration();
 		}

@@ -13,6 +13,7 @@ import {findNavs} from '../../shared/utils/navs';
 import {AutocompleteType} from '../services';
 import {ChatStore} from '../chat.store';
 import {DossierStore} from '../dossier/dossier.store';
+import {ArtifactsStore} from '../artifacts/artifacts.store';
 import {ChatAttachmentsComponent} from './chat-attachments/chat-attachments.component';
 
 /**
@@ -42,6 +43,8 @@ import {ChatAttachmentsComponent} from './chat-attachments/chat-attachments.comp
 export class ChatComposerComponent {
 	protected readonly store = inject(ChatStore);
 	protected readonly dossier = inject(DossierStore);
+	/** Documents de la conversation (F4b) : raccourci d'ouverture du panneau. */
+	protected readonly artifacts = inject(ArtifactsStore, {optional: true});
 	/** NAVS détecté dans la question, hors mode Dossier et formulaire dynamique, pour un utilisateur inscrit. */
 	protected readonly detectedNavs = computed(() => {
 		const question: unknown = this.question();

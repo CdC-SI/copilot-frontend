@@ -18,6 +18,14 @@
 		}
 	</div>
 }
+@if (artifacts && artifacts.artifacts().length > 0 && !artifacts.isOpen()) {
+	<div class="dossier-detected">
+		<button type="button" class="dossier-detected-chip artifacts-chip" (click)="artifacts.openLatest()">
+			<mat-icon svgIcon="file_text" aria-hidden="true"></mat-icon>
+			<span>{{ "artifacts.open" | translate: { count: artifacts.artifacts().length } }}</span>
+		</button>
+	</div>
+}
 @if (store.isRegistered() && !store.activeForm()) {
 	<zco-action-suggestions [suggestions]="store.suggestions()" (actionSelected)="store.handleSuggestionAction($event)"> </zco-action-suggestions>
 }
