@@ -104,8 +104,12 @@ administration (workspaces, FAQ, sources, alertes, feedback/KPI, comptes, réten
   notification) ; un `tool_result` réussi de `create_document` / `edit_document` (`ARTIFACT_TOOLS`) la recharge et ouvre
   le document modifié en dernier (pendant une édition, le document de l'utilisateur reste affiché). Il partage la place
   et la largeur du panneau des sources : ouvrir un document ferme les sources ; une source ouverte passe devant et, à sa
-  fermeture, le document réapparaît. Édition du Markdown brut
-  (aperçu, `PUT`), export DOCX / PDF ; le raccourci « Documents (n) » du composer rouvre le panneau.
+  fermeture, le document réapparaît. Édition (`PUT`) en « Mise en forme » (TipTap 3 + `@tiptap/markdown`,
+  `artifacts/rich-editor/`, chargé à la demande via `RICH_EDITOR_LOADER` : chunk `tiptap` hors bundle initial ;
+  repli sur le Markdown brut si le chargement échoue) ou en Markdown brut ; export DOCX / PDF ; le raccourci
+  « Documents (n) » du composer rouvre le panneau. « Demander à ZIA » : un passage sélectionné en lecture
+  (≤ `ASK_PASSAGE_MAX_LENGTH`) est cité en tête de la question (`ChatStore.prefill`). Jest : `marked` imbriqué par
+  `@tiptap/markdown` (ESM) est transformé (`tests/jest.config.js`).
 
 ## Principes d'ingénierie (sobriété)
 

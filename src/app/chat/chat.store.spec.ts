@@ -418,6 +418,19 @@ describe('ChatStore', () => {
 	});
 
 	describe('conversations', () => {
+		it('place une citation en tête de la question et rend le focus à la saisie', () => {
+			const focus = jest.fn();
+			store.focusRequests.subscribe(focus);
+
+			store.prefill('> passage\n\n');
+			expect(store.searchCtrl.value).toBe('> passage\n\n');
+			store.searchCtrl.setValue('Reformule');
+			store.prefill('> autre\n\n');
+
+			expect(store.searchCtrl.value).toBe('> autre\n\nReformule');
+			expect(focus).toHaveBeenCalledTimes(2);
+		});
+
 		it('repart d’une conversation vierge', () => {
 			completeTurn();
 			const focus = jest.fn();

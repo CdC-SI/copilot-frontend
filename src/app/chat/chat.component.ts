@@ -149,6 +149,12 @@ export class ChatComponent {
 		}
 	}
 
+	/** « Demander à ZIA » sur un passage : la question est préparée ; en surcouche, le panneau se ferme pour la montrer. */
+	askZia(prompt: string): void {
+		if (this.panelOverlay()) this.artifacts.close();
+		this.store.prefill(prompt);
+	}
+
 	onPaste(event: ClipboardEvent): void {
 		const files = Array.from(event.clipboardData?.files ?? []);
 		if (files.length > 0) {

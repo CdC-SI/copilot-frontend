@@ -29,7 +29,7 @@
 	</nav>
 }
 
-<div class="artifacts-body" aria-live="polite">
+<div #body class="artifacts-body" aria-live="polite">
 	@switch (store.document()?.status) {
 		@case ("loading") {
 			<p class="artifacts-status">{{ "artifacts.loading" | translate }}</p>
@@ -46,15 +46,25 @@
 						<input class="artifacts-title-input" type="text" maxlength="255" [value]="draft.title" (input)="edited('title', $event)" />
 					</label>
 					<div class="artifacts-modes" role="group" [attr.aria-label]="'artifacts.edit.mode' | translate">
-						<button mat-button type="button" class="artifacts-mode-write" [attr.aria-pressed]="!preview()" (click)="preview.set(false)">
-							{{ "artifacts.edit.write" | translate }}
+						<button
+							mat-button
+							type="button"
+							class="artifacts-mode-rich"
+							[attr.aria-pressed]="mode() === 'rich'"
+							[disabled]="richUnavailable()"
+							(click)="mode.set('rich')"
+						>
+							{{ "artifacts.edit.rich" | translate }}
 						</button>
-						<button mat-button type="button" class="artifacts-mode-preview" [attr.aria-pressed]="preview()" (click)="preview.set(true)">
-							{{ "artifacts.edit.preview" | translate }}
+						<button mat-button type="button" class="artifacts-mode-markdown" [attr.aria-pressed]="mode() === 'markdown'" (click)="mode.set('markdown')">
+							{{ "artifacts.edit.markdown" | translate }}
 						</button>
 					</div>
-					@if (preview()) {
-						<markdown class="artifacts-content" [data]="draft.content"></markdown>
+					@if (richUnavailable()) {
+						<p class="artifacts-status artifacts-warning">{{ "artifacts.edit.richUnavailable" | translate }}</p>
+					}
+					@if (mode() === "rich") {
+						<zco-artifact-rich-editor [content]="draft.content" (contentChange)="store.updateDraft({ content: $event })" (unavailable)="richFailed()" />
 					} @else {
 						<label class="artifacts-field artifacts-field-content">
 							<span>{{ "artifacts.edit.content" | translate }}</span>
@@ -88,7 +98,21 @@
 						{{ "artifacts.export.pdf" | translate }}
 					</button>
 				</div>
-				<markdown class="artifacts-content" [data]="artifact()?.content ?? ''"></markdown>
+				<markdown #content class="artifacts-content" [data]="artifact()?.content ?? ''"></markdown>
+				@if (selection(); as passage) {
+					<button
+						mat-flat-button
+						type="button"
+						class="artifacts-ask"
+						[style.top.px]="passage.top"
+						[style.left.px]="passage.left"
+						(mousedown)="$event.preventDefault()"
+						(click)="askZia()"
+					>
+						<mat-icon svgIcon="magic_wand" />
+						{{ "artifacts.ask" | translate }}
+					</button>
+				}
 			}
 		}
 	}

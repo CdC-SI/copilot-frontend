@@ -25,6 +25,7 @@ describe('ChatComponent', () => {
 		isStopping: ReturnType<typeof signal<boolean>>;
 		stopGeneration: jest.Mock;
 		addAttachments: jest.Mock;
+		prefill: jest.Mock;
 	};
 
 	const files = (...names: string[]): File[] => names.map(name => new File(['x'], name));
@@ -36,7 +37,8 @@ describe('ChatComponent', () => {
 			isGenerating: signal(false),
 			isStopping: signal(false),
 			stopGeneration: jest.fn(),
-			addAttachments: jest.fn()
+			addAttachments: jest.fn(),
+			prefill: jest.fn()
 		};
 		dossier = {active: signal(false), viewerOpened: jest.fn(), viewerClosed: jest.fn()};
 		artifacts = {isOpen: signal(false), draft: signal(null), load: jest.fn(), close: jest.fn(() => artifacts.isOpen.set(false))};
@@ -141,6 +143,17 @@ describe('ChatComponent', () => {
 		expect(sidePanel()).toBe('viewer');
 		viewer.close();
 		expect(sidePanel()).toBe('artifacts');
+	});
+
+	it('« Demander à ZIA » prépare la question et ferme le panneau en surcouche', () => {
+		artifacts.isOpen.set(true);
+		component.askZia('> passage\n\n');
+		expect(chatStore.prefill).toHaveBeenCalledWith('> passage\n\n');
+		expect(artifacts.close).not.toHaveBeenCalled();
+
+		narrowScreen.next({matches: true, breakpoints: {}});
+		component.askZia('> autre\n\n');
+		expect(artifacts.close).toHaveBeenCalled();
 	});
 
 	it('en mode Dossier, affiche les documents ouverts dans le volet des documents', () => {
