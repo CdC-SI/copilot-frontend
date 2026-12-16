@@ -86,6 +86,7 @@ describe('ArtifactsStore', () => {
 		store.load('c1');
 		store.open('a1');
 		store.startEdit();
+		service.get.mockClear();
 		service.list.mockReturnValueOnce(of([older]));
 		store.refresh('c2');
 		store.refresh('c1');
@@ -93,6 +94,32 @@ describe('ArtifactsStore', () => {
 		expect(store.artifacts()).toEqual([older]);
 		expect(store.selectedId()).toBe('a1');
 		expect(store.draft()).not.toBeNull();
+		expect(service.get).not.toHaveBeenCalled();
+
+		const edited = {...older, updatedAt: '2026-12-14T12:00:00Z'};
+		service.list.mockReturnValueOnce(of([edited]));
+		service.get.mockReturnValueOnce(of(withContent(edited)));
+		store.refresh('c1');
+
+		expect(service.get).toHaveBeenCalledWith('c1', 'a1');
+		expect(store.document()?.artifact?.updatedAt).toBe(edited.updatedAt);
+		expect(store.draft()).toEqual(expect.objectContaining({base: older.updatedAt}));
+	});
+
+	it('rend le focus à l’élément d’origine après une ouverture automatique', () => {
+		jest.useFakeTimers();
+		const button = document.body.appendChild(document.createElement('button'));
+		button.focus();
+		store.load('c1');
+		store.changed('c1');
+		button.blur();
+
+		store.close();
+		jest.runAllTimers();
+
+		expect(document.activeElement).toBe(button);
+		button.remove();
+		jest.useRealTimers();
 	});
 
 	it('ignore un outil d’une autre conversation et une liste vide', () => {

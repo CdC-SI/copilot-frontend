@@ -154,14 +154,18 @@ export class ArtifactsStore {
 		if (request.conversationId !== this.conversationId) return;
 		this.artifacts.set(artifacts);
 		const selected = this.selectedId();
-		if (!request.openLatest || artifacts.length === 0) return;
+		if (!request.openLatest || artifacts.length === 0) {
+			// Document ouvert modifié entre-temps (outil dont le résultat n'a pas été reçu) : il est relu.
+			const listed = artifacts.find(artifact => artifact.id === selected);
+			if (listed && listed.updatedAt !== this.document()?.artifact?.updatedAt) this.fetch(listed.id, false);
+			return;
+		}
 		// Pendant une édition, le document reste celui de l'utilisateur ; il est relu s'il a changé.
 		const target = this.draft() && selected ? selected : latest(artifacts).id;
 		if (target === selected) {
 			this.fetch(target, false);
 		} else {
-			this.viewer?.close();
-			this.select(target);
+			this.open(target);
 		}
 	}
 
