@@ -1,0 +1,108 @@
+@use "@oblique/oblique/styles/scss/core/palette";
+
+:host {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.slides-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.slides-position {
+	font-size: 0.875rem;
+}
+
+.slides-ask {
+	margin-left: auto;
+}
+
+.slides-current {
+	margin: 0;
+	border: 1px solid palette.$ob-secondary-100;
+
+	img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+}
+
+// Même proportion que les diapositives du modèle (16:9).
+.slides-placeholder {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	aspect-ratio: 16 / 9;
+	background: palette.$ob-secondary-50;
+}
+
+.slides-notes {
+	font-size: 0.875rem;
+
+	h3 {
+		margin: 0 0 4px;
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+
+	p {
+		margin: 0;
+		white-space: pre-wrap;
+	}
+}
+
+.slides-thumbnails {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.slides-thumbnail {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	padding: 0;
+	border: 2px solid palette.$ob-secondary-100;
+	border-radius: 4px;
+	background: palette.$ob-secondary-50;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	overflow: hidden;
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	&.selected {
+		border-color: palette.$ob-secondary-500;
+	}
+
+	&:focus-visible {
+		outline: 2px solid palette.$ob-secondary-500;
+		outline-offset: 2px;
+	}
+}
+
+.artifacts-status {
+	margin: 0;
+	font-size: 0.875rem;
+	color: palette.$ob-secondary-500;
+}
+
+.artifacts-error {
+	color: palette.$ob-red-700;
+}

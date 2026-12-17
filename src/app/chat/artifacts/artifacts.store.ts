@@ -1,6 +1,6 @@
 import {Injectable, computed, inject, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {EMPTY, Subject, Subscription, catchError, finalize, map, switchMap} from 'rxjs';
+import {EMPTY, Observable, Subject, Subscription, catchError, finalize, map, switchMap} from 'rxjs';
 import {Artifact, ArtifactFormat, artifactFileName} from '../../shared/model/artifact';
 import {ArtifactService} from '../../shared/services/artifact.service';
 import {SourceViewerStore} from '../../shared/components/source-viewer/source-viewer.store';
@@ -26,8 +26,9 @@ interface ListRequest {
 }
 
 /**
- * Panneau « Artefacts » du chat (F4b) : documents de la conversation courante, document ouvert, brouillon d'édition
- * et export. Fourni par la page de chat ; il partage la place du panneau des sources (l'ouvrir ferme celui-ci).
+ * Panneau « Artefacts » du chat (F4b, F24b) : documents et présentations de la conversation courante, artefact ouvert,
+ * brouillon d'édition (documents) et export. Fourni par la page de chat ; il partage la place du panneau des sources
+ * (l'ouvrir ferme celui-ci).
  */
 @Injectable()
 export class ArtifactsStore {
@@ -148,6 +149,11 @@ export class ArtifactsStore {
 			.export(this.conversationId, artifact.id, format)
 			.pipe(finalize(() => this.exporting.set(null)))
 			.subscribe({next: blob => downloadBlob(blob, artifactFileName(artifact.title, format)), error: () => undefined});
+	}
+
+	/** Aperçu PNG d'une diapositive de la présentation `id` (conversation courante). */
+	slide(id: string, number: number): Observable<Blob> {
+		return this.conversationId ? this.service.slide(this.conversationId, id, number) : EMPTY;
 	}
 
 	private listed(request: ListRequest, artifacts: Artifact[]): void {

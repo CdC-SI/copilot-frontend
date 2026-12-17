@@ -83,6 +83,14 @@
 						</button>
 					</div>
 				</div>
+			} @else if (isPresentation()) {
+				<div class="artifacts-actions">
+					<button mat-button type="button" class="artifacts-export-pptx" [disabled]="!!store.exporting()" (click)="store.export('pptx')">
+						<mat-icon svgIcon="file_powerpoint" />
+						{{ "artifacts.export.pptx" | translate }}
+					</button>
+				</div>
+				<zco-presentation-viewer [artifact]="artifact()!" (asked)="asked.emit($event)" />
 			} @else {
 				<div class="artifacts-actions">
 					<button mat-button type="button" class="artifacts-edit" (click)="store.startEdit()">

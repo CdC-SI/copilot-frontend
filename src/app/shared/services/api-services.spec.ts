@@ -171,6 +171,13 @@ describe('Services d’API', () => {
 			url: '/conversations/c1/artifacts/a1/export?format=pdf',
 			check: r => expect(r.responseType).toBe('blob')
 		},
+		{
+			name: 'documents: aperçu de diapositive',
+			call: () => svc(ArtifactService).slide('c1', 'a/1', 2),
+			method: 'GET',
+			url: '/conversations/c1/artifacts/a%2F1/slides/2',
+			check: r => expect(r.responseType).toBe('blob')
+		},
 		// FAQ
 		{name: 'faq: recherche', call: () => svc(FaqItemsService).search('AVS ?'), method: 'GET', url: '/faq-items?question=AVS%20?'},
 		{
