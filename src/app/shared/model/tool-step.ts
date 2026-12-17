@@ -53,7 +53,10 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set([
 	'translate_file',
 	'create_document',
 	'read_document',
-	'edit_document'
+	'edit_document',
+	'create_presentation',
+	'read_presentation',
+	'edit_presentation'
 ]);
 
 /** Clé de traduction du nom d'un outil ; libellé générique (avec `{{name}}`) pour un outil inconnu. */

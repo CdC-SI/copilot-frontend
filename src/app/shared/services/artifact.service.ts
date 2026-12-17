@@ -37,6 +37,17 @@ export class ArtifactService {
 		return this.http.get(`${this.url(conversationId, id)}/export`, {params: {format}, responseType: 'blob'});
 	}
 
+	/**
+	 * Aperçu PNG d'une diapositive (à partir de 1). Le navigateur revalide sa copie (`ETag`) ; un échec est signalé dans
+	 * la visionneuse, sans notification générique.
+	 */
+	slide(conversationId: string, id: string, number: number): Observable<Blob> {
+		return defer(() => {
+			this.interceptorEvents.deactivateNotificationOnNextAPICalls(1);
+			return this.http.get(`${this.url(conversationId, id)}/slides/${number}`, {responseType: 'blob'});
+		});
+	}
+
 	private url(conversationId: string, id?: string): string {
 		const base = `/conversations/${encodeURIComponent(conversationId)}/artifacts`;
 		return this.config.backendApi(id ? `${base}/${encodeURIComponent(id)}` : base);

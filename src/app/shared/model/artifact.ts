@@ -1,7 +1,13 @@
-/** Format d'export d'un document (`GET …/artifacts/{id}/export?format=`). */
-export type ArtifactFormat = 'docx' | 'pdf';
+/** Format d'export (`GET …/artifacts/{id}/export?format=`) : `docx` / `pdf` pour un document, `pptx` pour une présentation. */
+export type ArtifactFormat = 'docx' | 'pdf' | 'pptx';
 
-/** Artefact d'une conversation (F4a) : document Markdown produit par ZIA, modifiable par l'utilisateur. */
+/** Type d'artefact d'une présentation (F24) ; les autres sont des documents Markdown. */
+export const PRESENTATION = 'presentation';
+
+/**
+ * Artefact d'une conversation : document Markdown produit par ZIA, modifiable par l'utilisateur (F4a), ou présentation
+ * (F24a), dont le contenu est le plan JSON des diapositives.
+ */
 export interface Artifact {
 	id: string;
 	type: string;
@@ -12,8 +18,28 @@ export interface Artifact {
 	updatedAt: string;
 }
 
-/** Outils qui créent ou modifient un document : leur succès rafraîchit le panneau Artefacts. */
-export const ARTIFACT_TOOLS: ReadonlySet<string> = new Set(['create_document', 'edit_document']);
+/** Diapositive du plan d'une présentation (champs vides omis par le backend). */
+export interface PresentationSlide {
+	layout: string;
+	title: string;
+	subtitle?: string;
+	bullets?: string[];
+	secondColumn?: string[];
+	notes?: string;
+}
+
+/** Outils qui créent ou modifient un artefact : leur succès rafraîchit le panneau Artefacts. */
+export const ARTIFACT_TOOLS: ReadonlySet<string> = new Set(['create_document', 'edit_document', 'create_presentation', 'edit_presentation']);
+
+/** Diapositives du plan d'une présentation ; liste vide si le plan est illisible. */
+export function presentationSlides(content: string | undefined): PresentationSlide[] {
+	try {
+		const slides = (JSON.parse(content ?? '') as {slides?: unknown}).slides;
+		return Array.isArray(slides) ? slides.filter((slide): slide is PresentationSlide => typeof (slide as PresentationSlide)?.title === 'string') : [];
+	} catch {
+		return [];
+	}
+}
 
 /** Nom du fichier exporté : caractères interdits remplacés, 100 caractères au plus (comme le backend). */
 export function artifactFileName(title: string, format: ArtifactFormat): string {

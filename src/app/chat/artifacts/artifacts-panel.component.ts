@@ -19,7 +19,9 @@ import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {MarkdownComponent} from 'ngx-markdown';
+import {PRESENTATION} from '../../shared/model/artifact';
 import {ArtifactsStore} from './artifacts.store';
+import {PresentationViewerComponent} from './presentation-viewer/presentation-viewer.component';
 import {ArtifactRichEditorComponent} from './rich-editor/artifact-rich-editor.component';
 
 /** Longueur maximale du passage cité dans la question (le modèle relit le document avec `read_document`). */
@@ -37,7 +39,8 @@ interface PassageSelection {
 /**
  * Panneau « Artefacts » (F4b) : documents de la conversation (onglets), aperçu Markdown, export DOCX / PDF et édition,
  * mise en forme (TipTap, chargé à la demande) ou en Markdown brut. Un passage sélectionné peut être cité dans la
- * question (`asked`, « Demander à ZIA »). Placé par la page de chat comme le panneau des sources ; en surcouche
+ * question (`asked`, « Demander à ZIA »). Une présentation (F24b) s'affiche dans la visionneuse de diapositives, avec
+ * export PowerPoint ; ZIA seul la modifie. Placé par la page de chat comme le panneau des sources ; en surcouche
  * (`overlay`), le focus reste dans le panneau.
  */
 @Component({
@@ -45,7 +48,7 @@ interface PassageSelection {
 	templateUrl: './artifacts-panel.component.html',
 	styleUrl: './artifacts-panel.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [ArtifactRichEditorComponent, MarkdownComponent, MatButton, MatIconButton, MatIcon, MatTooltip, TranslatePipe],
+	imports: [ArtifactRichEditorComponent, MarkdownComponent, MatButton, MatIconButton, MatIcon, MatTooltip, PresentationViewerComponent, TranslatePipe],
 	hostDirectives: [CdkTrapFocus],
 	host: {
 		role: 'complementary',
@@ -62,6 +65,7 @@ export class ArtifactsPanelComponent {
 	readonly richUnavailable = signal(false);
 	readonly selection = signal<PassageSelection | null>(null);
 	readonly artifact = computed(() => this.store.document()?.artifact);
+	readonly isPresentation = computed(() => this.artifact()?.type === PRESENTATION);
 	/** ZIA a modifié le document depuis le début de l'édition : enregistrer remplacera ses modifications. */
 	readonly draftOutdated = computed(() => {
 		const draft = this.store.draft();

@@ -10,6 +10,7 @@ import {ArtifactService} from '../../shared/services/artifact.service';
 import * as fileDownload from '../../shared/utils/file-download.utils';
 import {ASK_PASSAGE_MAX_LENGTH, ArtifactsPanelComponent} from './artifacts-panel.component';
 import {ArtifactsStore} from './artifacts.store';
+import {PresentationViewerComponent} from './presentation-viewer/presentation-viewer.component';
 import {ArtifactRichEditorComponent} from './rich-editor/artifact-rich-editor.component';
 
 @Component({selector: 'markdown', template: '{{ data() }}'})
@@ -27,6 +28,12 @@ class RichEditorStubComponent {
 	readonly content = input<string>();
 	readonly contentChange = output<string>();
 	readonly unavailable = output<void>();
+}
+
+@Component({selector: 'zco-presentation-viewer', template: ''})
+class PresentationViewerStubComponent {
+	readonly artifact = input<Artifact>();
+	readonly asked = output<string>();
 }
 
 const anArtifact = (patch: Partial<Artifact> = {}): Artifact => ({
@@ -76,8 +83,8 @@ describe('ArtifactsPanelComponent', () => {
 			providers: [ArtifactsStore, provideTranslateService(), {provide: ArtifactService, useValue: service}]
 		});
 		TestBed.overrideComponent(ArtifactsPanelComponent, {
-			remove: {imports: [ArtifactRichEditorComponent, MarkdownComponent, MatIcon]},
-			add: {imports: [RichEditorStubComponent, MarkdownStubComponent, MatIconStubComponent]}
+			remove: {imports: [ArtifactRichEditorComponent, MarkdownComponent, MatIcon, PresentationViewerComponent]},
+			add: {imports: [RichEditorStubComponent, MarkdownStubComponent, MatIconStubComponent, PresentationViewerStubComponent]}
 		});
 		store = TestBed.inject(ArtifactsStore);
 		store.load('c1');
@@ -132,6 +139,25 @@ describe('ArtifactsPanelComponent', () => {
 
 		expect(service.export).toHaveBeenCalledWith('c1', 'a1', 'docx');
 		expect(service.export).toHaveBeenCalledWith('c1', 'a1', 'pdf');
+	});
+
+	it('affiche une présentation dans la visionneuse, exportable en PowerPoint seulement', () => {
+		jest.spyOn(fileDownload, 'downloadBlob').mockImplementation(() => undefined);
+		const deck = anArtifact({type: 'presentation', title: 'Deck', content: '{"slides":[{"title":"Deck"}]}'});
+		const asked: string[] = [];
+		fixture.componentInstance.asked.subscribe(prompt => asked.push(prompt));
+		store.document.set({status: 'ready', artifact: deck});
+		fixture.detectChanges();
+
+		const viewer = fixture.debugElement.query(By.directive(PresentationViewerStubComponent)).componentInstance as PresentationViewerStubComponent;
+		expect(viewer.artifact()).toBe(deck);
+		expect(query('.artifacts-content')).toBeNull();
+		expect(query('.artifacts-edit')).toBeNull();
+		expect(query('.artifacts-export-docx')).toBeNull();
+		click('.artifacts-export-pptx');
+		expect(service.export).toHaveBeenCalledWith('c1', 'a1', 'pptx');
+		viewer.asked.emit('Diapositive 1');
+		expect(asked).toEqual(['Diapositive 1']);
 	});
 
 	it('modifie le document : mise en forme, Markdown, enregistrement', () => {

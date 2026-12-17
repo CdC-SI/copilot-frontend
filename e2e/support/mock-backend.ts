@@ -18,6 +18,13 @@ export type {ChatRequestRecord} from './manual-stream';
 export {gate} from './mock-rest';
 
 const API = '**/zia/api/';
+/** Aperçu de diapositive : PNG valide de 1 × 1 pixel. */
+const SLIDE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+const EXPORT_TYPES: Record<string, string> = {
+	docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	pdf: 'application/pdf',
+	pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+};
 
 /** Réponse HTTP en erreur à une question (`replyHttpError`), au lieu du flux SSE. */
 interface HttpErrorReply {
@@ -214,18 +221,19 @@ export class MockBackend {
 		await this.page.route(/\/zia\/api\/documents\?/, route => this.document(route));
 		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/dossier(\/.*)?$/, route => this.dossier(route));
 		await this.page.route(/\/zia\/api\/tasks(\/[^/?]+\/(cancel|retry|seen))?(\?.*)?$/, route => this.task(route));
-		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/artifacts(\/[^/?]+(\/export)?)?(\?.*)?$/, route => this.artifact(route));
+		await this.page.route(/\/zia\/api\/conversations\/[^/?]+\/artifacts(\/[^/?]+(\/export|\/slides\/\d+)?)?(\?.*)?$/, route => this.artifact(route));
 	}
 
 	private async artifact(route: Route): Promise<void> {
 		const request = route.request();
-		const [, id, exported] = /\/artifacts(?:\/([^/]+)(\/export)?)?$/.exec(new URL(request.url()).pathname) ?? [];
+		const [, id, exported, slide] = /\/artifacts(?:\/([^/]+)(?:(\/export)|\/slides\/(\d+))?)?$/.exec(new URL(request.url()).pathname) ?? [];
 		if (!id) return route.fulfill({json: this.artifacts.map(({content: _, ...artifact}) => artifact)});
 		const index = this.artifacts.findIndex(artifact => artifact.id === decodeURIComponent(id));
 		if (index < 0) return route.fulfill({status: 404, json: {MESSAGE: 'NOT_FOUND'}});
+		if (slide) return route.fulfill({body: Buffer.from(SLIDE_PNG, 'base64'), contentType: 'image/png'});
 		if (exported) {
-			const format = new URL(request.url()).searchParams.get('format');
-			const contentType = format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+			const format = new URL(request.url()).searchParams.get('format') ?? '';
+			const contentType = EXPORT_TYPES[format] ?? 'application/octet-stream';
 			return route.fulfill({body: Buffer.from(`export ${format}`), contentType});
 		}
 		if (request.method() === 'PUT') {

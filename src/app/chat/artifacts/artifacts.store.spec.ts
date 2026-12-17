@@ -18,7 +18,7 @@ const anArtifact = (patch: Partial<Artifact> = {}): Artifact => ({
 
 describe('ArtifactsStore', () => {
 	let store: ArtifactsStore;
-	let service: {list: jest.Mock; get: jest.Mock; update: jest.Mock; export: jest.Mock};
+	let service: {list: jest.Mock; get: jest.Mock; update: jest.Mock; export: jest.Mock; slide: jest.Mock};
 	let viewer: {close: jest.Mock};
 	const older = anArtifact({id: 'a1', title: 'Ancien', updatedAt: '2026-12-14T09:00:00Z'});
 	const newer = anArtifact({id: 'a2', title: 'Récent', updatedAt: '2026-12-14T09:30:00.5Z'});
@@ -29,7 +29,8 @@ describe('ArtifactsStore', () => {
 			list: jest.fn(() => of([older, newer])),
 			get: jest.fn((_: string, id: string) => of(withContent(id === 'a2' ? newer : older))),
 			update: jest.fn(),
-			export: jest.fn(() => of(new Blob(['x'])))
+			export: jest.fn(() => of(new Blob(['x']))),
+			slide: jest.fn(() => of(new Blob(['png'])))
 		};
 		viewer = {close: jest.fn()};
 		TestBed.configureTestingModule({
@@ -334,6 +335,18 @@ describe('ArtifactsStore', () => {
 		expect(service.export).toHaveBeenCalledWith('c1', 'a1', 'pdf');
 		expect(download).toHaveBeenCalledWith(blob, 'Ancien.pdf');
 		expect(store.exporting()).toBeNull();
+	});
+
+	it('charge l’aperçu d’une diapositive de la conversation courante, rien sans conversation', () => {
+		const slides: Blob[] = [];
+		store.slide('a1', 1).subscribe(blob => slides.push(blob));
+		expect(service.slide).not.toHaveBeenCalled();
+
+		store.load('c1');
+		store.slide('a1', 2).subscribe(blob => slides.push(blob));
+
+		expect(service.slide).toHaveBeenCalledWith('c1', 'a1', 2);
+		expect(slides).toHaveLength(1);
 	});
 
 	it('n’exporte rien en cas d’échec (notification générique)', () => {
