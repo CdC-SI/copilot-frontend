@@ -13,16 +13,19 @@ describe('artifactFileName', () => {
 });
 
 describe('presentationSlides', () => {
-	it('lit les diapositives du plan et ignore celles sans titre', () => {
-		const plan = JSON.stringify({slides: [{layout: 'title', title: 'Deck'}, {layout: 'content'}, null, {layout: 'content', title: 'Suite', notes: 'n'}]});
-
-		expect(presentationSlides(plan)).toEqual([
+	it('lit les diapositives du plan', () => {
+		const slides = [
 			{layout: 'title', title: 'Deck'},
 			{layout: 'content', title: 'Suite', notes: 'n'}
-		]);
+		];
+
+		expect(presentationSlides(JSON.stringify({slides}))).toEqual(slides);
 	});
 
-	it.each([undefined, '', '# Markdown', '{"slides":"x"}', 'null'])('plan illisible %p → aucune diapositive', content => {
-		expect(presentationSlides(content)).toEqual([]);
-	});
+	it.each([undefined, '', '# Markdown', '{"slides":"x"}', 'null', '{"slides":[{"title":"Deck"},{"layout":"content"}]}', '{"slides":[{"title":"Deck"},null]}'])(
+		'plan illisible %p → aucune diapositive',
+		content => {
+			expect(presentationSlides(content)).toEqual([]);
+		}
+	);
 });

@@ -31,11 +31,15 @@ export interface PresentationSlide {
 /** Outils qui créent ou modifient un artefact : leur succès rafraîchit le panneau Artefacts. */
 export const ARTIFACT_TOOLS: ReadonlySet<string> = new Set(['create_document', 'edit_document', 'create_presentation', 'edit_presentation']);
 
-/** Diapositives du plan d'une présentation ; liste vide si le plan est illisible. */
+/**
+ * Diapositives du plan d'une présentation ; liste vide si le plan est illisible (une diapositive sans titre rend tout le
+ * plan illisible : l'écarter décalerait la numérotation du backend).
+ */
 export function presentationSlides(content: string | undefined): PresentationSlide[] {
 	try {
 		const slides = (JSON.parse(content ?? '') as {slides?: unknown}).slides;
-		return Array.isArray(slides) ? slides.filter((slide): slide is PresentationSlide => typeof (slide as PresentationSlide)?.title === 'string') : [];
+		const valid = Array.isArray(slides) && slides.every(slide => typeof (slide as PresentationSlide)?.title === 'string');
+		return valid ? (slides as PresentationSlide[]) : [];
 	} catch {
 		return [];
 	}
