@@ -3,18 +3,18 @@ import {MatButton, MatIconButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
-import {Subscription, catchError, from, map, mergeMap, of} from 'rxjs';
+import {Subscription, catchError, map, of} from 'rxjs';
 import {Artifact, presentationSlides} from '../../../shared/model/artifact';
 import {ArtifactsStore} from '../artifacts.store';
 
-/** Aperçus chargés en parallèle (rendus par le backend). */
+/** Aperçus chargés en parallèle (rendus par le backend) ; la diapositive choisie passe devant. */
 export const SLIDE_CONCURRENCY = 3;
 
 /**
  * Visionneuse d'une présentation (F24b) dans le panneau « Artefacts » : aperçu PNG de la diapositive courante,
  * miniatures, navigation (boutons, flèches du clavier), notes de l'orateur et « Demander à ZIA » sur la diapositive.
- * Les aperçus sont chargés par `HttpClient` (jeton) puis affichés en URL `blob:` ; à chaque version, les anciens restent
- * affichés jusqu'à l'arrivée des nouveaux.
+ * Les aperçus sont chargés par `HttpClient` (jeton) puis affichés en URL `blob:`, la diapositive courante d'abord ; à
+ * chaque version, les anciens restent affichés jusqu'à l'arrivée des nouveaux.
  */
 @Component({
 	selector: 'zco-presentation-viewer',
@@ -38,7 +38,9 @@ export class PresentationViewerComponent {
 	readonly images = signal<ReadonlyMap<number, string | null>>(new Map());
 	private readonly store = inject(ArtifactsStore);
 	private readonly translate = inject(TranslateService);
-	private loading?: Subscription;
+	/** Aperçus à charger, dans l'ordre, et requêtes en cours par indice. */
+	private queue: number[] = [];
+	private readonly inFlight = new Map<number, Subscription>();
 	private shownId?: string;
 
 	constructor() {
@@ -66,7 +68,10 @@ export class PresentationViewerComponent {
 	}
 
 	go(index: number): void {
-		if (index >= 0 && index < this.slides().length) this.index.set(index);
+		if (index < 0 || index >= this.slides().length) return;
+		this.index.set(index);
+		// Aperçu choisi pas encore demandé : sans attendre une place libre.
+		if (this.queue.includes(index)) this.fetch(index);
 	}
 
 	/** Recharge les aperçus de la version affichée. */
@@ -85,34 +90,51 @@ export class PresentationViewerComponent {
 		this.asked.emit(`${prompt}\n\n`);
 	}
 
-	/** Diapositive courante d'abord, puis les autres dans l'ordre. */
 	private load(): void {
-		this.loading?.unsubscribe();
-		const id = this.artifact().id;
-		const count = this.slides().length;
-		const first = this.index();
-		const order = Array.from({length: count}, (_, index) => index).sort((a, b) => Number(b === first) - Number(a === first));
-		this.loading = from(order)
+		this.cancel();
+		this.queue = Array.from({length: this.slides().length}, (_, index) => index);
+		this.fill();
+	}
+
+	/** Diapositive courante d'abord, puis les autres dans l'ordre. */
+	private fill(): void {
+		while (this.inFlight.size < SLIDE_CONCURRENCY && this.queue.length) {
+			this.fetch(this.queue.includes(this.index()) ? this.index() : this.queue[0]);
+		}
+	}
+
+	private fetch(index: number): void {
+		this.queue = this.queue.filter(queued => queued !== index);
+		let done = false;
+		const request = this.store
+			.slide(this.artifact().id, index + 1)
 			.pipe(
-				mergeMap(
-					index =>
-						this.store.slide(id, index + 1).pipe(
-							map(blob => ({index, url: URL.createObjectURL(blob)})),
-							catchError(() => of({index, url: null}))
-						),
-					SLIDE_CONCURRENCY
-				)
+				map(blob => URL.createObjectURL(blob)),
+				catchError(() => of(null))
 			)
-			.subscribe(({index, url}) =>
-				this.images.update(images => {
-					revoke(images.get(index));
-					return new Map(images).set(index, url);
-				})
-			);
+			.subscribe({
+				next: url =>
+					this.images.update(images => {
+						revoke(images.get(index));
+						return new Map(images).set(index, url);
+					}),
+				complete: () => {
+					done = true;
+					this.inFlight.delete(index);
+					this.fill();
+				}
+			});
+		if (!done) this.inFlight.set(index, request);
+	}
+
+	private cancel(): void {
+		this.inFlight.forEach(request => request.unsubscribe());
+		this.inFlight.clear();
+		this.queue = [];
 	}
 
 	private release(): void {
-		this.loading?.unsubscribe();
+		this.cancel();
 		this.images().forEach(url => revoke(url));
 		this.images.set(new Map());
 	}

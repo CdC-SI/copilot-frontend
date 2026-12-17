@@ -43,6 +43,21 @@
 				}
 			</div>
 		}
+		<!-- Texte de la diapositive pour les lecteurs d'écran (l'aperçu n'en porte que le titre). -->
+		<figcaption class="cdk-visually-hidden">
+			@if (slide.subtitle) {
+				<p>{{ slide.subtitle }}</p>
+			}
+			@for (column of [slide.bullets, slide.secondColumn]; track $index) {
+				@if (column?.length) {
+					<ul>
+						@for (bullet of column; track $index) {
+							<li>{{ bullet.trim() }}</li>
+						}
+					</ul>
+				}
+			}
+		</figcaption>
 	</figure>
 
 	@if (slide.notes) {

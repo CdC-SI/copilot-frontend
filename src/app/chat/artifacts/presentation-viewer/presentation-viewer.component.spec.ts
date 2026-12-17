@@ -89,20 +89,39 @@ describe('PresentationViewerComponent', () => {
 		expect(currentImage()).toBe('blob:1');
 	});
 
-	it('charge la diapositive courante en premier, quelques aperçus à la fois', () => {
+	it('charge quelques aperçus à la fois, la diapositive choisie en premier', () => {
 		const pending = new Map<number, Subject<Blob>>();
 		store.slide.mockImplementation((_: string, number: number) => {
 			const subject = new Subject<Blob>();
 			pending.set(number, subject);
 			return subject;
 		});
-		show(aDeck(['A', 'B', 'C', 'D', 'E'], {id: 'p2'}));
+		const requested = (): number[] => store.slide.mock.calls.slice(3).map(([, number]) => number as number);
+		const answer = (number: number): void => {
+			pending.get(number).next(new Blob(['png']));
+			pending.get(number).complete();
+			fixture.detectChanges();
+		};
+		show(aDeck(['A', 'B', 'C', 'D', 'E', 'F'], {id: 'p2'}));
+		expect(requested()).toHaveLength(SLIDE_CONCURRENCY);
 		expect(query('.slides-current')?.textContent).toContain('artifacts.slides.loading');
+
+		(element().querySelectorAll('.slides-thumbnail')[4] as HTMLButtonElement).click();
+		fixture.detectChanges();
+		expect(requested()).toEqual([1, 2, 3, 5]);
+		answer(5);
+		expect(query('.slides-current img')?.getAttribute('src')).toMatch(/^blob:/);
+		click('.slides-previous');
+		answer(1);
+		expect(requested()).toEqual([1, 2, 3, 5, 4]);
+		answer(4);
 		click('.slides-next');
+		expect(requested()).toEqual([1, 2, 3, 5, 4, 6]);
 
-		show(aDeck(['A', 'B', 'C', 'D', 'E'], {id: 'p2', updatedAt: '2026-12-14T10:00:00Z'}));
-
-		expect(store.slide.mock.calls.slice(-SLIDE_CONCURRENCY).map(([, number]) => number as number)).toEqual([2, 1, 3]);
+		show(aDeck(['A', 'B', 'C', 'D', 'E', 'F'], {id: 'p2', updatedAt: '2026-12-14T10:00:00Z'}));
+		expect(requested().slice(-SLIDE_CONCURRENCY)).toEqual([5, 1, 2]);
+		expect(pending.get(2).observed).toBe(true);
+		expect(pending.get(3).observed).toBe(false);
 	});
 
 	it('signale un aperçu en échec et le recharge', () => {
@@ -138,6 +157,18 @@ describe('PresentationViewerComponent', () => {
 
 		fixture.destroy();
 		expect(revoked).toEqual(['blob:1', 'blob:2', 'blob:3', 'blob:4']);
+	});
+
+	it('décrit le texte de la diapositive aux lecteurs d’écran', () => {
+		show(
+			aDeck([], {
+				content: JSON.stringify({slides: [{layout: 'two_columns', title: 'Choix', subtitle: 'Options', bullets: ['Un', '  Détail'], secondColumn: ['Deux']}]})
+			})
+		);
+
+		const caption = query('.slides-current figcaption');
+		expect(caption?.querySelector('p')?.textContent).toBe('Options');
+		expect(Array.from(caption.querySelectorAll('li'), item => item.textContent)).toEqual(['Un', 'Détail', 'Deux']);
 	});
 
 	it('prépare une question sur la diapositive courante', () => {
