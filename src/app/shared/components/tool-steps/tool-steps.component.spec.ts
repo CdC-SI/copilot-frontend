@@ -2,7 +2,7 @@ import {Component, input, output} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatIcon} from '@angular/material/icon';
 import {provideTranslateService} from '@ngx-translate/core';
-import {ToolApprovalDecision, ToolApprovalRequest, ToolStep} from '../../model/tool-step';
+import {ToolApprovalChoice, ToolApprovalRequest, ToolStep} from '../../model/tool-step';
 import {ToolApprovalCardComponent} from './tool-approval-card/tool-approval-card.component';
 import {ToolStepsComponent} from './tool-steps.component';
 
@@ -14,7 +14,7 @@ class MatIconStubComponent {
 @Component({selector: 'zco-tool-approval-card', template: '{{ step().id }}'})
 class ToolApprovalCardStubComponent {
 	readonly step = input.required<ToolStep>();
-	readonly decided = output<ToolApprovalDecision>();
+	readonly decided = output<ToolApprovalChoice>();
 }
 
 describe('ToolStepsComponent', () => {
@@ -132,9 +132,13 @@ describe('ToolStepsComponent', () => {
 
 		const card = fixture.debugElement.query(d => d.componentInstance instanceof ToolApprovalCardStubComponent)
 			.componentInstance as ToolApprovalCardStubComponent;
-		card.decided.emit('APPROVE');
+		card.decided.emit({decision: 'APPROVE'});
+		card.decided.emit({decision: 'APPROVE', arguments: {subject: 'Objet'}});
 
-		expect(decisions).toEqual([{stepId: 's1', decision: 'APPROVE'}]);
+		expect(decisions).toEqual([
+			{stepId: 's1', decision: 'APPROVE'},
+			{stepId: 's1', decision: 'APPROVE', arguments: {subject: 'Objet'}}
+		]);
 
 		render([step('s1', {status: 'ok', approval}), step('s2')], false);
 		expect(el().querySelector('zco-tool-approval-card')).toBeNull();

@@ -1,0 +1,68 @@
+<h2 mat-dialog-title>{{ "mail.address.title" | translate }}</h2>
+
+<mat-dialog-content class="mail-address-content">
+	@switch (step()) {
+		@case ("loading") {
+			<p role="status">{{ "mail.address.loading" | translate }}</p>
+		}
+		@case ("verified") {
+			@if (justVerified()) {
+				<p class="mail-address-success" role="status">{{ "mail.address.verified.success" | translate }}</p>
+			}
+			<p>{{ "mail.address.verified.text" | translate }}</p>
+			<p class="mail-address-current">{{ status()?.email }}</p>
+		}
+		@case ("address") {
+			<p>{{ "mail.address.intro" | translate }}</p>
+			@if (status()?.verified) {
+				<p class="mail-address-warning">{{ "mail.address.replace.warning" | translate }}</p>
+			}
+			<mat-form-field appearance="outline" class="mail-address-field">
+				<mat-label>{{ "mail.address.email" | translate }}</mat-label>
+				<input #emailInput matInput type="email" autocomplete="email" [formControl]="email" (keydown.enter)="sendCode()" />
+				@if (email.hasError("required")) {
+					<mat-error>{{ "mail.address.email.required" | translate }}</mat-error>
+				} @else if (email.hasError("pattern")) {
+					<mat-error>{{ "mail.address.email.invalid" | translate }}</mat-error>
+				}
+			</mat-form-field>
+		}
+		@case ("code") {
+			<p>{{ "mail.address.code.sent" | translate: { email: status()?.email } }}</p>
+			<mat-form-field appearance="outline" class="mail-address-field">
+				<mat-label>{{ "mail.address.code" | translate }}</mat-label>
+				<input #codeInput matInput inputmode="numeric" autocomplete="one-time-code" maxlength="6" [formControl]="code" (keydown.enter)="verify()" />
+				<mat-hint>{{ "mail.address.code.hint" | translate }}</mat-hint>
+				@if (code.invalid) {
+					<mat-error>{{ "mail.address.code.invalid" | translate }}</mat-error>
+				}
+			</mat-form-field>
+			@if (resent()) {
+				<p class="mail-address-success" role="status">{{ "mail.address.code.resent" | translate }}</p>
+			}
+		}
+	}
+	@if (errorKey(); as key) {
+		<p class="mail-address-error" role="alert">{{ key | translate }}</p>
+	}
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="mail-address-actions">
+	@switch (step()) {
+		@case ("error") {
+			<button type="button" mat-button obButton="secondary" (click)="load()">{{ "mail.address.retry" | translate }}</button>
+		}
+		@case ("verified") {
+			<button type="button" mat-button obButton="secondary" (click)="changeAddress()">{{ "mail.address.change" | translate }}</button>
+		}
+		@case ("address") {
+			<button type="button" mat-button obButton="primary" [disabled]="busy()" (click)="sendCode()">{{ "mail.address.send-code" | translate }}</button>
+		}
+		@case ("code") {
+			<button type="button" mat-button obButton="secondary" [disabled]="busy()" (click)="changeAddress()">{{ "mail.address.change" | translate }}</button>
+			<button type="button" mat-button obButton="secondary" [disabled]="busy()" (click)="resend()">{{ "mail.address.resend" | translate }}</button>
+			<button type="button" mat-button obButton="primary" [disabled]="busy()" (click)="verify()">{{ "mail.address.verify" | translate }}</button>
+		}
+	}
+	<button type="button" mat-button obButton="secondary" mat-dialog-close>{{ "close" | translate }}</button>
+</mat-dialog-actions>

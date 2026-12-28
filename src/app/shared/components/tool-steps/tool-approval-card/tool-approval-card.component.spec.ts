@@ -1,5 +1,8 @@
-import {TestBed} from '@angular/core/testing';
-import {ToolApprovalDecision, ToolStep, ToolStepStatus} from '../../../model/tool-step';
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {provideTranslateService} from '@ngx-translate/core';
+import {provideTestIcons} from '../../../../../testing/shared-components';
+import {SEND_EMAIL_TOOL} from '../../../model/mail-draft';
+import {ToolApproval, ToolApprovalDecision, ToolStep, ToolStepStatus} from '../../../model/tool-step';
 import {ToolApprovalCardComponent} from './tool-approval-card.component';
 
 describe('ToolApprovalCardComponent', () => {
@@ -55,7 +58,7 @@ describe('ToolApprovalCardComponent', () => {
 		fixture.componentInstance.decide('REJECT');
 
 		expect(decided).toHaveBeenCalledTimes(1);
-		expect(decided).toHaveBeenCalledWith('APPROVE');
+		expect(decided).toHaveBeenCalledWith({decision: 'APPROVE'});
 		expect(fixture.componentInstance.state()).toBe('sending');
 	});
 
@@ -105,5 +108,105 @@ describe('ToolApprovalCardComponent', () => {
 			{key: 'externalId', value: 'doc-42'},
 			{key: 'fromPage', value: '3'}
 		]);
+	});
+});
+
+describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
+	let fixture: ComponentFixture<ToolApprovalCardComponent>;
+	let decided: jest.Mock;
+	const args = {to: ['anna.muster@zas.admin.ch'], subject: 'Rente AVS', body: 'Bonjour', attachments: [{filename: 'decision.pdf'}]};
+	const step = (patch: Partial<ToolApproval> = {}, name = SEND_EMAIL_TOOL): ToolStep => ({
+		id: 't1',
+		name,
+		arguments: args,
+		status: 'awaiting_approval',
+		approval: {approvalId: 'ap1', expiresAt: '2099-01-01T00:00:00Z', editable: true, conversationGrantAllowed: true, ...patch}
+	});
+	const el = (): HTMLElement => fixture.nativeElement;
+	const buttons = (): HTMLButtonElement[] => Array.from(el().querySelectorAll<HTMLButtonElement>('.tool-approval-actions button'));
+	const subject = (): HTMLInputElement => el().querySelector<HTMLInputElement>('zco-mail-draft-editor input[required]');
+	const render = (value: ToolStep): void => {
+		fixture.componentRef.setInput('step', value);
+		fixture.detectChanges();
+	};
+
+	beforeEach(() => {
+		TestBed.configureTestingModule({imports: [ToolApprovalCardComponent], providers: [provideTranslateService(), provideTestIcons()]});
+		fixture = TestBed.createComponent(ToolApprovalCardComponent);
+		decided = jest.fn();
+		fixture.componentInstance.decided.subscribe(decided);
+	});
+
+	it('affiche l’éditeur, sans autorisation pour la conversation, et envoie le brouillon modifié', () => {
+		render(step());
+		expect(el().querySelector('.tool-approval-args')).toBeNull();
+		expect(buttons().map(button => button.textContent.trim())).toEqual(['chat.tools.mail.cancel', 'chat.tools.mail.send']);
+
+		subject().value = 'Rente AVS : décision';
+		subject().dispatchEvent(new Event('input'));
+		fixture.detectChanges();
+		buttons()[1].click();
+
+		expect(decided).toHaveBeenCalledWith({
+			decision: 'APPROVE',
+			arguments: {...args, cc: [], subject: 'Rente AVS : décision'}
+		});
+	});
+
+	it('ignore les valeurs absentes ou mal typées des arguments', () => {
+		const attachments = [{artifactId: 'a1', format: 'pdf'}, {artifactId: 'a2'}, null, 'x.pdf'];
+		render({...step(), arguments: {to: ['a@zas.admin.ch', 3], cc: 'b@zas.admin.ch', subject: 7, attachments}});
+
+		expect(fixture.componentInstance['mailDraft']()).toEqual({
+			to: ['a@zas.admin.ch'],
+			cc: [],
+			subject: '',
+			body: '',
+			attachments: [{artifactId: 'a1', format: 'pdf'}]
+		});
+		expect(buttons()[1].disabled).toBe(true);
+	});
+
+	it('Annuler refuse l’envoi', () => {
+		render(step());
+		buttons()[0].click();
+		expect(decided).toHaveBeenCalledWith({decision: 'REJECT'});
+	});
+
+	it('désactive Envoyer tant que le brouillon est invalide', () => {
+		render(step());
+		subject().value = '';
+		subject().dispatchEvent(new Event('input'));
+		fixture.detectChanges();
+
+		expect(buttons()[1].disabled).toBe(true);
+		fixture.componentInstance.send();
+		expect(decided).not.toHaveBeenCalled();
+	});
+
+	it('conserve les modifications quand l’étape change sans nouveaux arguments, puis masque l’éditeur une fois décidé', () => {
+		const value = step();
+		render(value);
+		subject().value = 'Modifié';
+		subject().dispatchEvent(new Event('input'));
+
+		render({...value, approval: {...value.approval, decision: 'APPROVE', sending: true}});
+		expect(subject().value).toBe('Modifié');
+		expect(subject().disabled).toBe(true);
+		expect(buttons().every(button => button.disabled)).toBe(true);
+
+		render({...value, status: 'ok'});
+		expect(el().querySelector('zco-mail-draft-editor')).toBeNull();
+		expect(el().querySelector('.tool-approval-outcome').textContent).toBe('chat.tools.approval.outcome.approved');
+	});
+
+	it.each([
+		['un autre outil', step({}, 'get_attachment_content')],
+		['une approbation non modifiable', step({editable: false})]
+	])('affiche la carte habituelle pour %s', (_, value) => {
+		render(value);
+		expect(el().querySelector('zco-mail-draft-editor')).toBeNull();
+		expect(el().querySelector('.tool-approval-args')).not.toBeNull();
+		expect(buttons()).toHaveLength(3);
 	});
 });

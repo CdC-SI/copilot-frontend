@@ -163,8 +163,8 @@ export class ChatStore {
 		this.generation.stop();
 	}
 
-	decideToolApproval(answer: ChatMessage, {stepId, decision}: ToolApprovalRequest): void {
-		this.generation.decideToolApproval(this.currentConversation()?.conversationId, answer.clientId, stepId, decision);
+	decideToolApproval(answer: ChatMessage, {stepId, decision, arguments: args}: ToolApprovalRequest): void {
+		this.generation.decideToolApproval(this.currentConversation()?.conversationId, answer.clientId, stepId, decision, args);
 	}
 
 	isReplayable(message: ChatMessage): boolean {

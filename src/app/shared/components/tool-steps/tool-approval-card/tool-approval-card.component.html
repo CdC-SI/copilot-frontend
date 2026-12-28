@@ -7,54 +7,71 @@
 			<span class="tool-approval-countdown" aria-live="off">{{ "chat.tools.approval.expires-in" | translate: { seconds: secondsLeft() } }}</span>
 		}
 	</div>
-	<p class="tool-approval-text">{{ "chat.tools.approval.text" | translate: { tool: toolLabel } }}</p>
-	@if (args().length) {
-		<dl class="tool-approval-args" [attr.aria-label]="'chat.tools.arguments' | translate">
-			@for (arg of args(); track arg.key) {
-				<div class="tool-approval-arg">
-					<dt>{{ arg.key }}</dt>
-					<dd>{{ arg.value }}</dd>
-				</div>
-			}
-		</dl>
+	@if (editable()) {
+		@if (state() === "pending" || state() === "sending") {
+			<p class="tool-approval-text">{{ "chat.tools.mail.text" | translate }}</p>
+			<zco-mail-draft-editor [draft]="mailDraft()" [disabled]="state() === 'sending'" />
+		}
+	} @else {
+		<p class="tool-approval-text">{{ "chat.tools.approval.text" | translate: { tool: toolLabel } }}</p>
+		@if (args().length) {
+			<dl class="tool-approval-args" [attr.aria-label]="'chat.tools.arguments' | translate">
+				@for (arg of args(); track arg.key) {
+					<div class="tool-approval-arg">
+						<dt>{{ arg.key }}</dt>
+						<dd>{{ arg.value }}</dd>
+					</div>
+				}
+			</dl>
+		}
 	}
 	@if (state() === "pending" || state() === "sending") {
 		<div class="tool-approval-actions">
 			@if (state() === "sending") {
 				<span class="tool-approval-sending">{{ "chat.tools.approval.sending" | translate }}</span>
 			}
-			<button
-				type="button"
-				mat-button
-				obButton="secondary"
-				[disabled]="state() === 'sending'"
-				(click)="decide('REJECT')"
-				[attr.aria-label]="'chat.tools.approval.reject.aria' | translate: { tool: toolLabel }"
-			>
-				{{ "chat.tools.approval.reject" | translate }}
-			</button>
-			@if (conversationGrantAllowed()) {
+			@if (editable()) {
+				<button type="button" mat-button obButton="secondary" [disabled]="state() === 'sending'" (click)="decide('REJECT')">
+					{{ "chat.tools.mail.cancel" | translate }}
+				</button>
+				<button type="button" mat-button obButton="primary" [disabled]="state() === 'sending' || !editor()?.valid()" (click)="send()">
+					<mat-icon svgIcon="send" />
+					{{ "chat.tools.mail.send" | translate }}
+				</button>
+			} @else {
 				<button
 					type="button"
 					mat-button
 					obButton="secondary"
 					[disabled]="state() === 'sending'"
-					(click)="decide('APPROVE_FOR_CONVERSATION')"
-					[attr.aria-label]="'chat.tools.approval.approve-for-conversation.aria' | translate: { tool: toolLabel }"
+					(click)="decide('REJECT')"
+					[attr.aria-label]="'chat.tools.approval.reject.aria' | translate: { tool: toolLabel }"
 				>
-					{{ "chat.tools.approval.approve-for-conversation" | translate }}
+					{{ "chat.tools.approval.reject" | translate }}
+				</button>
+				@if (conversationGrantAllowed()) {
+					<button
+						type="button"
+						mat-button
+						obButton="secondary"
+						[disabled]="state() === 'sending'"
+						(click)="decide('APPROVE_FOR_CONVERSATION')"
+						[attr.aria-label]="'chat.tools.approval.approve-for-conversation.aria' | translate: { tool: toolLabel }"
+					>
+						{{ "chat.tools.approval.approve-for-conversation" | translate }}
+					</button>
+				}
+				<button
+					type="button"
+					mat-button
+					obButton="primary"
+					[disabled]="state() === 'sending'"
+					(click)="decide('APPROVE')"
+					[attr.aria-label]="'chat.tools.approval.approve.aria' | translate: { tool: toolLabel }"
+				>
+					{{ "chat.tools.approval.approve" | translate }}
 				</button>
 			}
-			<button
-				type="button"
-				mat-button
-				obButton="primary"
-				[disabled]="state() === 'sending'"
-				(click)="decide('APPROVE')"
-				[attr.aria-label]="'chat.tools.approval.approve.aria' | translate: { tool: toolLabel }"
-			>
-				{{ "chat.tools.approval.approve" | translate }}
-			</button>
 		</div>
 	} @else {
 		<p class="tool-approval-outcome" role="status">{{ outcomeKey() | translate }}</p>

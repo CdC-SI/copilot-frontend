@@ -36,6 +36,17 @@
 	font: inherit;
 }
 
+.mail-address-button {
+	display: inline-flex;
+	margin-right: 16px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	vertical-align: text-bottom;
+	cursor: pointer;
+}
+
 .icon-status-button {
 	display: inline-flex;
 	vertical-align: text-bottom;

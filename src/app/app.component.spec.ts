@@ -6,6 +6,7 @@ import {aUser} from '../testing/fixtures';
 import {AppComponent} from './app.component';
 import {LegalDocumentDialogComponent} from './shared/components/legal-document-dialog/legal-document-dialog.component';
 import {SignUpComponent} from './shared/components/sign-up/sign-up.component';
+import {UserMailDialogComponent} from './shared/components/user-mail-dialog/user-mail-dialog.component';
 import {SettingsType} from './shared/model/settings';
 import {IUser, UserStatus} from './shared/model/user';
 import {AuthenticationServiceV2} from './shared/services/auth.service';
@@ -26,6 +27,7 @@ describe('AppComponent', () => {
 		$authenticatedUser: user$,
 		hasAdminRole: () => !!user$.value?.roles.includes('ADMIN' as never),
 		hasTranslatorRole: () => !!user$.value?.roles.some(role => ['ADMIN', 'TRANSLATOR'].includes(role)),
+		isRegistered: () => user$.value?.status === UserStatus.ACTIVE,
 		userStatus: () => user$.value?.status ?? null,
 		displayName: () => (user$.value ? `${user$.value.firstName} ${user$.value.lastName}` : '')
 	});
@@ -165,6 +167,22 @@ describe('AppComponent', () => {
 		expect(dialog.open).toHaveBeenNthCalledWith(1, component.userNotRegisteredDialog);
 		expect(dialog.open).toHaveBeenNthCalledWith(2, component.johnDoeInfoDialog);
 		expect(dialog.open).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([
+		['un invité', null, false],
+		['un utilisateur actif sans envoi d’e-mails', {features: ['DOSSIER']}, false],
+		['un utilisateur actif sans fonctions', {}, false],
+		['un utilisateur en attente avec envoi d’e-mails', {status: UserStatus.PENDING_ACTIVATION, features: ['MAIL']}, false],
+		['un utilisateur actif avec envoi d’e-mails', {features: ['DOSSIER', 'MAIL']}, true]
+	])('« Mon adresse e-mail » pour %s', (_label, user, expected) => {
+		as(user);
+		expect(component.canUseMail()).toBe(expected);
+	});
+
+	it('ouvre le dialogue « Mon adresse e-mail »', () => {
+		component.openMailDialog();
+		expect(dialog.open).toHaveBeenCalledWith(UserMailDialogComponent);
 	});
 
 	it('ouvre les documents juridiques sur l’onglet demandé', () => {

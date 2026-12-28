@@ -171,6 +171,67 @@ test.describe('Approbation d’un outil', () => {
 		await expect(card.getByRole('status')).toHaveText('Demande expirée ou déjà traitée');
 		expect(backend.approvalDecisions).toHaveLength(1);
 	});
+
+	test('envoi d’un e-mail : le brouillon est modifiable et envoyé avec la décision', async ({page, backend}) => {
+		const stream = await backend.manualStream();
+		const chat = new ChatPage(page);
+		await chat.open();
+		await chat.ask('Envoie le résumé à Anna');
+
+		const draft = {to: ['anna.muster@zas.admin.ch'], subject: 'Rente AVS', body: 'Bonjour,\n\nVoici le résumé.', attachments: [{filename: 'decision.pdf'}]};
+		await stream.send(streamEvents.start(), streamEvents.approvalRequired('t1', 'ap-6', 'send_email', draft, {editable: true}));
+		const steps = chat.toolSteps(chat.answers.last());
+		await expect(steps.getByRole('listitem')).toContainText('Envoi d’un e-mail');
+		const card = steps.getByRole('region', {name: 'Autorisation requise'});
+		await expect(card).toContainText('L’assistant a préparé cet e-mail.');
+		await expect(card.getByRole('button', {name: /Autoriser/})).toHaveCount(0);
+		const send = card.getByRole('button', {name: 'Envoyer'});
+
+		const to = card.getByRole('textbox', {name: 'À', exact: true});
+		const cc = card.getByRole('textbox', {name: 'Cc', exact: true});
+		await to.fill('pas-une-adresse');
+		await to.press('Enter');
+		await expect(card.getByRole('alert')).toHaveText('Adresse e-mail invalide : pas-une-adresse');
+		await to.fill('');
+		await cc.fill('b@zas.admin.ch');
+		await cc.press('Enter');
+		await card.getByRole('button', {name: 'Retirer decision.pdf'}).click();
+		const subject = card.getByRole('textbox', {name: 'Objet'});
+		await subject.fill('');
+		await expect(send).toBeDisabled();
+		await subject.fill('Rente AVS : décision');
+		await send.click();
+
+		await expect(card.getByRole('status')).toHaveText('Autorisé');
+		const [{conversationId}] = await stream.requests();
+		expect(backend.approvalDecisions).toEqual([
+			{
+				conversationId,
+				approvalId: 'ap-6',
+				decision: 'APPROVE',
+				arguments: {...draft, cc: ['b@zas.admin.ch'], subject: 'Rente AVS : décision', attachments: []}
+			}
+		]);
+
+		await stream.send(streamEvents.toolResult('t1', 'send_email'));
+		await expect(steps.getByRole('listitem')).toContainText('terminé');
+	});
+
+	test('envoi d’un e-mail : Annuler refuse l’envoi', async ({page, backend}) => {
+		const stream = await backend.manualStream();
+		const chat = new ChatPage(page);
+		await chat.open();
+		await chat.ask('Envoie le résumé à Anna');
+
+		const draft = {to: ['anna.muster@zas.admin.ch'], subject: 'Rente AVS', body: 'Bonjour'};
+		await stream.send(streamEvents.start(), streamEvents.approvalRequired('t1', 'ap-7', 'send_email', draft, {editable: true}));
+		const card = chat.toolSteps(chat.answers.last()).getByRole('region', {name: 'Autorisation requise'});
+		await card.getByRole('button', {name: 'Annuler'}).click();
+
+		await expect(card.getByRole('status')).toHaveText('Refusé');
+		expect(backend.approvalDecisions).toEqual([expect.objectContaining({approvalId: 'ap-7', decision: 'REJECT'})]);
+		expect(backend.approvalDecisions[0].arguments).toBeUndefined();
+	});
 });
 
 // Les routes du chat et des sources sont toutes simulées : aucune requête de ce type ne doit tomber dans le filet générique.

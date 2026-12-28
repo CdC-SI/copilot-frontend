@@ -143,9 +143,17 @@ describe('ChatStreamProcessorService', () => {
 			type: 'tool_result',
 			data: {id, name: 'get_documents', status, durationMs: 120, documentCount: 2}
 		});
-		const approval = (id: string, conversationGrantAllowed?: boolean): ChatStreamEvent => ({
+		const approval = (id: string, conversationGrantAllowed?: boolean, editable?: boolean): ChatStreamEvent => ({
 			type: 'approval_required',
-			data: {id, approvalId: 'ap-1', name: 'get_attachment_content', arguments: {attachmentId: 7}, expiresAt: '2026-01-01T10:00:00Z', conversationGrantAllowed}
+			data: {
+				id,
+				approvalId: 'ap-1',
+				name: 'get_attachment_content',
+				arguments: {attachmentId: 7},
+				expiresAt: '2026-01-01T10:00:00Z',
+				conversationGrantAllowed,
+				editable
+			}
 		});
 
 		it('ajoute une étape en cours à tool_call puis la termine à tool_result de même id', () => {
@@ -165,13 +173,18 @@ describe('ChatStreamProcessorService', () => {
 			expect(message.toolSteps[0].approval.conversationGrantAllowed).toBe(true);
 		});
 
+		it('indique si les arguments sont modifiables (brouillon d’e-mail)', () => {
+			feed(approval('t1', false, true), approval('t2'));
+			expect(message.toolSteps.map(step => step.approval.editable)).toEqual([true, false]);
+		});
+
 		it('suspend l’étape à approval_required et conserve l’approbation après le résultat', () => {
 			feed(toolCall('t1', 'get_attachment_content'), approval('t1'));
 			expect(message.toolSteps[0]).toMatchObject({
 				status: 'awaiting_approval',
 				name: 'get_attachment_content',
 				arguments: {attachmentId: 7},
-				approval: {approvalId: 'ap-1', expiresAt: '2026-01-01T10:00:00Z', conversationGrantAllowed: false}
+				approval: {approvalId: 'ap-1', expiresAt: '2026-01-01T10:00:00Z', conversationGrantAllowed: false, editable: false}
 			});
 
 			feed(toolResult('t1', 'expired'));

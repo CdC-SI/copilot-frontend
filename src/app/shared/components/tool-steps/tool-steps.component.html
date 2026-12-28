@@ -40,7 +40,7 @@
 	}
 	<div aria-live="polite">
 		@for (step of approvals(); track step.id) {
-			<zco-tool-approval-card [step]="step" (decided)="approvalDecided.emit({ stepId: step.id, decision: $event })" />
+			<zco-tool-approval-card [step]="step" (decided)="decide(step, $event)" />
 		}
 	</div>
 </div>

@@ -1,0 +1,59 @@
+@for (field of recipientFields; track field) {
+	@let list = field === "to" ? to() : cc();
+	@let label = (field === "to" ? "chat.tools.mail.to" : "chat.tools.mail.cc") | translate;
+	<mat-form-field class="recipients" subscriptSizing="dynamic">
+		<mat-label>{{ label }}</mat-label>
+		<mat-chip-grid #grid [attr.aria-label]="label" [disabled]="disabled()">
+			@for (address of list; track $index) {
+				<mat-chip-row [class.invalid]="!isEmailAddress(address)" (removed)="remove(field, $index)">
+					{{ address }}
+					<button matChipRemove type="button" [attr.aria-label]="'chat.tools.mail.remove' | translate: { value: address }">
+						<mat-icon svgIcon="xmark" />
+					</button>
+				</mat-chip-row>
+			}
+			<input
+				[id]="idPrefix + '-' + field"
+				[matChipInputFor]="grid"
+				[matChipInputSeparatorKeyCodes]="separators"
+				[matChipInputAddOnBlur]="true"
+				[attr.aria-describedby]="idPrefix + '-' + field + '-hint'"
+				(matChipInputTokenEnd)="add(field, $event)"
+				(input)="clearRejected(field)"
+				autocomplete="off"
+			/>
+		</mat-chip-grid>
+		<mat-hint [id]="idPrefix + '-' + field + '-hint'">{{ "chat.tools.mail.add-hint" | translate }}</mat-hint>
+	</mat-form-field>
+	@let refused = rejected()[field];
+	@let wrong = invalid()[field];
+	@if (refused || wrong.length) {
+		<p class="error" role="alert">{{ "chat.tools.mail.invalid" | translate: { addresses: refused || wrong.join(", ") } }}</p>
+	}
+}
+<mat-form-field subscriptSizing="dynamic">
+	<mat-label>{{ "chat.tools.mail.subject" | translate }}</mat-label>
+	<input matInput required [value]="subject()" [disabled]="disabled()" (input)="setSubject($event)" />
+</mat-form-field>
+<mat-form-field subscriptSizing="dynamic">
+	<mat-label>{{ "chat.tools.mail.body" | translate }}</mat-label>
+	<textarea matInput required rows="10" [value]="body()" [disabled]="disabled()" (input)="setBody($event)"></textarea>
+</mat-form-field>
+@if (attachments().length) {
+	@let attachmentsLabel = "chat.tools.mail.attachments" | translate;
+	<div class="attachments">
+		<span class="attachments-label" aria-hidden="true">{{ attachmentsLabel }}</span>
+		<mat-chip-set [attr.aria-label]="attachmentsLabel">
+			@for (attachment of attachments(); track $index) {
+				@let name = attachmentLabel(attachment);
+				<mat-chip [disabled]="disabled()" (removed)="removeAttachment($index)">
+					<mat-icon matChipAvatar svgIcon="attachment" />
+					{{ name }}
+					<button matChipRemove type="button" [attr.aria-label]="'chat.tools.mail.remove' | translate: { value: name }">
+						<mat-icon svgIcon="xmark" />
+					</button>
+				</mat-chip>
+			}
+		</mat-chip-set>
+	</div>
+}

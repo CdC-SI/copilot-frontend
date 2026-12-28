@@ -1,25 +1,30 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, NgZone, computed, inject, input, output, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, NgZone, computed, inject, input, output, signal, viewChild} from '@angular/core';
 import {MatButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ObButtonDirective} from '@oblique/oblique';
-import {ToolApprovalDecision, ToolStep, formatToolArguments, isToolStepPending, toolLabelKey} from '../../../model/tool-step';
+import {SEND_EMAIL_TOOL, toMailDraft} from '../../../model/mail-draft';
+import {ToolApprovalChoice, ToolApprovalDecision, ToolStep, formatToolArguments, isToolStepPending, toolLabelKey} from '../../../model/tool-step';
+import {MailDraftEditorComponent} from '../mail-draft-editor/mail-draft-editor.component';
 
 export type ToolApprovalState = 'pending' | 'sending' | 'approved' | 'rejected' | 'expired' | 'unavailable' | 'cancelled';
 
 let nextCardId = 0;
 
-/** Carte d'approbation d'un appel d'outil : arguments, compte à rebours, Autoriser (une fois ou pour la conversation) / Refuser, puis état final. */
+/**
+ * Carte d'approbation d'un appel d'outil : arguments, compte à rebours, Autoriser (une fois ou pour la conversation) / Refuser, puis état final.
+ * Approbation modifiable de `send_email` (F25c) : brouillon d'e-mail modifiable, Envoyer (avec le brouillon modifié) / Annuler.
+ */
 @Component({
 	selector: 'zco-tool-approval-card',
 	templateUrl: './tool-approval-card.component.html',
 	styleUrl: './tool-approval-card.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [MatButton, ObButtonDirective, MatIcon, TranslatePipe]
+	imports: [MatButton, ObButtonDirective, MatIcon, TranslatePipe, MailDraftEditorComponent]
 })
 export class ToolApprovalCardComponent {
 	readonly step = input.required<ToolStep>();
-	readonly decided = output<ToolApprovalDecision>();
+	readonly decided = output<ToolApprovalChoice>();
 	readonly titleId = `tool-approval-title-${nextCardId++}`;
 	readonly labelKey = computed(() => toolLabelKey(this.step().name));
 	readonly nameParams = computed(() => ({name: this.step().name}));
@@ -37,11 +42,16 @@ export class ToolApprovalCardComponent {
 		return this.secondsLeft() > 0 ? 'pending' : 'expired';
 	});
 	readonly conversationGrantAllowed = computed(() => this.step().approval?.conversationGrantAllowed === true);
+	readonly editable = computed(() => this.step().approval?.editable === true && this.step().name === SEND_EMAIL_TOOL);
+	/** Brouillon recalculé seulement si les arguments changent : les autres mises à jour de l'étape ne réinitialisent pas l'éditeur. */
+	readonly mailDraft = computed(() => toMailDraft(this.stepArguments()));
 	readonly outcomeKey = computed(() => {
 		const state = this.state();
 		const forConversation = state === 'approved' && this.step().approval?.decision === 'APPROVE_FOR_CONVERSATION';
 		return `chat.tools.approval.outcome.${forConversation ? 'approved-for-conversation' : state}`;
 	});
+	protected readonly editor = viewChild(MailDraftEditorComponent);
+	private readonly stepArguments = computed(() => this.step().arguments);
 	private readonly now = signal(Date.now());
 
 	constructor() {
@@ -51,6 +61,12 @@ export class ToolApprovalCardComponent {
 	}
 
 	decide(decision: ToolApprovalDecision): void {
-		if (this.state() === 'pending') this.decided.emit(decision);
+		if (this.state() === 'pending') this.decided.emit({decision});
+	}
+
+	/** Envoi du brouillon modifié (approbation `editable`). */
+	send(): void {
+		const editor = this.editor();
+		if (this.state() === 'pending' && editor?.valid()) this.decided.emit({decision: 'APPROVE', arguments: {...editor.value()}});
 	}
 }

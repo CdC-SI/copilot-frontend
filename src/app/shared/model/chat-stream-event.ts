@@ -28,11 +28,20 @@ type ChatStreamEventBody =
 	| {type: 'tool_result'; data: {id: string; name: string; status: ToolResultStatus; durationMs: number; documentCount: number}}
 	/**
 	 * Outil suspendu jusqu'à la décision de l'utilisateur, au plus tard jusqu'à `expiresAt` (ISO-8601 UTC) ;
-	 * `conversationGrantAllowed` : la décision `APPROVE_FOR_CONVERSATION` est acceptée.
+	 * `conversationGrantAllowed` : la décision `APPROVE_FOR_CONVERSATION` est acceptée ; `editable` : les arguments peuvent être
+	 * modifiés et renvoyés avec `APPROVE` (brouillon d'e-mail de `send_email`).
 	 */
 	| {
 			type: 'approval_required';
-			data: {id: string; approvalId: string; name: string; arguments: Record<string, unknown>; expiresAt: string; conversationGrantAllowed?: boolean};
+			data: {
+				id: string;
+				approvalId: string;
+				name: string;
+				arguments: Record<string, unknown>;
+				expiresAt: string;
+				conversationGrantAllowed?: boolean;
+				editable?: boolean;
+			};
 	  }
 	| {type: 'done'; data: {messageId: string; interrupted: boolean}}
 	| {type: 'error'; data: {code: string; message?: string}};

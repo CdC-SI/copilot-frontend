@@ -84,7 +84,12 @@ export class ChatStreamProcessorService {
 			case 'approval_required': {
 				const {id, name, approvalId, expiresAt} = event.data;
 				const args = event.data.arguments ?? {};
-				const approval = {approvalId, expiresAt, conversationGrantAllowed: event.data.conversationGrantAllowed === true};
+				const approval = {
+					approvalId,
+					expiresAt,
+					conversationGrantAllowed: event.data.conversationGrantAllowed === true,
+					editable: event.data.editable === true
+				};
 				this.updateStep(message, id, step => ({...step, name, arguments: args, status: 'awaiting_approval', approval}));
 				return true;
 			}
