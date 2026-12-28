@@ -124,27 +124,54 @@ describe('MailDraftEditorComponent', () => {
 	});
 
 	it('nomme les pièces jointes (fichier, document connu ou identifiant) et permet de les retirer', async () => {
-		const artifacts = signal([{id: 'art-1', type: 'document', title: 'Note: rente', createdAt: '', updatedAt: ''}]);
+		const artifacts = signal([
+			{id: 'art-1', type: 'document', title: 'Note: rente', createdAt: '', updatedAt: ''},
+			{id: 'art-2', type: 'presentation', title: 'Bilan', createdAt: '', updatedAt: ''}
+		]);
 		setup(
 			draft({
-				attachments: [{filename: 'decision.pdf'}, {artifactId: 'art-1', format: 'docx'}, {artifactId: 'art-9', format: 'pdf'}]
+				attachments: [
+					{filename: 'decision.pdf'},
+					{artifactId: 'art-1', format: 'docx'},
+					{artifactId: 'art-9', format: 'pdf'},
+					{artifactId: 'art-1'},
+					{artifactId: 'art-2'}
+				]
 			}),
 			[{provide: ArtifactsStore, useValue: {artifacts}}]
 		);
 		const chips = (): string[] => Array.from(el().querySelectorAll('.attachments mat-chip')).map(chip => chip.textContent.trim());
 
-		expect(chips()).toEqual(['decision.pdf', 'Note_ rente.docx', 'art-9 (pdf)']);
+		expect(chips()).toEqual(['decision.pdf', 'Note_ rente.docx', 'art-9 (pdf)', 'Note_ rente.docx', 'Bilan.pptx']);
 
 		el().querySelectorAll<HTMLButtonElement>('.attachments button[matChipRemove]')[1].click();
 		fixture.detectChanges();
 
-		expect(editor.value().attachments).toEqual([{filename: 'decision.pdf'}, {artifactId: 'art-9', format: 'pdf'}]);
-		expect(chips()).toEqual(['decision.pdf', 'art-9 (pdf)']);
+		expect(editor.value().attachments).toEqual([
+			{filename: 'decision.pdf'},
+			{artifactId: 'art-9', format: 'pdf'},
+			{artifactId: 'art-1'},
+			{artifactId: 'art-2'}
+		]);
+		expect(chips()).toEqual(['decision.pdf', 'art-9 (pdf)', 'Note_ rente.docx', 'Bilan.pptx']);
 	});
 
 	it('sans panneau Documents, nomme un document par son identifiant', () => {
 		setup(draft({attachments: [{artifactId: 'art-1', format: 'pptx'}]}));
 		expect(editor.attachmentLabel({artifactId: 'art-1', format: 'pptx'})).toBe('art-1 (pptx)');
+		expect(editor.attachmentLabel({artifactId: 'art-1'})).toBe('art-1');
+	});
+
+	it('bloque l’envoi tant qu’une saisie refusée n’est pas corrigée ou effacée', async () => {
+		setup(draft());
+		const ccInput = await (await grids())[1].getInput();
+
+		await ccInput.setValue('b@zas.admin.ch, pas-une-adresse');
+		await ccInput.sendSeparatorKey(TestKey.ENTER);
+		expect(editor.valid()).toBe(false);
+
+		await ccInput.setValue('');
+		expect(editor.valid()).toBe(true);
 	});
 
 	it('désactive les champs pendant l’envoi', () => {

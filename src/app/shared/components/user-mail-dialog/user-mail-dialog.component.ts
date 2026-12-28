@@ -93,6 +93,8 @@ export class UserMailDialogComponent {
 		const email = this.status()?.email;
 		if (this.busy() || !email) return;
 		this.request(this.service.requestCode(email), status => {
+			// L'ancien code n'est plus valable : ne pas le resoumettre (essai perdu).
+			this.code.reset();
 			this.status.set(status);
 			this.resent.set(true);
 		});

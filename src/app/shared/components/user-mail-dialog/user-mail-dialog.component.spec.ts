@@ -120,11 +120,13 @@ describe('UserMailDialogComponent', () => {
 	it('reprend la saisie du code en attente, renvoie le code et signale le délai de renvoi (429)', () => {
 		setup(of(status({pending: true})));
 		expect(component.step()).toBe('code');
+		component.code.setValue('123456');
 
 		service.requestCode.mockReturnValue(of(status({pending: true})));
 		click('mail.address.resend');
 		expect(service.requestCode).toHaveBeenCalledWith('anna.muster@zas.admin.ch');
 		expect(text('.mail-address-success')).toBe('mail.address.code.resent');
+		expect(component.code.value).toBe('');
 
 		service.requestCode.mockReturnValue(failure('CODE_RESEND_DELAY', 429));
 		click('mail.address.resend');

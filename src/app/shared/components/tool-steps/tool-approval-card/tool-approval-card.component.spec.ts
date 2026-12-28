@@ -154,7 +154,14 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 	});
 
 	it('ignore les valeurs absentes ou mal typées des arguments', () => {
-		const attachments = [{artifactId: 'a1', format: 'pdf'}, {artifactId: 'a2'}, null, 'x.pdf'];
+		const attachments = [
+			{artifactId: 'a1', format: 'PDF'},
+			{artifactId: 'a2'},
+			{artifactId: 'a3', filename: 'autre.pdf'},
+			{artifactId: ' ', filename: 'x.pdf'},
+			null,
+			'x.pdf'
+		];
 		render({...step(), arguments: {to: ['a@zas.admin.ch', 3], cc: 'b@zas.admin.ch', subject: 7, attachments}});
 
 		expect(fixture.componentInstance['mailDraft']()).toEqual({
@@ -162,9 +169,28 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 			cc: [],
 			subject: '',
 			body: '',
-			attachments: [{artifactId: 'a1', format: 'pdf'}]
+			attachments: [{artifactId: 'a1', format: 'pdf'}, {artifactId: 'a2'}, {artifactId: 'a3'}, {filename: 'x.pdf'}]
 		});
 		expect(buttons()[1].disabled).toBe(true);
+	});
+
+	it('retrouve le brouillon modifié après la destruction de la carte (changement de conversation), jusqu’à la décision', () => {
+		const value = step({approvalId: 'ap-draft'});
+		render(value);
+		subject().value = 'Modifié';
+		subject().dispatchEvent(new Event('input'));
+		fixture.detectChanges();
+		fixture.destroy();
+
+		fixture = TestBed.createComponent(ToolApprovalCardComponent);
+		render(value);
+		expect(subject().value).toBe('Modifié');
+
+		render({...value, status: 'rejected'});
+		fixture.destroy();
+		fixture = TestBed.createComponent(ToolApprovalCardComponent);
+		render(value);
+		expect(subject().value).toBe('Rente AVS');
 	});
 
 	it('Annuler refuse l’envoi', () => {

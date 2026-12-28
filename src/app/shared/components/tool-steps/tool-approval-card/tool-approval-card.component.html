@@ -10,7 +10,7 @@
 	@if (editable()) {
 		@if (state() === "pending" || state() === "sending") {
 			<p class="tool-approval-text">{{ "chat.tools.mail.text" | translate }}</p>
-			<zco-mail-draft-editor [draft]="mailDraft()" [disabled]="state() === 'sending'" />
+			<zco-mail-draft-editor [draft]="mailDraft()" [draftKey]="step().approval?.approvalId" [disabled]="state() === 'sending'" />
 		}
 	} @else {
 		<p class="tool-approval-text">{{ "chat.tools.approval.text" | translate: { tool: toolLabel } }}</p>

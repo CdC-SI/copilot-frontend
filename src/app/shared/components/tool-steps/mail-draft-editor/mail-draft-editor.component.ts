@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal} from '@angular/core';
 import {COMMA, ENTER} from '@angular/cdk/keycodes';
 import {MatChip, MatChipAvatar, MatChipGrid, MatChipInput, MatChipInputEvent, MatChipRemove, MatChipRow, MatChipSet} from '@angular/material/chips';
 import {MatFormField, MatHint, MatLabel} from '@angular/material/form-field';
@@ -6,9 +6,10 @@ import {MatIcon} from '@angular/material/icon';
 import {MatInput} from '@angular/material/input';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ArtifactsStore} from '../../../../chat/artifacts/artifacts.store';
-import {artifactFileName} from '../../../model/artifact';
+import {PRESENTATION, artifactFileName} from '../../../model/artifact';
 import {MailAttachment, MailDraft} from '../../../model/mail-draft';
 import {isEmailAddress} from '../../../model/user-email';
+import {MailDraftsService} from '../../../services/mail-drafts.service';
 
 type RecipientField = 'to' | 'cc';
 
@@ -41,12 +42,14 @@ let nextEditorId = 0;
 })
 export class MailDraftEditorComponent {
 	readonly draft = input.required<MailDraft>();
+	/** Identifiant de l'approbation : les modifications sont conservées sous cette clé ({@link MailDraftsService}). */
+	readonly draftKey = input<string>();
 	readonly disabled = input(false);
-	readonly to = linkedSignal(() => this.draft().to);
-	readonly cc = linkedSignal(() => this.draft().cc);
-	readonly subject = linkedSignal(() => this.draft().subject);
-	readonly body = linkedSignal(() => this.draft().body);
-	readonly attachments = linkedSignal(() => this.draft().attachments);
+	readonly to = linkedSignal(() => this.initial().to);
+	readonly cc = linkedSignal(() => this.initial().cc);
+	readonly subject = linkedSignal(() => this.initial().subject);
+	readonly body = linkedSignal(() => this.initial().body);
+	readonly attachments = linkedSignal(() => this.initial().attachments);
 	/** Saisie refusée (format d'adresse invalide), par champ : le texte reste dans le champ pour être corrigé. */
 	readonly rejected = signal<Record<RecipientField, string | null>>({to: null, cc: null});
 	/** Adresses du brouillon au format invalide, par champ. */
@@ -54,8 +57,16 @@ export class MailDraftEditorComponent {
 		to: this.to().filter(address => !isEmailAddress(address)),
 		cc: this.cc().filter(address => !isEmailAddress(address))
 	}));
+	/** Valide : au moins un destinataire « À », aucune adresse invalide ni saisie refusée en attente de correction, objet et corps. */
 	readonly valid = computed(
-		() => this.to().length > 0 && !this.invalid().to.length && !this.invalid().cc.length && !!this.subject().trim() && !!this.body().trim()
+		() =>
+			this.to().length > 0 &&
+			!this.invalid().to.length &&
+			!this.invalid().cc.length &&
+			!this.rejected().to &&
+			!this.rejected().cc &&
+			!!this.subject().trim() &&
+			!!this.body().trim()
 	);
 	readonly value = computed<MailDraft>(() => ({to: this.to(), cc: this.cc(), subject: this.subject(), body: this.body(), attachments: this.attachments()}));
 	readonly recipientFields: RecipientField[] = ['to', 'cc'];
@@ -63,6 +74,20 @@ export class MailDraftEditorComponent {
 	readonly idPrefix = `mail-draft-${nextEditorId++}`;
 	readonly isEmailAddress = isEmailAddress;
 	private readonly artifacts = inject(ArtifactsStore, {optional: true});
+	private readonly drafts = inject(MailDraftsService);
+	/** Brouillon modifié conservé pour cette approbation, sinon celui de l'assistant. */
+	private readonly initial = computed(() => {
+		const key = this.draftKey();
+		return (key && this.drafts.get(key)) || this.draft();
+	});
+
+	constructor() {
+		effect(() => {
+			const key = this.draftKey();
+			const value = this.value();
+			if (key) this.drafts.set(key, value);
+		});
+	}
 
 	/** Ajoute les adresses saisies (séparées par virgule, point-virgule ou espace) si toutes sont valides. */
 	add(field: RecipientField, event: MatChipInputEvent): void {
@@ -95,11 +120,15 @@ export class MailDraftEditorComponent {
 		this.body.set((event.target as HTMLTextAreaElement).value);
 	}
 
-	/** Nom de la pièce jointe : fichier de la conversation, ou document exporté (titre connu du panneau Documents, sinon identifiant). */
+	/**
+	 * Nom de la pièce jointe : document de la conversation (titre connu du panneau Documents, format par défaut du backend ;
+	 * sinon identifiant), ou fichier de la conversation.
+	 */
 	attachmentLabel(attachment: MailAttachment): string {
-		if ('filename' in attachment) return attachment.filename;
+		if (!('artifactId' in attachment)) return attachment.filename;
 		const artifact = this.artifacts?.artifacts().find(item => item.id === attachment.artifactId);
-		return artifact ? artifactFileName(artifact.title, attachment.format) : `${attachment.artifactId} (${attachment.format})`;
+		if (artifact) return artifactFileName(artifact.title, attachment.format ?? (artifact.type === PRESENTATION ? 'pptx' : 'docx'));
+		return attachment.format ? `${attachment.artifactId} (${attachment.format})` : attachment.artifactId;
 	}
 
 	private recipients(field: RecipientField) {

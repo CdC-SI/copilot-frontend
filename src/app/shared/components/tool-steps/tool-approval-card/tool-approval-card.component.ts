@@ -1,10 +1,11 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, NgZone, computed, inject, input, output, signal, viewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, NgZone, computed, effect, inject, input, output, signal, viewChild} from '@angular/core';
 import {MatButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ObButtonDirective} from '@oblique/oblique';
 import {SEND_EMAIL_TOOL, toMailDraft} from '../../../model/mail-draft';
 import {ToolApprovalChoice, ToolApprovalDecision, ToolStep, formatToolArguments, isToolStepPending, toolLabelKey} from '../../../model/tool-step';
+import {MailDraftsService} from '../../../services/mail-drafts.service';
 import {MailDraftEditorComponent} from '../mail-draft-editor/mail-draft-editor.component';
 
 export type ToolApprovalState = 'pending' | 'sending' | 'approved' | 'rejected' | 'expired' | 'unavailable' | 'cancelled';
@@ -58,6 +59,13 @@ export class ToolApprovalCardComponent {
 		// Hors zone : le compte à rebours ne rafraîchit que cette carte (signal), pas toute l'application.
 		const timer = inject(NgZone).runOutsideAngular(() => setInterval(() => this.now.set(Date.now()), 1000));
 		inject(DestroyRef).onDestroy(() => clearInterval(timer));
+		// Brouillon d'e-mail conservé (changement de conversation) jusqu'à ce que l'approbation soit tranchée.
+		const drafts = inject(MailDraftsService);
+		effect(() => {
+			const approvalId = this.step().approval?.approvalId;
+			const state = this.state();
+			if (approvalId && state !== 'pending' && state !== 'sending') drafts.delete(approvalId);
+		});
 	}
 
 	decide(decision: ToolApprovalDecision): void {
