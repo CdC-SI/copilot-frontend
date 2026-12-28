@@ -8,7 +8,7 @@ import {MatSelectHarness} from '@angular/material/select/testing';
 import {By} from '@angular/platform-browser';
 import {provideTranslateService} from '@ngx-translate/core';
 import {BaseChartDirective} from 'ng2-charts';
-import {of, throwError} from 'rxjs';
+import {Subject, of, throwError} from 'rxjs';
 import {NotificationMock, notificationMock, provideNotificationMock} from '../../../testing/angular';
 import {FeedbackStatus, IFeedbackStats, IMessageFeedback, ISourceFeedback} from '../../shared/model/feedback';
 import {FeedbackService} from '../../shared/services/feedback.service';
@@ -188,6 +188,21 @@ describe('FeedbackKpiComponent', () => {
 		expect(element().querySelector('.category-filter')).toBeNull();
 		expect(cells(rows(0)[0]).slice(2, 5)).toEqual(['translation-feedback.type.TERMINOLOGY', 'impuissance', 'impotent']);
 		expect(component.categoryDoughnutData?.datasets[0].data).toEqual([2, 0, 0, 0, 0, 0, 0, 0]);
+	});
+
+	it('ignore la réponse tardive d’une sélection remplacée', () => {
+		const late = new Subject<IFeedbackStats>();
+		feedbackService.stats.mockReturnValueOnce(late);
+		component.reload();
+
+		const translations = [aMessageFeedback({id: 21, feedbackType: 'TRANSLATION', category: undefined, segment: 'impuissance'})];
+		feedbackService.stats.mockReturnValueOnce(of({...stats, total: 1}));
+		feedbackService.listMessageFeedback.mockReturnValueOnce(of(translations));
+		component.onTypeChange('TRANSLATION');
+		late.next(stats);
+
+		expect(component.stats?.total).toBe(1);
+		expect(component.latestData.data).toEqual(translations);
 	});
 
 	it('change le statut d’un feedback depuis le tableau', () => {

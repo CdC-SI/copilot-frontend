@@ -26,7 +26,7 @@ import {
 import {MatPaginator} from '@angular/material/paginator';
 import {MatSort, MatSortHeader} from '@angular/material/sort';
 import {MatDialog} from '@angular/material/dialog';
-import {BehaviorSubject, Subject, combineLatest, of} from 'rxjs';
+import {BehaviorSubject, Subject, Subscription, combineLatest, of} from 'rxjs';
 import {takeUntil} from 'rxjs/operators';
 import {FeedbackDetailDialogComponent} from './feedback-detail-dialog/feedback-detail-dialog.component';
 import {ChartConfiguration, Chart as ChartJS, registerables} from 'chart.js';
@@ -141,6 +141,7 @@ export class FeedbackKpiComponent implements OnInit, OnDestroy {
 
 	private readonly destroy$ = new Subject<void>();
 	private readonly rangeSubject$ = new BehaviorSubject<TimeRange>('30d');
+	private fetch?: Subscription;
 
 	// Unfiltered data for the selected range, used to compute filters/breakdowns client-side
 	private rawMessages: IMessageFeedback[] = [];
@@ -226,7 +227,9 @@ export class FeedbackKpiComponent implements OnInit, OnDestroy {
 		// Les feedbacks de source portent sur les réponses.
 		const sources$ = this.type === 'ANSWER' ? this.feedback.listSourceFeedback(range) : of<ISourceFeedback[]>([]);
 
-		combineLatest([stats$, messages$, sources$])
+		// Une réponse tardive de la sélection précédente ne doit pas remplacer la sélection courante.
+		this.fetch?.unsubscribe();
+		this.fetch = combineLatest([stats$, messages$, sources$])
 			.pipe(takeUntil(this.destroy$))
 			.subscribe(([stats, messages, sources]) => this.updateView(stats, messages, sources));
 	}
