@@ -14,6 +14,7 @@ import {FaqEditComponent} from './faq-edit/faq-edit.component';
 import {FeedbackKpiComponent} from './feedback-kpi/feedback-kpi.component';
 import {FeedbackReportConfigComponent} from './feedback-kpi/feedback-report-config/feedback-report-config.component';
 import {RetentionConfigComponent} from './retention-config/retention-config.component';
+import {SourceLanguagesComponent} from './source-languages/source-languages.component';
 import {SourcesComponent} from './sources/sources.component';
 import {UserAccountsComponent} from './user-accounts/user-accounts.component';
 import {WorkspacesComponent} from './workspaces/workspaces.component';
@@ -54,6 +55,9 @@ class WorkspacesStubComponent extends PanelStub {
 	readonly sourceSelected = output<string>();
 }
 
+@Component({selector: 'zco-source-languages', template: ''})
+class SourceLanguagesStubComponent extends PanelStub {}
+
 describe('AdminComponent', () => {
 	let fixture: ComponentFixture<AdminComponent>;
 	let feedbackService: {newFeedbackCount$: BehaviorSubject<number>; refreshNewFeedbackCount: jest.Mock};
@@ -80,7 +84,8 @@ describe('AdminComponent', () => {
 					DocUploadComponent,
 					RetentionConfigComponent,
 					SourcesComponent,
-					WorkspacesComponent
+					WorkspacesComponent,
+					SourceLanguagesComponent
 				]
 			},
 			add: {
@@ -93,7 +98,8 @@ describe('AdminComponent', () => {
 					DocUploadStubComponent,
 					RetentionConfigStubComponent,
 					SourcesStubComponent,
-					WorkspacesStubComponent
+					WorkspacesStubComponent,
+					SourceLanguagesStubComponent
 				]
 			}
 		});
@@ -125,7 +131,8 @@ describe('AdminComponent', () => {
 		['admin.alerts.panelTitle', AlertsStubComponent],
 		['admin.manage.retention', RetentionConfigStubComponent],
 		['admin.manage.sources', SourcesStubComponent],
-		['admin.manage.workspaces', WorkspacesStubComponent]
+		['admin.manage.workspaces', WorkspacesStubComponent],
+		['admin.manage.sourceLanguages', SourceLanguagesStubComponent]
 	] as [string, new () => PanelStub][])('recharge l’écran %s à l’ouverture de son panneau', async (title, type) => {
 		await (await panel(`${title}$`)).expand();
 		await flushMicrotasks();

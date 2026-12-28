@@ -1,0 +1,41 @@
+<h2 mat-dialog-title>{{ (isEdit ? "admin.sourceLanguages.edit.title" : "admin.sourceLanguages.create.title") | translate }}</h2>
+
+<mat-dialog-content>
+	<form [formGroup]="form" class="grid">
+		<mat-form-field appearance="outline">
+			<mat-label>{{ "admin.sourceLanguages.language" | translate }}</mat-label>
+			<mat-select formControlName="code">
+				@for (option of options; track option.code) {
+					<mat-option [value]="option.code">{{ option.name }} ({{ option.code }})</mat-option>
+				}
+			</mat-select>
+			@if (form.controls.code.hasError("required")) {
+				<mat-error>{{ "admin.sourceLanguages.language.required" | translate }}</mat-error>
+			}
+		</mat-form-field>
+
+		<mat-form-field appearance="outline">
+			<mat-label>{{ "admin.sourceLanguages.validatedOn" | translate }}</mat-label>
+			<input matInput [matDatepicker]="picker" formControlName="validatedOn" />
+			<mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
+			<mat-datepicker #picker></mat-datepicker>
+			@if (form.controls.validatedOn.hasError("required")) {
+				<mat-error>{{ "admin.sourceLanguages.validatedOn.required" | translate }}</mat-error>
+			}
+		</mat-form-field>
+
+		<mat-form-field appearance="outline">
+			<mat-label>{{ "admin.sourceLanguages.remark" | translate }}</mat-label>
+			<textarea matInput formControlName="remark" rows="3" maxlength="500"></textarea>
+		</mat-form-field>
+	</form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+	<button mat-button [obButton]="'secondary'" (click)="cancel()">
+		{{ "cancel" | translate }}
+	</button>
+	<button mat-button [obButton]="'primary'" [disabled]="form.invalid" (click)="submit()">
+		{{ (isEdit ? "admin.actions.save" : "admin.actions.create") | translate }}
+	</button>
+</mat-dialog-actions>

@@ -1,0 +1,12 @@
+.grid {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 420px;
+}
+
+@media (max-width: 640px) {
+	.grid {
+		min-width: 0;
+	}
+}

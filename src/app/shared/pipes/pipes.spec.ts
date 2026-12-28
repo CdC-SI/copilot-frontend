@@ -1,5 +1,6 @@
 import {FormatNavsPipe} from './format-navs.pipe';
 import {HighlightTextPipe} from './highlight-text.pipe';
+import {LanguageNamePipe} from './language-name.pipe';
 
 describe('FormatNavsPipe', () => {
 	const pipe = new FormatNavsPipe();
@@ -33,5 +34,11 @@ describe('HighlightTextPipe', () => {
 	it('renvoie une chaîne vide sans texte', () => {
 		expect(pipe.transform('', 'x')).toBe('');
 		expect(pipe.transform(null, 'x')).toBe('');
+	});
+});
+
+describe('LanguageNamePipe', () => {
+	it('nomme la langue dans la langue demandée', () => {
+		expect(new LanguageNamePipe().transform('it', 'de')).toBe('Italienisch');
 	});
 });

@@ -15,6 +15,7 @@ import {DossierService} from './dossier.service';
 import {FaqItemsService} from './faq-items.service';
 import {RetentionConfigService} from './retention-config.service';
 import {SettingsService} from './settings.service';
+import {SourceLanguageService} from './source-language.service';
 import {SourceRequestService} from './source-request.service';
 import {SourceService} from './source.service';
 import {SummaryService} from './summary.service';
@@ -225,6 +226,23 @@ describe('Services d’API', () => {
 		{name: 'workspaces: création', call: () => svc(WorkspaceService).create({} as never), method: 'POST', url: '/workspaces'},
 		{name: 'workspaces: mise à jour', call: () => svc(WorkspaceService).update('w/1', {}), method: 'PUT', url: '/workspaces/w%2F1'},
 		{name: 'workspaces: suppression', call: () => svc(WorkspaceService).delete('w/1'), method: 'DELETE', url: '/workspaces/w%2F1'},
+		// Langues sources validées (F29)
+		{name: 'langues sources: liste', call: () => svc(SourceLanguageService).getAll(), method: 'GET', url: '/translation/source-languages'},
+		{
+			name: 'langues sources: ajout',
+			call: () => svc(SourceLanguageService).create({code: 'es', validatedOn: '2026-01-15'}),
+			method: 'POST',
+			url: '/translation/source-languages',
+			check: r => expect(r.body).toEqual({code: 'es', validatedOn: '2026-01-15'})
+		},
+		{
+			name: 'langues sources: modification',
+			call: () => svc(SourceLanguageService).update('es', {validatedOn: '2026-02-01', remark: 'Relu'}),
+			method: 'PUT',
+			url: '/translation/source-languages/es',
+			check: r => expect(r.body).toEqual({validatedOn: '2026-02-01', remark: 'Relu'})
+		},
+		{name: 'langues sources: suppression', call: () => svc(SourceLanguageService).delete('es'), method: 'DELETE', url: '/translation/source-languages/es'},
 		// Résumés
 		{name: 'résumés: création', call: () => svc(SummaryService).createSummary('7561234567897'), method: 'POST', url: '/summaries/7561234567897'},
 		{name: 'résumés: tâches', call: () => svc(SummaryService).getAllTasks(), method: 'GET', url: '/summaries'},
@@ -355,6 +373,18 @@ describe('Services d’API', () => {
 		http.expectOne(`${TEST_API}/conversations/c1/artifacts`).flush([]);
 		svc(ArtifactService).get('c1', 'a1').subscribe();
 		http.expectOne(`${TEST_API}/conversations/c1/artifacts/a1`).flush({});
+
+		expect(deactivate).toHaveBeenCalledTimes(1);
+	});
+
+	it('lit les langues sources validées sans notification générique pour l’aide seulement', () => {
+		const deactivate = jest.spyOn(TestBed.inject(ObHttpApiInterceptorEvents), 'deactivateNotificationOnNextAPICalls');
+		const languages = svc(SourceLanguageService);
+
+		languages.getAll(true).subscribe();
+		http.expectOne(`${TEST_API}/translation/source-languages`).flush([]);
+		languages.getAll().subscribe();
+		http.expectOne(`${TEST_API}/translation/source-languages`).flush([]);
 
 		expect(deactivate).toHaveBeenCalledTimes(1);
 	});
