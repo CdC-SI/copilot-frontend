@@ -22,7 +22,7 @@ export type TimeRange = '7d' | '30d' | '90d' | 'all';
 	providedIn: 'root'
 })
 export class FeedbackService {
-	/** Number of NEW feedbacks (messages + sources), across all time ranges. Used for the admin panel badge. */
+	/** Number of NEW feedbacks (answers + translations + sources), across all time ranges. Used for the admin panel badge. */
 	public readonly newFeedbackCount$ = new BehaviorSubject<number>(0);
 	private readonly http = inject(HttpClient);
 	private readonly config = inject(ConfigurationService);
@@ -65,12 +65,14 @@ export class FeedbackService {
 
 	/** Refreshes the NEW feedback counter (answers + translations + sources) used for the admin panel badge. */
 	public refreshNewFeedbackCount(): void {
-		forkJoin([
-			this.listMessageFeedback('all', false, 'NEW'),
-			this.listMessageFeedback('all', false, 'NEW', undefined, 'TRANSLATION'),
-			this.listSourceFeedback('all', 'NEW')
-		]).subscribe({
-			next: ([answers, translations, sources]) => this.newFeedbackCount$.next(answers.length + translations.length + sources.length),
+		forkJoin([this.stats('all', 'ANSWER'), this.stats('all', 'TRANSLATION')]).subscribe({
+			next: stats =>
+				this.newFeedbackCount$.next(
+					stats
+						.flatMap(({byStatus}) => byStatus)
+						.filter(({status}) => status === 'NEW')
+						.reduce((sum, {count}) => sum + count, 0)
+				),
 			error: () => {
 				/* non-blocking: keep the previous count on failure */
 			}

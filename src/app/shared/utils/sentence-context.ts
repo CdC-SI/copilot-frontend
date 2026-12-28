@@ -6,6 +6,9 @@ export interface SentenceContext {
 	segmentOffset: number;
 }
 
+/** Longueur maximale de `sentence` : le backend rejette une phrase trop longue, et l'avis serait perdu. */
+export const MAX_SENTENCE_CONTEXT = 300;
+
 /**
  * Fin de segment qui n'est pas une fin de phrase : abréviation courante des textes administratifs (« art. », « al. »,
  * « Abs. », « M. »), initiale, ou numéro ordinal allemand (« ab dem 1. März »).
@@ -15,6 +18,7 @@ const NOT_A_SENTENCE_END = /(?:^|[\s(])(?:\p{L}|\d{1,2}|art|al|let|lett|ch|cf|cf
 /**
  * Phrase(s) contenant le passage `[start, end[` de `text`, découpées dans la langue de la
  * traduction (`Intl.Segmenter`). Une langue que le navigateur ne connaît pas est remplacée par sa langue par défaut.
+ * Au-delà de `MAX_SENTENCE_CONTEXT`, seule une fenêtre centrée sur le passage est gardée.
  */
 export function sentenceContext(text: string, start: number, end: number, locale?: string): SentenceContext {
 	const sentences = splitSentences(text, locale);
@@ -27,7 +31,14 @@ export function sentenceContext(text: string, start: number, end: number, locale
 	const leading = raw.length - raw.trimStart().length;
 	const sentence = raw.trim();
 	const segmentOffset = Math.min(Math.max(0, start - sentences[firstIndex].start - leading), sentence.length);
-	return {sentence, segmentOffset};
+	return sentence.length > MAX_SENTENCE_CONTEXT ? cropAround(sentence, segmentOffset, end - start) : {sentence, segmentOffset};
+}
+
+/** Fenêtre de `MAX_SENTENCE_CONTEXT` caractères centrée sur le passage ; un passage plus long est coupé à la fin. */
+function cropAround(sentence: string, offset: number, length: number): SentenceContext {
+	const margin = Math.floor((MAX_SENTENCE_CONTEXT - length) / 2);
+	const from = margin < 0 ? offset : Math.min(Math.max(0, offset - margin), sentence.length - MAX_SENTENCE_CONTEXT);
+	return {sentence: sentence.slice(from, from + MAX_SENTENCE_CONTEXT), segmentOffset: offset - from};
 }
 
 function splitSentences(text: string, locale?: string): {start: number; end: number}[] {

@@ -34,7 +34,8 @@ const stats: IFeedbackStats = {
 		{date: '2026-01-14', positive: 3, negative: 1},
 		{date: '2026-01-15', positive: 4, negative: 2}
 	],
-	byDocument: []
+	byDocument: [],
+	byStatus: []
 };
 
 describe('FeedbackKpiComponent', () => {

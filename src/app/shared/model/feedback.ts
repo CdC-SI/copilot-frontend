@@ -123,4 +123,6 @@ export interface IFeedbackStats {
 	perDay: {date: string; positive: number; negative: number}[];
 	// Top documents flagged (negatives first), include positives for context
 	byDocument: {documentId: string; title: string; negatives: number; positives: number}[];
+	/** Nombre de retours par statut ; pour le type ANSWER, les retours de source sont inclus. */
+	byStatus: {status: FeedbackStatus; count: number}[];
 }
