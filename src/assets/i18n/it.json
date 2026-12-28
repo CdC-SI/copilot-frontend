@@ -82,6 +82,28 @@
   "admin.workspaces.update.error": "Errore durante l'aggiornamento del workspace",
   "admin.workspaces.delete.success": "Workspace eliminato con successo",
   "admin.workspaces.delete.error": "Errore durante l'eliminazione del workspace",
+  "admin.manage.sourceLanguages": "Lingue di partenza validate (traduzione)",
+  "admin.manage.sourceLanguages.description": "Lingue di partenza la cui traduzione è stata testata e validata da persone, visualizzate nell'aiuto",
+  "admin.sourceLanguages.list": "Elenco delle lingue di partenza validate",
+  "admin.sourceLanguages.language": "Lingua",
+  "admin.sourceLanguages.language.required": "La lingua è obbligatoria",
+  "admin.sourceLanguages.validatedOn": "Validata il",
+  "admin.sourceLanguages.validatedOn.required": "La data di validazione è obbligatoria",
+  "admin.sourceLanguages.remark": "Osservazione",
+  "admin.sourceLanguages.empty": "Nessuna lingua di partenza validata",
+  "admin.sourceLanguages.create.cta": "Aggiungi una lingua",
+  "admin.sourceLanguages.create.title": "Aggiungi una lingua di partenza validata",
+  "admin.sourceLanguages.edit.title": "Modifica la lingua di partenza validata",
+  "admin.sourceLanguages.delete.confirm.title": "Rimuovi la lingua di partenza",
+  "admin.sourceLanguages.delete.confirm.content": "Volete davvero rimuovere questa lingua dall'elenco delle lingue di partenza validate?",
+  "admin.sourceLanguages.load.error": "Errore durante il recupero delle lingue di partenza validate",
+  "admin.sourceLanguages.create.success": "Lingua di partenza aggiunta con successo",
+  "admin.sourceLanguages.create.error": "Errore durante l'aggiunta della lingua di partenza",
+  "admin.sourceLanguages.create.conflict": "Questa lingua figura già nell'elenco delle lingue di partenza validate",
+  "admin.sourceLanguages.update.success": "Lingua di partenza aggiornata con successo",
+  "admin.sourceLanguages.update.error": "Errore durante l'aggiornamento della lingua di partenza",
+  "admin.sourceLanguages.delete.success": "Lingua di partenza rimossa con successo",
+  "admin.sourceLanguages.delete.error": "Errore durante la rimozione della lingua di partenza",
   "admin.actions.edit.named": "Modifica {{name}}",
   "admin.actions.delete.named": "Elimina {{name}}",
   "admin.catalog.import.cta": "Importa (YAML)",
@@ -621,6 +643,11 @@
     },
     "documents": {
       "title": "Documenti"
+    },
+    "sourceLanguages": {
+      "title": "Traduzione: lingue di partenza validate",
+      "intro": "La traduzione dalle lingue di partenza elencate qui sotto è stata testata e validata da persone. Per qualsiasi altra lingua di partenza, verificate la traduzione con particolare attenzione.",
+      "validatedOn": "validata il {{date}}"
     },
     "items": {
       "read_answer": {

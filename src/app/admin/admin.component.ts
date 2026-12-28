@@ -13,6 +13,7 @@ import {AlertsComponent} from './alerts/alerts.component';
 import {SourcesComponent} from './sources/sources.component';
 import {WorkspacesComponent} from './workspaces/workspaces.component';
 import {RetentionConfigComponent} from './retention-config/retention-config.component';
+import {SourceLanguagesComponent} from './source-languages/source-languages.component';
 import {FeedbackService} from '../shared/services/feedback.service';
 import {FeedbackReportConfigComponent} from './feedback-kpi/feedback-report-config/feedback-report-config.component';
 import {FaqEditComponent} from './faq-edit/faq-edit.component';
@@ -41,6 +42,7 @@ import {TranslatePipe} from '@ngx-translate/core';
 		RetentionConfigComponent,
 		SourcesComponent,
 		WorkspacesComponent,
+		SourceLanguagesComponent,
 		AsyncPipe,
 		TranslatePipe
 	]
@@ -53,6 +55,7 @@ export class AdminComponent implements OnInit {
 	@ViewChild('workspacesComponent') workspacesComponent?: WorkspacesComponent;
 	@ViewChild('retentionConfigComponent') retentionConfigComponent?: RetentionConfigComponent;
 	@ViewChild('feedbackReportConfigComponent') feedbackReportConfigComponent?: FeedbackReportConfigComponent;
+	@ViewChild('sourceLanguagesComponent') sourceLanguagesComponent?: SourceLanguagesComponent;
 	@ViewChild('sourcesPanel') sourcesPanel?: MatExpansionPanel;
 
 	readonly newFeedbackCount$ = inject(FeedbackService).newFeedbackCount$;
@@ -90,6 +93,10 @@ export class AdminComponent implements OnInit {
 
 	onRetentionPanelOpened() {
 		queueMicrotask(() => this.retentionConfigComponent?.reload());
+	}
+
+	onSourceLanguagesPanelOpened() {
+		queueMicrotask(() => this.sourceLanguagesComponent?.reload());
 	}
 
 	/** Ouvre le panneau Sources et met en évidence la source sélectionnée depuis le détail d'un workspace. */

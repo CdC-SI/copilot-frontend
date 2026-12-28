@@ -114,5 +114,17 @@
 				<zco-workspaces #workspacesComponent (sourceSelected)="onWorkspaceSourceSelected($event)"></zco-workspaces>
 			</ng-template>
 		</mat-expansion-panel>
+
+		<!-- Validated source languages (translation) -->
+		<mat-expansion-panel (opened)="onSourceLanguagesPanelOpened()">
+			<mat-expansion-panel-header>
+				<mat-panel-title>{{ "admin.manage.sourceLanguages" | translate }}</mat-panel-title>
+				<mat-panel-description>{{ "admin.manage.sourceLanguages.description" | translate }}</mat-panel-description>
+			</mat-expansion-panel-header>
+
+			<ng-template matExpansionPanelContent>
+				<zco-source-languages #sourceLanguagesComponent></zco-source-languages>
+			</ng-template>
+		</mat-expansion-panel>
 	</mat-accordion>
 </div>

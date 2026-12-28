@@ -111,6 +111,27 @@
 			</div>
 		</section>
 	}
+
+	@if (sourceLanguages.length) {
+		<section class="help-section">
+			<h3 class="help-section-title">
+				<mat-icon svgIcon="translate"></mat-icon>
+				<span>{{ "tips.sourceLanguages.title" | translate }}</span>
+			</h3>
+			<p class="help-section-intro">{{ "tips.sourceLanguages.intro" | translate }}</p>
+			<ul class="source-languages">
+				@for (language of sourceLanguages; track language.code) {
+					<li>
+						<strong>{{ language.code | languageName: lang() }}</strong>
+						· {{ "tips.sourceLanguages.validatedOn" | translate: { date: language.validatedOn | date: "dd.MM.yyyy" } }}
+						@if (language.remark) {
+							<div class="source-language-remark">{{ language.remark }}</div>
+						}
+					</li>
+				}
+			</ul>
+		</section>
+	}
 </div>
 
 @if (selectedImage) {

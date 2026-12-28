@@ -1,7 +1,12 @@
-import {ChangeDetectionStrategy, Component} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnInit, inject} from '@angular/core';
+import {DatePipe} from '@angular/common';
 import {MatIcon} from '@angular/material/icon';
 import {MatCard, MatCardContent} from '@angular/material/card';
 import {TranslatePipe} from '@ngx-translate/core';
+import {SourceLanguage} from '../shared/model/source-language';
+import {LanguageNamePipe} from '../shared/pipes/language-name.pipe';
+import {SourceLanguageService} from '../shared/services/source-language.service';
+import {injectCurrentLang} from '../shared/utils/language-name';
 
 /** A help illustration (example image). */
 interface HelpImage {
@@ -31,9 +36,9 @@ interface HelpDocument {
 	templateUrl: './tips.component.html',
 	styleUrls: ['./tips.component.scss'],
 	changeDetection: ChangeDetectionStrategy.Eager,
-	imports: [MatIcon, MatCard, MatCardContent, TranslatePipe]
+	imports: [MatIcon, MatCard, MatCardContent, DatePipe, LanguageNamePipe, TranslatePipe]
 })
-export class TipsComponent {
+export class TipsComponent implements OnInit {
 	images: HelpImage[] = [
 		{
 			titleKey: 'tips.items.read_answer.title',
@@ -55,6 +60,18 @@ export class TipsComponent {
 
 	selectedImage: HelpImage | null = null;
 
+	/** Langues sources de traduction validées (F29) ; section masquée si la liste est vide ou indisponible. */
+	sourceLanguages: SourceLanguage[] = [];
+	readonly lang = injectCurrentLang();
+	private readonly sourceLanguageService = inject(SourceLanguageService);
+
+	ngOnInit(): void {
+		this.sourceLanguageService.getAll(true).subscribe({
+			next: languages => (this.sourceLanguages = languages),
+			error: () => (this.sourceLanguages = [])
+		});
+	}
+
 	openImage(image: HelpImage): void {
 		this.selectedImage = image;
 	}
@@ -74,10 +91,10 @@ export class TipsComponent {
 
 	playVideoFullscreen(event: Event): void {
 		const card = event.currentTarget as HTMLElement;
-		const video = card.querySelector('video') as HTMLVideoElement | null;
+		const video = card.querySelector('video');
 		if (video) {
 			video.play().catch(() => {});
-			video.requestFullscreen?.();
+			void video.requestFullscreen?.();
 		}
 	}
 }

@@ -82,6 +82,28 @@
   "admin.workspaces.update.error": "Erreur lors de la mise à jour du workspace",
   "admin.workspaces.delete.success": "Workspace supprimé avec succès",
   "admin.workspaces.delete.error": "Erreur lors de la suppression du workspace",
+  "admin.manage.sourceLanguages": "Langues sources validées (traduction)",
+  "admin.manage.sourceLanguages.description": "Langues sources dont la traduction a été testée et validée par des humains, affichées dans l'aide",
+  "admin.sourceLanguages.list": "Liste des langues sources validées",
+  "admin.sourceLanguages.language": "Langue",
+  "admin.sourceLanguages.language.required": "La langue est obligatoire",
+  "admin.sourceLanguages.validatedOn": "Validée le",
+  "admin.sourceLanguages.validatedOn.required": "La date de validation est obligatoire",
+  "admin.sourceLanguages.remark": "Remarque",
+  "admin.sourceLanguages.empty": "Aucune langue source validée",
+  "admin.sourceLanguages.create.cta": "Ajouter une langue",
+  "admin.sourceLanguages.create.title": "Ajouter une langue source validée",
+  "admin.sourceLanguages.edit.title": "Modifier la langue source validée",
+  "admin.sourceLanguages.delete.confirm.title": "Retirer la langue source",
+  "admin.sourceLanguages.delete.confirm.content": "Voulez-vous vraiment retirer cette langue de la liste des langues sources validées ?",
+  "admin.sourceLanguages.load.error": "Erreur lors de la récupération des langues sources validées",
+  "admin.sourceLanguages.create.success": "Langue source ajoutée avec succès",
+  "admin.sourceLanguages.create.error": "Erreur lors de l'ajout de la langue source",
+  "admin.sourceLanguages.create.conflict": "Cette langue figure déjà dans la liste des langues sources validées",
+  "admin.sourceLanguages.update.success": "Langue source mise à jour avec succès",
+  "admin.sourceLanguages.update.error": "Erreur lors de la mise à jour de la langue source",
+  "admin.sourceLanguages.delete.success": "Langue source retirée avec succès",
+  "admin.sourceLanguages.delete.error": "Erreur lors du retrait de la langue source",
   "admin.actions.edit.named": "Modifier {{name}}",
   "admin.actions.delete.named": "Supprimer {{name}}",
   "admin.catalog.import.cta": "Importer (YAML)",
@@ -621,6 +643,11 @@
     },
     "documents": {
       "title": "Documents"
+    },
+    "sourceLanguages": {
+      "title": "Traduction : langues sources validées",
+      "intro": "La traduction depuis les langues sources ci-dessous a été testée et validée par des humains. Pour toute autre langue source, vérifiez la traduction avec une attention particulière.",
+      "validatedOn": "validée le {{date}}"
     },
     "items": {
       "read_answer": {

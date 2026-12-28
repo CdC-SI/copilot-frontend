@@ -82,6 +82,28 @@
   "admin.workspaces.update.error": "Fehler beim Aktualisieren des Workspaces",
   "admin.workspaces.delete.success": "Workspace erfolgreich gelöscht",
   "admin.workspaces.delete.error": "Fehler beim Löschen des Workspaces",
+  "admin.manage.sourceLanguages": "Validierte Ausgangssprachen (Übersetzung)",
+  "admin.manage.sourceLanguages.description": "Ausgangssprachen, deren Übersetzung von Menschen getestet und validiert wurde, in der Hilfe angezeigt",
+  "admin.sourceLanguages.list": "Liste der validierten Ausgangssprachen",
+  "admin.sourceLanguages.language": "Sprache",
+  "admin.sourceLanguages.language.required": "Die Sprache ist obligatorisch",
+  "admin.sourceLanguages.validatedOn": "Validiert am",
+  "admin.sourceLanguages.validatedOn.required": "Das Validierungsdatum ist obligatorisch",
+  "admin.sourceLanguages.remark": "Bemerkung",
+  "admin.sourceLanguages.empty": "Keine validierte Ausgangssprache",
+  "admin.sourceLanguages.create.cta": "Sprache hinzufügen",
+  "admin.sourceLanguages.create.title": "Validierte Ausgangssprache hinzufügen",
+  "admin.sourceLanguages.edit.title": "Validierte Ausgangssprache bearbeiten",
+  "admin.sourceLanguages.delete.confirm.title": "Ausgangssprache entfernen",
+  "admin.sourceLanguages.delete.confirm.content": "Möchten Sie diese Sprache wirklich aus der Liste der validierten Ausgangssprachen entfernen?",
+  "admin.sourceLanguages.load.error": "Fehler beim Abrufen der validierten Ausgangssprachen",
+  "admin.sourceLanguages.create.success": "Ausgangssprache erfolgreich hinzugefügt",
+  "admin.sourceLanguages.create.error": "Fehler beim Hinzufügen der Ausgangssprache",
+  "admin.sourceLanguages.create.conflict": "Diese Sprache ist bereits in der Liste der validierten Ausgangssprachen enthalten",
+  "admin.sourceLanguages.update.success": "Ausgangssprache erfolgreich aktualisiert",
+  "admin.sourceLanguages.update.error": "Fehler beim Aktualisieren der Ausgangssprache",
+  "admin.sourceLanguages.delete.success": "Ausgangssprache erfolgreich entfernt",
+  "admin.sourceLanguages.delete.error": "Fehler beim Entfernen der Ausgangssprache",
   "admin.actions.edit.named": "{{name}} bearbeiten",
   "admin.actions.delete.named": "{{name}} löschen",
   "admin.catalog.import.cta": "Importieren (YAML)",
@@ -621,6 +643,11 @@
     },
     "documents": {
       "title": "Dokumente"
+    },
+    "sourceLanguages": {
+      "title": "Übersetzung: validierte Ausgangssprachen",
+      "intro": "Die Übersetzung aus den unten aufgeführten Ausgangssprachen wurde von Menschen getestet und validiert. Prüfen Sie die Übersetzung bei jeder anderen Ausgangssprache besonders sorgfältig.",
+      "validatedOn": "validiert am {{date}}"
     },
     "items": {
       "read_answer": {
