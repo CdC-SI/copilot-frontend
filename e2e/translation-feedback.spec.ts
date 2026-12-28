@@ -133,6 +133,7 @@ test.describe('Feedback sur une traduction et sur un passage', () => {
 		expect(requests[0].body).toEqual({
 			conversationId: 'c1',
 			messageId: 'a1',
+			translationIndex: 0,
 			isPositive: false,
 			errorType: 'TERMINOLOGY',
 			segment: 'indemnité d’impuissance',
@@ -184,6 +185,7 @@ test.describe('Feedback sur une traduction et sur un passage', () => {
 		expect(request.body).toEqual({
 			conversationId: 'c1',
 			messageId: 'a1',
+			translationIndex: 0,
 			isPositive: true,
 			comment: 'Tournure naturelle',
 			segment: 'chaque mois',
@@ -229,7 +231,7 @@ test.describe('Feedback sur une traduction et sur un passage', () => {
 test.describe('Feedbacks de traduction dans l’administration', () => {
 	test('la bascule Traductions recharge la page avec le type et montre passage et correction', async ({page, backend}) => {
 		backend.user = aUser({roles: [Role.USER, Role.ADMIN]});
-		const empty: IFeedbackStats = {total: 0, positive: 0, negative: 0, positiveRate: 0, perDay: [], byDocument: []};
+		const empty: IFeedbackStats = {total: 0, positive: 0, negative: 0, positiveRate: 0, perDay: [], byDocument: [], byStatus: []};
 		await backend.on('GET', '/feedback/stats', () => ({json: empty}));
 		const translationError: IMessageFeedback = {
 			id: 21,

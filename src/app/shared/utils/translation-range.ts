@@ -5,6 +5,8 @@ export interface TranslationRange {
 	start: number;
 	end: number;
 	translation: TranslationMeta;
+	/** Rang de la traduction dans celles du message, toutes comprises (y compris les introuvables). */
+	translationIndex: number;
 }
 
 /**
@@ -13,12 +15,12 @@ export interface TranslationRange {
  */
 export function findTranslations(text: string, translations: TranslationMeta[] | undefined): TranslationRange[] {
 	const ranges: TranslationRange[] = [];
-	for (const translation of translations ?? []) {
+	for (const [translationIndex, translation] of (translations ?? []).entries()) {
 		const words = translation.translatedText?.trim().split(/\s+/).filter(Boolean) ?? [];
 		if (!words.length) continue;
 		const pattern = new RegExp(words.map(escapeRegExp).join('\\s+'), 'gu');
 		for (const match of text.matchAll(pattern)) {
-			const range = {start: match.index, end: match.index + match[0].length, translation};
+			const range = {start: match.index, end: match.index + match[0].length, translation, translationIndex};
 			if (!ranges.some(other => range.start < other.end && other.start < range.end)) {
 				ranges.push(range);
 				break;

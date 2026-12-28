@@ -320,7 +320,7 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 		expect(component.correctionTarget()).toEqual(
 			expect.objectContaining({
 				segment: 'impuissance',
-				context: {sentence: 'L’indemnité d’impuissance est versée dès le 1er mai.', segmentOffset: 14}
+				context: {sentence: 'L’indemnité d’impuissance est versée dès le 1er mai.', segmentOffset: 14, translationIndex: 0}
 			})
 		);
 
@@ -366,6 +366,7 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 		expect(feedbackService.sendTranslationFeedback).toHaveBeenCalledWith({
 			conversationId: 'c1',
 			messageId: 'm1',
+			translationIndex: 0,
 			isPositive: false,
 			errorType: 'STYLE',
 			segment: 'Elle est versée',
@@ -458,7 +459,8 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 			expect(passage).toEqual({
 				segment: 'chaque mois',
 				segmentOffset: 16,
-				sentence: 'Elle est versée chaque mois.'
+				sentence: 'Elle est versée chaque mois.',
+				translationIndex: 0
 			});
 
 			component.sendFeedback({messageId: 'm1', isPositive: true, comment: 'Clair', question: 'q', answer: 'a', ...passage});
@@ -471,6 +473,41 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 			});
 			expect(notif.success).toHaveBeenCalledWith('feedback.success');
 			expect(emitted).toEqual([]);
+		});
+
+		describe('avec plusieurs traductions', () => {
+			beforeEach(() => {
+				// La deuxième est reformulée par l'agent : introuvable, elle compte dans le rang des suivantes.
+				const others = ['Traduction introuvable', 'Seconde traduction.'].map(text => ({sourceText: 'x', translatedText: text}));
+				component.message = {...component.message, translations: [...component.message.translations, ...others]};
+				container.insertAdjacentHTML('beforeend', '<p>Seconde traduction.</p>');
+				component.answerRendered();
+			});
+
+			const sentIndexes = () => feedbackService.sendTranslationFeedback.mock.calls.map(([feedback]) => feedback.translationIndex);
+
+			it('la correction porte sur la traduction du passage', () => {
+				component.toggleCorrection();
+				selectText('Seconde');
+				component.sendCorrection({errorType: 'STYLE', correction: 'Deuxième'});
+
+				expect(sentIndexes()).toEqual([2]);
+			});
+
+			it('l’avis avec passage porte sur la traduction du passage', () => {
+				component.startPassagePick();
+				selectText('Seconde');
+				component.sendFeedback({messageId: 'm1', isPositive: true, ...actions.passagePicked.mock.calls[0][0]});
+
+				expect(sentIndexes()).toEqual([2]);
+			});
+
+			it('l’avis sans passage porte sur chaque traduction affichée, avec une seule notification', () => {
+				component.sendFeedback({messageId: 'm1', isPositive: true, comment: 'Clair'});
+
+				expect(sentIndexes()).toEqual([0, 2]);
+				expect(notif.success).toHaveBeenCalledTimes(1);
+			});
 		});
 
 		it('Échap abandonne le choix : la fenêtre rouvre sans passage', () => {

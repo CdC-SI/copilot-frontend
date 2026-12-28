@@ -25,6 +25,8 @@ export interface FeedbackPassage {
 	segmentOffset: number;
 	/** Phrase(s) contenant le passage. */
 	sentence: string;
+	/** Rang, dans les traductions du message, de celle qui contient le passage ; absent : passage d'une réponse. */
+	translationIndex?: number;
 }
 
 /** Feedback sur une réponse : sans passage, il remplace le précédent ; avec, il s'ajoute. */

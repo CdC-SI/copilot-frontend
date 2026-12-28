@@ -8,7 +8,7 @@ describe('findTranslations', () => {
 		const text = 'Voici la traduction :\nL’allocation est versée.\nElle est mensuelle.';
 		const translation = meta('L’allocation est versée. Elle est mensuelle.');
 
-		expect(findTranslations(text, [translation])).toEqual([{start: 22, end: text.length, translation}]);
+		expect(findTranslations(text, [translation])).toEqual([{start: 22, end: text.length, translation, translationIndex: 0}]);
 	});
 
 	it('retrouve deux traductions, dans l’ordre du texte, même identiques', () => {
@@ -16,6 +16,12 @@ describe('findTranslations', () => {
 		const [first, second] = [meta('Bonjour.'), meta('Bonjour.')];
 
 		expect(findTranslations(text, [first, second]).map(r => r.start)).toEqual([11, 30]);
+	});
+
+	it('garde le rang d’origine : ordre du texte différent, traduction introuvable', () => {
+		const ranges = findTranslations('Salut. Bonjour.', [meta('Bonjour.'), meta('Reformulée.'), meta('Salut.')]);
+
+		expect(ranges.map(r => r.translationIndex)).toEqual([2, 0]);
 	});
 
 	it('ignore une traduction introuvable ou vide', () => {

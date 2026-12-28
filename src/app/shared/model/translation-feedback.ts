@@ -36,6 +36,8 @@ export interface TranslationMeta {
 export interface TranslationFeedback extends Partial<FeedbackPassage> {
 	conversationId: string;
 	messageId: string;
+	/** Rang de la traduction notée dans celles du message : le backend l'exige dès qu'il y en a plusieurs. */
+	translationIndex: number;
 	isPositive: boolean;
 	errorType?: TranslationErrorType;
 	correction?: string;

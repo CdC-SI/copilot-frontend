@@ -21,6 +21,7 @@ import {WorkspaceBadgeComponent} from '../workspace-badge/workspace-badge.compon
 import {MatTooltip} from '@angular/material/tooltip';
 import {MatIcon} from '@angular/material/icon';
 import {FormsModule} from '@angular/forms';
+import {forkJoin} from 'rxjs';
 import {CdkTextareaAutosize} from '@angular/cdk/text-field';
 import {MatExpansionPanel, MatExpansionPanelHeader, MatExpansionPanelTitle} from '@angular/material/expansion';
 import {SourceListComponent} from '../source-list/source-list.component';
@@ -33,7 +34,7 @@ import {SourceViewerStore} from '../source-viewer/source-viewer.store';
 import {sortSourcesByCitation} from '../../utils/citations';
 import {TranslationErrorType} from '../../model/translation-feedback';
 import {FeedbackService} from '../../services/feedback.service';
-import {SentenceContext, sentenceContext} from '../../utils/sentence-context';
+import {sentenceContext} from '../../utils/sentence-context';
 import {TranslationRange, findTranslations, rangeFromOffsets, textOffset} from '../../utils/translation-range';
 import {TranslationCorrection, TranslationCorrectionComponent} from '../translation-correction/translation-correction.component';
 
@@ -46,11 +47,14 @@ const OUTSIDE_NOTICE_MS = 3000;
 const SCOPE_HIGHLIGHT = 'zco-translation-scope';
 const SENT_HIGHLIGHT = 'zco-translation-sent';
 
+/** Phrase du passage et, sur une traduction, rang de celle-ci. */
+type PassageContext = Omit<FeedbackPassage, 'segment'>;
+
 /** Passage surligné dans une traduction, en attente de sa correction. */
 interface CorrectionTarget {
 	segment: string;
 	range: Range;
-	context: SentenceContext;
+	context: PassageContext;
 	/** Position de la fenêtre de correction dans la réponse (px). */
 	top: number;
 	left: number;
@@ -164,16 +168,31 @@ export class ChatMessageComponent implements OnChanges {
 		return !!this.message.isCompleted && !this.message.inError && !(this.message.interrupted && !this.message.id);
 	}
 
-	/** Feedback de la fenêtre 👍/👎 : sur la réponse (remonté au chat), ou sur la traduction qu'elle contient. */
+	/**
+	 * Feedback de la fenêtre 👍/👎 : sur la réponse (remonté au chat), ou sur la traduction qui contient le passage ;
+	 * sans passage, sur chaque traduction affichée.
+	 */
 	sendFeedback(event: Feedback) {
 		if (!this.correctable()) {
 			this.feedback.emit(event);
 			return;
 		}
 		const {messageId, isPositive, comment, segment, segmentOffset, sentence} = event;
-		this.feedbackService
-			.sendTranslationFeedback({conversationId: this.conversationId, messageId, isPositive, comment, segment, segmentOffset, sentence})
-			.subscribe({next: () => this.notif.success('feedback.success'), error: () => this.notif.error('feedback.error')});
+		const indexes = event.translationIndex === undefined ? this.translationRanges.map(r => r.translationIndex) : [event.translationIndex];
+		forkJoin(
+			indexes.map(translationIndex =>
+				this.feedbackService.sendTranslationFeedback({
+					conversationId: this.conversationId,
+					messageId,
+					translationIndex,
+					isPositive,
+					comment,
+					segment,
+					segmentOffset,
+					sentence
+				})
+			)
+		).subscribe({next: () => this.notif.success('feedback.success'), error: () => this.notif.error('feedback.error')});
 	}
 
 	/** « Sélectionner un passage » : la prochaine sélection dans la réponse (dans la traduction, s'il y en a une) le donne. */
@@ -232,6 +251,7 @@ export class ChatMessageComponent implements OnChanges {
 			.sendTranslationFeedback({
 				conversationId: this.conversationId,
 				messageId: this.message.id,
+				translationIndex: target.context.translationIndex,
 				isPositive: false,
 				errorType: correction.errorType,
 				segment: target.segment,
@@ -353,15 +373,18 @@ export class ChatMessageComponent implements OnChanges {
 	}
 
 	/** Phrase du passage dans sa traduction (sur une traduction) ou dans la réponse ; `undefined` : passage hors de portée. */
-	private passageContext(text: string, start: number, length: number): SentenceContext | undefined {
+	private passageContext(text: string, start: number, length: number): PassageContext | undefined {
 		const scope = this.correctable()
 			? this.translationRanges.find(r => start >= r.start && start + length <= r.end)
 			: start >= 0
-				? {start: 0, end: text.length, translation: undefined}
+				? {start: 0, end: text.length, translation: undefined, translationIndex: undefined}
 				: undefined;
 		if (!scope) return undefined;
 		const locale = scope.translation?.metadata?.targetLanguage ?? this.message.lang;
-		return sentenceContext(text.slice(scope.start, scope.end), start - scope.start, start - scope.start + length, locale);
+		return {
+			...sentenceContext(text.slice(scope.start, scope.end), start - scope.start, start - scope.start + length, locale),
+			translationIndex: scope.translationIndex
+		};
 	}
 
 	private endPassagePick(passage: FeedbackPassage | null): void {

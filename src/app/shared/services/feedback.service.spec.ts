@@ -124,6 +124,7 @@ describe('FeedbackService', () => {
 		const feedback: TranslationFeedback = {
 			conversationId: 'c1',
 			messageId: 'm1',
+			translationIndex: 0,
 			isPositive: false,
 			errorType: 'TERMINOLOGY',
 			segment: 'indemnité',
