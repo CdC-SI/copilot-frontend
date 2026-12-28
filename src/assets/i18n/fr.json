@@ -425,6 +425,7 @@
   "chat.tools.mail.attachments": "Pièces jointes",
   "chat.tools.mail.add-hint": "Entrée ou virgule pour ajouter une adresse",
   "chat.tools.mail.invalid": "Adresse e-mail invalide : {{addresses}}",
+  "chat.tools.mail.invalid-attachment": "Pièce jointe non reconnue : retirez-la pour envoyer l’e-mail.",
   "chat.tools.mail.remove": "Retirer {{value}}",
   "chat.tools.mail.send": "Envoyer",
   "chat.tools.mail.cancel": "Annuler",

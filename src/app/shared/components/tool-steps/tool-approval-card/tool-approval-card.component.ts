@@ -37,6 +37,9 @@ export class ToolApprovalCardComponent {
 		// Le résultat final du serveur (`tool_result`) prime sur l'état local de la décision.
 		if (status === 'expired' || status === 'cancelled' || status === 'rejected') return status;
 		if (!isToolStepPending(step)) return 'approved';
+		// Après la demande, l'étape repasse à `running` quand le serveur exécute l'appel (approbation acceptée, y compris
+		// ailleurs : rejeu à la réouverture de la conversation).
+		if (status === 'running' && approval) return 'approved';
 		if (approval?.sending) return 'sending';
 		if (approval?.unavailable) return 'unavailable';
 		if (approval?.decision) return approval.decision === 'REJECT' ? 'rejected' : 'approved';

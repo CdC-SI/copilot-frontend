@@ -18,8 +18,9 @@
 				[matChipInputSeparatorKeyCodes]="separators"
 				[matChipInputAddOnBlur]="true"
 				[attr.aria-describedby]="idPrefix + '-' + field + '-hint'"
+				[value]="pending()[field]"
 				(matChipInputTokenEnd)="add(field, $event)"
-				(input)="clearRejected(field)"
+				(input)="type(field, $event)"
 				autocomplete="off"
 			/>
 		</mat-chip-grid>
@@ -46,7 +47,7 @@
 		<mat-chip-set [attr.aria-label]="attachmentsLabel">
 			@for (attachment of attachments(); track $index) {
 				@let name = attachmentLabel(attachment);
-				<mat-chip [disabled]="disabled()" (removed)="removeAttachment($index)">
+				<mat-chip [class.invalid]="'invalid' in attachment" [disabled]="disabled()" (removed)="removeAttachment($index)">
 					<mat-icon matChipAvatar svgIcon="attachment" />
 					{{ name }}
 					<button matChipRemove type="button" [attr.aria-label]="'chat.tools.mail.remove' | translate: { value: name }">
@@ -56,4 +57,7 @@
 			}
 		</mat-chip-set>
 	</div>
+	@if (invalidAttachments()) {
+		<p class="error" role="alert">{{ "chat.tools.mail.invalid-attachment" | translate }}</p>
+	}
 }

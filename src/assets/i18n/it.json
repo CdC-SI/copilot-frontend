@@ -425,6 +425,7 @@
   "chat.tools.mail.attachments": "Allegati",
   "chat.tools.mail.add-hint": "Invio o virgola per aggiungere un indirizzo",
   "chat.tools.mail.invalid": "Indirizzo e-mail non valido: {{addresses}}",
+  "chat.tools.mail.invalid-attachment": "Allegato non riconosciuto: rimuoverlo per inviare l’e-mail.",
   "chat.tools.mail.remove": "Rimuovere {{value}}",
   "chat.tools.mail.send": "Inviare",
   "chat.tools.mail.cancel": "Annullare",

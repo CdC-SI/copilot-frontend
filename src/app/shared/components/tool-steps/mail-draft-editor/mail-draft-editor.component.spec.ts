@@ -174,6 +174,44 @@ describe('MailDraftEditorComponent', () => {
 		expect(editor.valid()).toBe(true);
 	});
 
+	it('signale une pièce jointe non reconnue et bloque l’envoi jusqu’à son retrait', () => {
+		setup(draft({attachments: [{invalid: '{"format":"pdf"}'}, {filename: 'decision.pdf'}]}));
+
+		expect(editor.valid()).toBe(false);
+		expect(alerts()).toEqual(['chat.tools.mail.invalid-attachment']);
+		expect(el().querySelectorAll('.attachments mat-chip.invalid')).toHaveLength(1);
+
+		el().querySelector<HTMLButtonElement>('.attachments button[matChipRemove]').click();
+		fixture.detectChanges();
+
+		expect(editor.value().attachments).toEqual([{filename: 'decision.pdf'}]);
+		expect(editor.valid()).toBe(true);
+		expect(alerts()).toEqual([]);
+	});
+
+	it('retrouve la saisie en cours et son erreur pour la même approbation (changement de conversation)', async () => {
+		TestBed.configureTestingModule({imports: [MailDraftEditorComponent], providers: [provideTranslateService(), provideTestIcons()]});
+		const open = (): void => {
+			fixture = TestBed.createComponent(MailDraftEditorComponent);
+			editor = fixture.componentInstance;
+			fixture.componentRef.setInput('draft', draft());
+			fixture.componentRef.setInput('draftKey', 'ap1');
+			fixture.detectChanges();
+		};
+		open();
+		const ccInput = await (await grids())[1].getInput();
+		await ccInput.setValue('b@zas.admin.ch, invalide');
+		await ccInput.sendSeparatorKey(TestKey.ENTER);
+		fixture.destroy();
+
+		open();
+
+		expect(await (await (await grids())[1].getInput()).getValue()).toBe('b@zas.admin.ch, invalide');
+		expect(editor.rejected()).toEqual({to: null, cc: 'invalide'});
+		expect(editor.valid()).toBe(false);
+		expect(alerts()).toEqual(['chat.tools.mail.invalid']);
+	});
+
 	it('désactive les champs pendant l’envoi', () => {
 		setup(draft());
 		fixture.componentRef.setInput('disabled', true);

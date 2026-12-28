@@ -68,6 +68,7 @@ describe('ToolApprovalCardComponent', () => {
 		[{approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'REJECT'}}, 'rejected'],
 		[{approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', unavailable: true}}, 'unavailable'],
 		[{status: 'ok'}, 'approved'],
+		[{status: 'running'}, 'approved'],
 		[{status: 'expired'}, 'expired'],
 		[{status: 'cancelled'}, 'cancelled'],
 		[{status: 'expired', approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'APPROVE', sending: true}}, 'expired'],
@@ -169,7 +170,7 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 			cc: [],
 			subject: '',
 			body: '',
-			attachments: [{artifactId: 'a1', format: 'pdf'}, {artifactId: 'a2'}, {artifactId: 'a3'}, {filename: 'x.pdf'}]
+			attachments: [{artifactId: 'a1', format: 'pdf'}, {artifactId: 'a2'}, {artifactId: 'a3'}, {filename: 'x.pdf'}, {invalid: '"x.pdf"'}]
 		});
 		expect(buttons()[1].disabled).toBe(true);
 	});

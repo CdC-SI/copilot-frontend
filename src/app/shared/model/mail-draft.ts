@@ -5,9 +5,10 @@ export const SEND_EMAIL_TOOL = 'send_email';
 
 /**
  * Pièce jointe d'un e-mail : document de la conversation (format absent : DOCX pour un document, PPTX pour une
- * présentation, comme le backend), ou pièce jointe de la conversation (nom exact).
+ * présentation, comme le backend), ou pièce jointe de la conversation (nom exact). `invalid` : pièce jointe proposée
+ * mais non reconnue (valeur brute en JSON), à retirer avant l'envoi.
  */
-export type MailAttachment = {artifactId: string; format?: ArtifactFormat} | {filename: string};
+export type MailAttachment = {artifactId: string; format?: ArtifactFormat} | {filename: string} | {invalid: string};
 
 /** Brouillon d'e-mail (`arguments` de `send_email`) ; `body` en Markdown. */
 export interface MailDraft {
@@ -28,12 +29,16 @@ export function toMailDraft(args: Partial<Record<keyof MailDraft, unknown>>): Ma
 	return {to: strings(args.to), cc: strings(args.cc), subject: text(args.subject), body: text(args.body), attachments};
 }
 
-/** Comme le backend, un `artifactId` non vide prime sur `filename` ; le format est gardé tel quel (refusé par le backend s'il est inconnu). */
+/**
+ * Comme le backend, un `artifactId` non vide prime sur `filename` ; le format est gardé tel quel (refusé par le backend
+ * s'il est inconnu). Une valeur non reconnue est signalée (`invalid`) plutôt qu'ignorée : l'e-mail partirait sans elle.
+ */
 function toAttachment(value: unknown): MailAttachment | null {
-	const item = value as Partial<Record<'artifactId' | 'format' | 'filename', unknown>> | null;
-	if (typeof item?.artifactId === 'string' && item.artifactId.trim()) {
+	if (value === null || value === undefined) return null;
+	const item = value as Partial<Record<'artifactId' | 'format' | 'filename', unknown>>;
+	if (typeof item.artifactId === 'string' && item.artifactId.trim()) {
 		const format = typeof item.format === 'string' && item.format.trim() ? (item.format.trim().toLowerCase() as ArtifactFormat) : undefined;
 		return format ? {artifactId: item.artifactId, format} : {artifactId: item.artifactId};
 	}
-	return typeof item?.filename === 'string' && item.filename.trim() ? {filename: item.filename} : null;
+	return typeof item.filename === 'string' && item.filename.trim() ? {filename: item.filename} : {invalid: JSON.stringify(value)};
 }

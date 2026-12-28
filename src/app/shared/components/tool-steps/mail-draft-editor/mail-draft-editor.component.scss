@@ -16,7 +16,8 @@ textarea {
 	resize: vertical;
 }
 
-mat-chip-row.invalid {
+mat-chip-row.invalid,
+mat-chip.invalid {
 	outline: 2px solid $ob-error;
 }
 

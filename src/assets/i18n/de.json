@@ -425,6 +425,7 @@
   "chat.tools.mail.attachments": "Anhänge",
   "chat.tools.mail.add-hint": "Eingabetaste oder Komma, um eine Adresse hinzuzufügen",
   "chat.tools.mail.invalid": "Ungültige E-Mail-Adresse: {{addresses}}",
+  "chat.tools.mail.invalid-attachment": "Anhang nicht erkannt: Entfernen Sie ihn, um die E-Mail zu senden.",
   "chat.tools.mail.remove": "{{value}} entfernen",
   "chat.tools.mail.send": "Senden",
   "chat.tools.mail.cancel": "Abbrechen",

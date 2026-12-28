@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal} from '@angular/core';
 import {COMMA, ENTER} from '@angular/cdk/keycodes';
 import {MatChip, MatChipAvatar, MatChipGrid, MatChipInput, MatChipInputEvent, MatChipRemove, MatChipRow, MatChipSet} from '@angular/material/chips';
 import {MatFormField, MatHint, MatLabel} from '@angular/material/form-field';
@@ -9,9 +9,7 @@ import {ArtifactsStore} from '../../../../chat/artifacts/artifacts.store';
 import {PRESENTATION, artifactFileName} from '../../../model/artifact';
 import {MailAttachment, MailDraft} from '../../../model/mail-draft';
 import {isEmailAddress} from '../../../model/user-email';
-import {MailDraftsService} from '../../../services/mail-drafts.service';
-
-type RecipientField = 'to' | 'cc';
+import {MailDraftState, MailDraftsService, RecipientField} from '../../../services/mail-drafts.service';
 
 let nextEditorId = 0;
 
@@ -51,13 +49,20 @@ export class MailDraftEditorComponent {
 	readonly body = linkedSignal(() => this.initial().body);
 	readonly attachments = linkedSignal(() => this.initial().attachments);
 	/** Saisie refusée (format d'adresse invalide), par champ : le texte reste dans le champ pour être corrigé. */
-	readonly rejected = signal<Record<RecipientField, string | null>>({to: null, cc: null});
+	readonly rejected = linkedSignal<Record<RecipientField, string | null>>(() => this.stored()?.rejected ?? {to: null, cc: null});
+	/** Texte en cours de saisie dans les champs de destinataires (pas encore ajouté en pastille). */
+	readonly pending = linkedSignal<Record<RecipientField, string>>(() => this.stored()?.pending ?? {to: '', cc: ''});
 	/** Adresses du brouillon au format invalide, par champ. */
 	readonly invalid = computed<Record<RecipientField, string[]>>(() => ({
 		to: this.to().filter(address => !isEmailAddress(address)),
 		cc: this.cc().filter(address => !isEmailAddress(address))
 	}));
-	/** Valide : au moins un destinataire « À », aucune adresse invalide ni saisie refusée en attente de correction, objet et corps. */
+	/** Pièces jointes non reconnues, à retirer avant l'envoi. */
+	readonly invalidAttachments = computed(() => this.attachments().some(attachment => 'invalid' in attachment));
+	/**
+	 * Valide : au moins un destinataire « À », aucune adresse invalide ni saisie refusée en attente de correction, objet,
+	 * corps et aucune pièce jointe non reconnue.
+	 */
 	readonly valid = computed(
 		() =>
 			this.to().length > 0 &&
@@ -66,7 +71,8 @@ export class MailDraftEditorComponent {
 			!this.rejected().to &&
 			!this.rejected().cc &&
 			!!this.subject().trim() &&
-			!!this.body().trim()
+			!!this.body().trim() &&
+			!this.invalidAttachments()
 	);
 	readonly value = computed<MailDraft>(() => ({to: this.to(), cc: this.cc(), subject: this.subject(), body: this.body(), attachments: this.attachments()}));
 	readonly recipientFields: RecipientField[] = ['to', 'cc'];
@@ -75,17 +81,19 @@ export class MailDraftEditorComponent {
 	readonly isEmailAddress = isEmailAddress;
 	private readonly artifacts = inject(ArtifactsStore, {optional: true});
 	private readonly drafts = inject(MailDraftsService);
-	/** Brouillon modifié conservé pour cette approbation, sinon celui de l'assistant. */
-	private readonly initial = computed(() => {
+	/** État conservé pour cette approbation (lu à l'ouverture de l'éditeur). */
+	private readonly stored = computed(() => {
 		const key = this.draftKey();
-		return (key && this.drafts.get(key)) || this.draft();
+		return key ? this.drafts.get(key) : undefined;
 	});
+	/** Brouillon modifié conservé pour cette approbation, sinon celui de l'assistant. */
+	private readonly initial = computed(() => this.stored()?.draft ?? this.draft());
 
 	constructor() {
 		effect(() => {
 			const key = this.draftKey();
-			const value = this.value();
-			if (key) this.drafts.set(key, value);
+			const state: MailDraftState = {draft: this.value(), pending: this.pending(), rejected: this.rejected()};
+			if (key) this.drafts.set(key, state);
 		});
 	}
 
@@ -98,9 +106,13 @@ export class MailDraftEditorComponent {
 		if (refused.length) return;
 		this.recipients(field).update(list => [...list, ...values.filter((value, index) => !list.includes(value) && values.indexOf(value) === index)]);
 		event.chipInput.clear();
+		this.pending.update(pending => ({...pending, [field]: ''}));
 	}
 
-	clearRejected(field: RecipientField): void {
+	/** Saisie en cours : conservée, et l'erreur d'une saisie refusée disparaît dès qu'elle est modifiée. */
+	type(field: RecipientField, event: Event): void {
+		const text = (event.target as HTMLInputElement).value;
+		this.pending.update(pending => ({...pending, [field]: text}));
 		if (this.rejected()[field]) this.rejected.update(rejected => ({...rejected, [field]: null}));
 	}
 
@@ -125,6 +137,7 @@ export class MailDraftEditorComponent {
 	 * sinon identifiant), ou fichier de la conversation.
 	 */
 	attachmentLabel(attachment: MailAttachment): string {
+		if ('invalid' in attachment) return attachment.invalid;
 		if (!('artifactId' in attachment)) return attachment.filename;
 		const artifact = this.artifacts?.artifacts().find(item => item.id === attachment.artifactId);
 		if (artifact) return artifactFileName(artifact.title, attachment.format ?? (artifact.type === PRESENTATION ? 'pptx' : 'docx'));
