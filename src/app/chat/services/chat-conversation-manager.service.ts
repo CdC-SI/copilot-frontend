@@ -104,7 +104,8 @@ export class ChatConversationManagerService {
 			sources: historyMessage.sources,
 			suggestions: historyMessage.suggestions,
 			workspace: historyMessage.workspace,
-			interrupted: historyMessage.interrupted
+			interrupted: historyMessage.interrupted,
+			translations: historyMessage.translations
 		};
 	}
 

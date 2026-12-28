@@ -1,6 +1,7 @@
 import {MessageSource} from './chat-history';
 import {SseEvent} from '../utils/sse-parser';
 import {ToolResultStatus} from './tool-step';
+import {TranslationMeta} from './translation-feedback';
 
 /**
  * Événements du flux de réponse du backend (T1), envoyés en SSE sous la forme `event: <type>` + `data: <json>`.
@@ -23,6 +24,8 @@ type ChatStreamEventBody =
 	| {type: 'citation'; data: {n: number; source: MessageSource}}
 	| {type: 'suggestion'; data: {text: string}}
 	| {type: 'workspace'; data: {name: string}}
+	/** Traduction de zia-translation du tour (un événement par appel de `translate_text`) : les pouces notent la traduction. */
+	| {type: 'translation'; data: TranslationMeta}
 	/** Appel d'outil annoncé avant son exécution ; toujours suivi d'un `tool_result` de même `id` (sauf interruption). */
 	| {type: 'tool_call'; data: {id: string; name: string; arguments: Record<string, unknown>}}
 	| {type: 'tool_result'; data: {id: string; name: string; status: ToolResultStatus; durationMs: number; documentCount: number}}
@@ -47,6 +50,7 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<ChatStreamEventType>([
 	'citation',
 	'suggestion',
 	'workspace',
+	'translation',
 	'tool_call',
 	'tool_result',
 	'approval_required',

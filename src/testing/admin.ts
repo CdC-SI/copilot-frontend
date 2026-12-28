@@ -117,6 +117,7 @@ export function aMessageFeedback(feedback: Partial<IMessageFeedback> = {}): IMes
 		question: 'Quel est l’âge de la retraite ?',
 		answer: 'L’âge de référence est de **65 ans**.',
 		sources: [],
+		feedbackType: 'ANSWER',
 		...feedback
 	};
 }

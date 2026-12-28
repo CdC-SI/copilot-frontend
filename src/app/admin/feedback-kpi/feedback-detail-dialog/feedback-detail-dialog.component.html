@@ -23,10 +23,44 @@
 			</div>
 		}
 	</section>
+	@if (data.feedbackType === "TRANSLATION") {
+		<section class="meta">
+			@if (data.errorType) {
+				<div>
+					<strong>{{ "translation-feedback.box.type" | translate }}: </strong>{{ "translation-feedback.type." + data.errorType | translate }}
+				</div>
+			}
+			@if (data.correction) {
+				<div>
+					<strong>{{ "translation-feedback.box.correction" | translate }}: </strong>{{ data.correction }}
+				</div>
+			}
+			<div>
+				<strong>{{ "admin.feedback.languages" | translate }}: </strong>{{ data.sourceLanguage ?? "?" }} → {{ data.targetLanguage ?? "?" }}
+			</div>
+			<div>
+				<strong>{{ "admin.feedback.model" | translate }}: </strong>{{ data.model ?? "?" }}
+				@if (data.promptVersion) {
+					({{ "admin.feedback.promptVersion" | translate }} {{ data.promptVersion }})
+				}
+			</div>
+		</section>
+	}
+	@if (data.segment) {
+		<section class="qa">
+			<h3>{{ "admin.feedback.segment" | translate }}</h3>
+			<p>
+				<q>{{ data.segment }}</q>
+			</p>
+			@if (data.sentence) {
+				<p>{{ data.sentence }}</p>
+			}
+		</section>
+	}
 	<section class="qa">
-		<h3>{{ "question" | translate }}</h3>
+		<h3>{{ (data.feedbackType === "TRANSLATION" ? "admin.feedback.sourceText" : "question") | translate }}</h3>
 		<p>{{ data.question }}</p>
-		<h3>{{ "answer" | translate }}</h3>
+		<h3>{{ (data.feedbackType === "TRANSLATION" ? "admin.feedback.translation" : "answer") | translate }}</h3>
 		<markdown [data]="data.answer"></markdown>
 	</section>
 	@if (data.sources?.length) {

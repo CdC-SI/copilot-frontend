@@ -3,6 +3,7 @@ import {TestBed} from '@angular/core/testing';
 import {Observable} from 'rxjs';
 import {TEST_API, provideApiTesting} from '../../../testing/angular';
 import {FeedbackService} from './feedback.service';
+import {TranslationFeedback} from '../model/translation-feedback';
 
 describe('FeedbackService', () => {
 	let service: FeedbackService;
@@ -19,20 +20,26 @@ describe('FeedbackService', () => {
 	it('lit les statistiques sur 30 jours par défaut', () => {
 		service.stats().subscribe();
 
-		http.expectOne(`${TEST_API}/feedback/stats?range=30d`).flush({});
+		http.expectOne(`${TEST_API}/feedback/stats?range=30d&type=ANSWER`).flush({});
+	});
+
+	it('lit les statistiques des traductions', () => {
+		service.stats('7d', 'TRANSLATION').subscribe();
+
+		http.expectOne(`${TEST_API}/feedback/stats?range=7d&type=TRANSLATION`).flush({});
 	});
 
 	describe('listes', () => {
 		it('demandent les détails des messages par défaut', () => {
 			service.listMessageFeedback().subscribe();
 
-			http.expectOne(`${TEST_API}/feedback/messages?range=30d&includeDetails=true`).flush([]);
+			http.expectOne(`${TEST_API}/feedback/messages?range=30d&type=ANSWER&includeDetails=true`).flush([]);
 		});
 
 		it('filtrent les messages par statut et catégorie, sans détails', () => {
 			service.listMessageFeedback('7d', false, 'NEW', 'WRONG' as never).subscribe();
 
-			http.expectOne(`${TEST_API}/feedback/messages?range=7d&status=NEW&category=WRONG`).flush([]);
+			http.expectOne(`${TEST_API}/feedback/messages?range=7d&type=ANSWER&status=NEW&category=WRONG`).flush([]);
 		});
 
 		it('filtrent les sources par statut et catégorie', () => {
@@ -49,23 +56,25 @@ describe('FeedbackService', () => {
 	});
 
 	describe('compteur des nouveaux retours', () => {
-		const flushNew = (messages: number, sources: number) => {
-			http.expectOne(`${TEST_API}/feedback/messages?range=all&status=NEW`).flush(Array(messages).fill({}));
+		const flushNew = (messages: number, sources: number, translations = 0) => {
+			http.expectOne(`${TEST_API}/feedback/messages?range=all&type=ANSWER&status=NEW`).flush(Array(messages).fill({}));
+			http.expectOne(`${TEST_API}/feedback/messages?range=all&type=TRANSLATION&status=NEW`).flush(Array(translations).fill({}));
 			http.expectOne(`${TEST_API}/feedback/sources?range=all&status=NEW`).flush(Array(sources).fill({}));
 		};
 
-		it('additionne les messages et les sources', () => {
+		it('additionne les réponses, les traductions et les sources', () => {
 			service.refreshNewFeedbackCount();
-			flushNew(2, 3);
+			flushNew(2, 3, 1);
 
-			expect(service.newFeedbackCount$.getValue()).toBe(5);
+			expect(service.newFeedbackCount$.getValue()).toBe(6);
 		});
 
 		it('garde la valeur précédente en cas d’échec', () => {
 			service.newFeedbackCount$.next(4);
 
 			service.refreshNewFeedbackCount();
-			http.expectOne(`${TEST_API}/feedback/messages?range=all&status=NEW`).flush(null, {status: 500, statusText: 'KO'});
+			http.expectOne(`${TEST_API}/feedback/messages?range=all&type=ANSWER&status=NEW`).flush(null, {status: 500, statusText: 'KO'});
+			http.expectOne(`${TEST_API}/feedback/messages?range=all&type=TRANSLATION&status=NEW`);
 			http.expectOne(`${TEST_API}/feedback/sources?range=all&status=NEW`);
 
 			expect(service.newFeedbackCount$.getValue()).toBe(4);
@@ -93,6 +102,22 @@ describe('FeedbackService', () => {
 
 		expect(http.expectOne(`${TEST_API}/conversations/feedbacks?type=answer`).request.method).toBe('POST');
 		expect(http.expectOne(`${TEST_API}/conversations/feedbacks?type=source`).request.method).toBe('POST');
+	});
+
+	it('envoie une correction de traduction', () => {
+		const feedback: TranslationFeedback = {
+			conversationId: 'c1',
+			messageId: 'm1',
+			isPositive: false,
+			errorType: 'TERMINOLOGY',
+			segment: 'indemnité',
+			segmentOffset: 3
+		};
+		service.sendTranslationFeedback(feedback).subscribe();
+
+		const request = http.expectOne(`${TEST_API}/conversations/feedbacks?type=translation`);
+		expect(request.request.method).toBe('POST');
+		expect(request.request.body).toEqual(feedback);
 	});
 
 	it('lit et met à jour la configuration du rapport', () => {

@@ -70,6 +70,13 @@ describe('ChatStreamProcessorService', () => {
 		expect(suggestion.newSuggestions).toEqual(['Q1']);
 	});
 
+	it('ajoute chaque traduction du tour, dans l’ordre', () => {
+		const first = {sourceText: 'Hallo', translatedText: 'Bonjour', metadata: {targetLanguage: 'fr'}};
+		const second = {sourceText: 'Hallo', translatedText: 'Ciao'};
+		feed({type: 'translation', data: first}, {type: 'translation', data: second});
+		expect(message.translations).toEqual([first, second]);
+	});
+
 	it('done termine la réponse, l’identifie et la marque enregistrée', () => {
 		Object.assign(message, {replaceableId: 'ancienne', stopping: true});
 		const [, end] = feed(text('Réponse'), {type: 'done', data: {messageId: 'm-1', interrupted: false}});

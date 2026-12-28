@@ -34,7 +34,8 @@
 		}
 	}
 
-	.being-spoken {
+	.being-spoken,
+	.correcting {
 		color: palette.$ob-red-300;
 	}
 }
@@ -48,4 +49,12 @@ textarea {
 	flex-direction: column;
 	gap: 4px;
 	margin-bottom: 12px;
+}
+
+.feedback-passage {
+	margin-bottom: 12px;
+
+	q {
+		font-style: italic;
+	}
 }

@@ -1,5 +1,6 @@
 import {MessageSource} from './chat-history';
 import {ToolStep} from './tool-step';
+import {TranslationMeta} from './translation-feedback';
 
 export interface ChatMessage {
 	/** Identifiant local et stable du message (suivi du rendu, mises à jour immuables). */
@@ -32,6 +33,8 @@ export interface ChatMessage {
 	stopping?: boolean;
 	/** Appels d'outils de la génération en cours (non renvoyés par l'historique). */
 	toolSteps?: ToolStep[];
+	/** Traductions de zia-translation contenues dans la réponse : elles peuvent être corrigées. */
+	translations?: TranslationMeta[];
 }
 
 export enum ChatMessageSource {

@@ -192,3 +192,14 @@ main#content {
 	}
 
 }
+
+// Correction d'une traduction (CSS Custom Highlight API, `chat-message.component.ts`) : les plages surlignées sont
+// dans le Markdown rendu, hors encapsulation des composants.
+::highlight(zco-translation-scope) {
+	background-color: palette.$ob-secondary-100;
+}
+
+::highlight(zco-translation-sent) {
+	background-color: palette.$ob-orange-100;
+	text-decoration: underline wavy palette.$ob-orange-600;
+}

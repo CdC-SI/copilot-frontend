@@ -94,8 +94,8 @@ describe('FeedbackKpiComponent', () => {
 	});
 
 	it('charge les statistiques de la période et alimente les graphiques', () => {
-		expect(feedbackService.stats).toHaveBeenCalledWith('30d');
-		expect(feedbackService.listMessageFeedback).toHaveBeenCalledWith('30d');
+		expect(feedbackService.stats).toHaveBeenCalledWith('30d', 'ANSWER');
+		expect(feedbackService.listMessageFeedback).toHaveBeenCalledWith('30d', true, undefined, undefined, 'ANSWER');
 		expect(feedbackService.listSourceFeedback).toHaveBeenCalledWith('30d');
 		expect(Array.from(element().querySelectorAll('.totals .value')).map(value => value.textContent?.trim())).toEqual(['10', '7', '3']);
 		expect(element().querySelector('.rate')?.textContent).toContain('70%');
@@ -126,7 +126,7 @@ describe('FeedbackKpiComponent', () => {
 
 	it('filtre par statut', async () => {
 		const loader = TestbedHarnessEnvironment.loader(fixture);
-		const tabs = (await loader.getAllHarnesses(MatButtonToggleGroupHarness))[1];
+		const tabs = (await loader.getAllHarnesses(MatButtonToggleGroupHarness))[2];
 
 		await (await tabs.getToggles({text: /feedback.tab.obsolete/}))[0].check();
 		expect(rows(1)).toHaveLength(0);
@@ -161,12 +161,32 @@ describe('FeedbackKpiComponent', () => {
 		const range = (await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonToggleGroupHarness))[0];
 
 		await (await range.getToggles({text: '7j'}))[0].check();
-		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d');
+		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d', 'ANSWER');
 
 		component.onRangeChange('7d');
 		component.reload();
 		expect(feedbackService.stats).toHaveBeenCalledTimes(3);
-		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d');
+		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d', 'ANSWER');
+	});
+
+	it('bascule sur les traductions : types d’erreur, passage et correction, sans les sources', async () => {
+		const translations = [
+			aMessageFeedback({id: 21, feedbackType: 'TRANSLATION', category: undefined, errorType: 'TERMINOLOGY', segment: 'impuissance', correction: 'impotent'}),
+			aMessageFeedback({id: 22, feedbackType: 'TRANSLATION', category: undefined, errorType: 'TERMINOLOGY', segment: 'versée'})
+		];
+		feedbackService.listMessageFeedback.mockReturnValue(of(translations));
+		const type = (await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonToggleGroupHarness))[1];
+
+		await (await type.getToggles({text: /admin.feedback.type.TRANSLATION/}))[0].check();
+		refresh(fixture);
+
+		expect(feedbackService.stats).toHaveBeenLastCalledWith('30d', 'TRANSLATION');
+		expect(feedbackService.listMessageFeedback).toHaveBeenLastCalledWith('30d', true, undefined, undefined, 'TRANSLATION');
+		expect(feedbackService.listSourceFeedback).toHaveBeenCalledTimes(1);
+		expect(tables()).toHaveLength(1);
+		expect(element().querySelector('.category-filter')).toBeNull();
+		expect(cells(rows(0)[0]).slice(2, 5)).toEqual(['translation-feedback.type.TERMINOLOGY', 'impuissance', 'impotent']);
+		expect(component.categoryDoughnutData?.datasets[0].data).toEqual([2, 0, 0, 0, 0, 0, 0, 0]);
 	});
 
 	it('change le statut d’un feedback depuis le tableau', () => {
