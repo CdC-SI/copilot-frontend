@@ -34,9 +34,20 @@
 				<button type="button" mat-button obButton="secondary" [disabled]="state() === 'sending'" (click)="decide('REJECT')">
 					{{ "chat.tools.mail.cancel" | translate }}
 				</button>
-				<button type="button" mat-button obButton="primary" [disabled]="state() === 'sending' || !editor()?.valid()" (click)="send()">
-					<mat-icon svgIcon="send" />
-					{{ "chat.tools.mail.send" | translate }}
+				@if (addressVerified()) {
+					<button type="button" mat-button obButton="secondary" [disabled]="state() === 'sending' || !editor()?.valid()" (click)="send()">
+						<mat-icon svgIcon="send" />
+						{{ "chat.tools.mail.send" | translate }}
+					</button>
+				} @else if (addressVerified() === false) {
+					<button type="button" mat-button obButton="secondary" [disabled]="state() === 'sending'" (click)="validateAddress()">
+						<mat-icon svgIcon="mail" />
+						{{ "chat.tools.mail.validate-address" | translate }}
+					</button>
+				}
+				<button type="button" mat-button obButton="primary" [disabled]="state() === 'sending' || !editor()?.openable()" (click)="openInOutlook()">
+					<mat-icon svgIcon="link_external" />
+					{{ "chat.tools.mail.open-in-outlook" | translate }}
 				</button>
 			} @else {
 				<button

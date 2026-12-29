@@ -19,7 +19,7 @@ describe('ChatGenerationStore', () => {
 	let manager: ChatConversationManagerService;
 	let stream: Subject<ChatStreamEvent>;
 	let ragService: {process: jest.Mock; resume: jest.Mock};
-	let conversationService: {stopGeneration: jest.Mock; decideToolApproval: jest.Mock; getConversation: jest.Mock};
+	let conversationService: {stopGeneration: jest.Mock; decideToolApproval: jest.Mock; getConversation: jest.Mock; mailDraft: jest.Mock};
 	let notif: NotificationMock;
 	let taskService: {launched: jest.Mock};
 	let artifacts: {changed: jest.Mock; refresh: jest.Mock};
@@ -52,7 +52,12 @@ describe('ChatGenerationStore', () => {
 		jest.useFakeTimers();
 		const next = () => (stream = new Subject<ChatStreamEvent>());
 		ragService = {process: jest.fn(next), resume: jest.fn(next)};
-		conversationService = {stopGeneration: jest.fn(() => of(undefined)), decideToolApproval: jest.fn(() => of(undefined)), getConversation: jest.fn()};
+		conversationService = {
+			stopGeneration: jest.fn(() => of(undefined)),
+			decideToolApproval: jest.fn(() => of(undefined)),
+			getConversation: jest.fn(),
+			mailDraft: jest.fn(() => of(new Blob(['eml'])))
+		};
 		notif = notificationMock();
 		taskService = {launched: jest.fn()};
 		artifacts = {changed: jest.fn(), refresh: jest.fn()};
@@ -447,6 +452,53 @@ describe('ChatGenerationStore', () => {
 
 			expect(answerOf(target).toolSteps[0].approval).toEqual(expect.objectContaining({sending: false, decision: undefined}));
 			expect(notif.error).toHaveBeenCalledWith('chat.tools.approval.error');
+		});
+
+		describe('brouillon ouvert dans Outlook (DRAFT)', () => {
+			const draft = {to: [] as string[], subject: 'Rente : 2027', body: 'Bonjour'};
+			let download: jest.SpyInstance;
+
+			beforeEach(() => {
+				download = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+				window.URL.createObjectURL = jest.fn(() => 'blob:eml');
+				window.URL.revokeObjectURL = jest.fn();
+			});
+
+			afterEach(() => download.mockRestore());
+
+			it('télécharge le .eml nommé d’après l’objet, puis tranche la demande', () => {
+				const target = awaitApproval();
+
+				store.decideToolApproval(CONVERSATION, target.answerId, 't1', 'DRAFT', draft);
+
+				expect(conversationService.mailDraft).toHaveBeenCalledWith(CONVERSATION, draft);
+				expect(download).toHaveBeenCalledTimes(1);
+				expect((download.mock.contexts[0] as HTMLAnchorElement).download).toBe('Rente _ 2027.eml');
+				expect(conversationService.decideToolApproval).toHaveBeenCalledWith(CONVERSATION, 'ap1', 'DRAFT', draft);
+				expect(answerOf(target).toolSteps[0].approval).toEqual(expect.objectContaining({sending: false, decision: 'DRAFT'}));
+			});
+
+			it('brouillon impossible à générer : la demande reste en attente et l’utilisateur est prévenu', () => {
+				conversationService.mailDraft.mockReturnValue(throwError(() => new HttpErrorResponse({status: 400})));
+				const target = awaitApproval();
+
+				store.decideToolApproval(CONVERSATION, target.answerId, 't1', 'DRAFT', draft);
+
+				expect(download).not.toHaveBeenCalled();
+				expect(conversationService.decideToolApproval).not.toHaveBeenCalled();
+				expect(answerOf(target).toolSteps[0].approval).toEqual(expect.objectContaining({sending: false, decision: undefined}));
+				expect(notif.error).toHaveBeenCalledWith('chat.tools.mail.draft-error');
+			});
+
+			it('demande expirée après le téléchargement (404) : indisponible', () => {
+				conversationService.decideToolApproval.mockReturnValue(throwError(() => new HttpErrorResponse({status: 404})));
+				const target = awaitApproval();
+
+				store.decideToolApproval(CONVERSATION, target.answerId, 't1', 'DRAFT', draft);
+
+				expect(download).toHaveBeenCalledTimes(1);
+				expect(answerOf(target).toolSteps[0].approval).toEqual(expect.objectContaining({sending: false, unavailable: true}));
+			});
 		});
 	});
 });

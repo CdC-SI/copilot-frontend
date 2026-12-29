@@ -45,8 +45,8 @@ export function presentationSlides(content: string | undefined): PresentationSli
 	}
 }
 
-/** Nom du fichier exporté : caractères interdits remplacés, 100 caractères au plus (comme le backend). */
-export function artifactFileName(title: string, format: ArtifactFormat): string {
+/** Nom du fichier exporté (ou du brouillon d'e-mail, F25d) : caractères interdits remplacés, 100 caractères au plus (comme le backend). */
+export function artifactFileName(title: string, format: ArtifactFormat | 'eml'): string {
 	const name = title
 		// eslint-disable-next-line no-control-regex
 		.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_')

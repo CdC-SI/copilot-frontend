@@ -42,6 +42,11 @@ export class ConversationService {
 		return this.http.post<void>(this.config.backendApi(`/conversations/${conversationId}/approvals/${approvalId}`), {decision, ...(args && {arguments: args})});
 	}
 
+	/** Brouillon d'e-mail au format `.eml`, à ouvrir dans Outlook (F25d). */
+	mailDraft(conversationId: string, draft: Record<string, unknown>): Observable<Blob> {
+		return this.http.post(this.config.backendApi(`/conversations/${conversationId}/mail/draft`), draft, {responseType: 'blob'});
+	}
+
 	deleteConversation(id: string) {
 		return this.http.delete<void>(this.config.backendApi(`/conversations/${id}`));
 	}

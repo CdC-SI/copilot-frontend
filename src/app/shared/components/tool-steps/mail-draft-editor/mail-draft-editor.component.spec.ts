@@ -85,7 +85,7 @@ describe('MailDraftEditorComponent', () => {
 		expect(alerts()).toEqual([]);
 	});
 
-	it('retire un destinataire ; sans destinataire « À », le brouillon est invalide', async () => {
+	it('retire un destinataire ; sans destinataire « À », le brouillon ne peut être envoyé mais s’ouvre dans Outlook', async () => {
 		setup(draft({cc: ['b@zas.admin.ch']}));
 		const [to, cc] = await grids();
 
@@ -96,6 +96,7 @@ describe('MailDraftEditorComponent', () => {
 		await (await to.getRows())[0].remove();
 		expect(editor.to()).toEqual([]);
 		expect(editor.valid()).toBe(false);
+		expect(editor.openable()).toBe(true);
 	});
 
 	it('signale les adresses invalides proposées par l’assistant', () => {
