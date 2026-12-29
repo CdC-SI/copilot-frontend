@@ -166,6 +166,31 @@ test.describe('Feedback sur une traduction et sur un passage', () => {
 		expect(backend.requestsTo('POST', '/conversations/feedbacks')).toEqual([]);
 	});
 
+	test('👎 au clavier : passage saisi, correction envoyée, focus rendu à la saisie', async ({page, backend}) => {
+		const answer = chat.answers.nth(0);
+		await answer.getByRole('button', {name: 'Signaler une erreur de traduction'}).focus();
+		await page.keyboard.press('Enter');
+		const passage = answer.getByLabel('Ou saisissez le passage :');
+		await expect(passage).toBeFocused();
+
+		await page.keyboard.type('Voici la traduction');
+		await page.keyboard.press('Enter');
+		await expect(answer.getByRole('status')).toHaveText('Passage introuvable : recopiez-le tel qu’il est affiché.');
+
+		await passage.fill('1er mai');
+		await page.keyboard.press('Enter');
+		const box = answer.getByRole('dialog', {name: /Corriger/});
+		await expect(box.getByLabel('Type d’erreur')).toBeFocused();
+		await box.getByLabel('Type d’erreur').selectOption({label: 'Nombre, date ou nom modifié'});
+		await box.getByLabel('Correction').fill('1er mars');
+		await box.getByLabel('Correction').press('Enter');
+
+		await expect(box).toHaveCount(0);
+		await expect(passage).toBeFocused();
+		const [request] = backend.requestsTo('POST', '/conversations/feedbacks');
+		expect(request.body).toEqual(expect.objectContaining({errorType: 'NUMBERS_NAMES', segment: '1er mai', correction: '1er mars'}));
+	});
+
 	test('👍 sur la traduction : commentaire sur un passage choisi dans la traduction', async ({page, backend}) => {
 		const answer = chat.answers.nth(0);
 		await answer.getByRole('button', {name: 'Bonne traduction'}).click();

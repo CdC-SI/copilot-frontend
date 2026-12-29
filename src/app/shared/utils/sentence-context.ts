@@ -51,10 +51,11 @@ function splitSentences(text: string, locale?: string): {start: number; end: num
 	return sentences.length ? sentences : [{start: 0, end: text.length}];
 }
 
-function segmenter(locale?: string): Intl.Segmenter {
+/** Découpage dans la langue donnée ; une langue que le navigateur ne connaît pas est remplacée par sa langue par défaut. */
+export function segmenter(locale?: string, granularity: 'sentence' | 'word' = 'sentence'): Intl.Segmenter {
 	try {
-		return new Intl.Segmenter(locale, {granularity: 'sentence'});
+		return new Intl.Segmenter(locale, {granularity});
 	} catch {
-		return new Intl.Segmenter(undefined, {granularity: 'sentence'});
+		return new Intl.Segmenter(undefined, {granularity});
 	}
 }

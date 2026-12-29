@@ -8,7 +8,7 @@ import {MatDialog, MatDialogActions, MatDialogClose, MatDialogContent, MatDialog
 import {ObButtonDirective, ObIconButtonDirective, ObNotificationService} from '@oblique/oblique';
 import {ChatMessage} from '../../model/chat-message';
 import {FaqItemsService} from '../../services/faq-items.service';
-import {ANSWER_FEEDBACK_CATEGORIES, Feedback, FeedbackCategory, FeedbackPassage} from '../../model/feedback';
+import {ANSWER_FEEDBACK_CATEGORIES, FEEDBACK_TEXT_MAX_LENGTH, Feedback, FeedbackCategory, FeedbackPassage} from '../../model/feedback';
 import {AuthenticationServiceV2} from '../../services/auth.service';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -69,6 +69,8 @@ export class MessageActionComponent {
 	/** Passage choisi pour le feedback en cours ; aucun : la réponse entière. */
 	readonly passage = signal<FeedbackPassage | null>(null);
 	readonly answerFeedbackCategories = ANSWER_FEEDBACK_CATEGORIES;
+	/** Limite du commentaire (backend). */
+	readonly maxCommentLength = FEEDBACK_TEXT_MAX_LENGTH;
 	/** Lecture à voix haute en cours pour ce message. */
 	readonly beingSpoken = signal(false);
 	private readonly speechService = inject(SpeechService);

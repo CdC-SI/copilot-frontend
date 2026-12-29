@@ -1,5 +1,5 @@
 import {TranslationMeta} from '../model/translation-feedback';
-import {findTranslations, rangeFromOffsets, textOffset} from './translation-range';
+import {findPassage, findTranslations, rangeFromOffsets, textOffset} from './translation-range';
 
 const meta = (translatedText: string): TranslationMeta => ({sourceText: 'Quelltext', translatedText});
 
@@ -27,6 +27,32 @@ describe('findTranslations', () => {
 	it('ignore une traduction introuvable ou vide', () => {
 		expect(findTranslations('L’agent a reformulé la traduction.', [meta('Texte traduit (1+1).'), meta('  ')])).toEqual([]);
 		expect(findTranslations('Texte', undefined)).toEqual([]);
+	});
+
+	it('ne retrouve pas une traduction à l’intérieur d’un autre mot', () => {
+		const text = 'Die Jahresrente beträgt 12000 Franken. Ja.';
+		const translation = {...meta('Ja'), metadata: {targetLanguage: 'de'}};
+
+		expect(findTranslations(text, [translation])).toEqual([{start: 39, end: 41, translation, translationIndex: 0}]);
+		expect(findTranslations('Die Jahresrente beträgt 12000 Franken.', [translation])).toEqual([]);
+	});
+
+	it('retrouve une traduction en Markdown dans son texte rendu', () => {
+		const text = 'Voici :\nBonjour le monde.\nUn\nDeux\nVoir le site.';
+		const translation = meta('**Bonjour** le monde.\n\n- Un\n- Deux\n\nVoir [le site](https://example.ch).');
+
+		expect(findTranslations(text, [translation])).toEqual([{start: 8, end: text.length, translation, translationIndex: 0}]);
+	});
+});
+
+describe('findPassage', () => {
+	it('retrouve un passage aux espacements près, dans la portée donnée', () => {
+		const text = 'Bonjour. Elle est\nversée. Elle est versée.';
+
+		expect(findPassage(text, 'Elle est versée')).toEqual({start: 9, end: 24});
+		expect(findPassage(text, 'Elle est versée', 25)).toEqual({start: 26, end: 41});
+		expect(findPassage(text, 'Elle est versée', 0, 20)).toBeUndefined();
+		expect(findPassage(text, '  ')).toBeUndefined();
 	});
 });
 

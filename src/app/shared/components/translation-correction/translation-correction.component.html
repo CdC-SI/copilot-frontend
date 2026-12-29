@@ -17,10 +17,12 @@
 	<mat-form-field>
 		<mat-label>{{ "translation-feedback.box.correction" | translate }}</mat-label>
 		<input matInput formControlName="correction" type="text" />
+		<mat-error>{{ "feedback.text.too-long" | translate: { max: maxLength } }}</mat-error>
 	</mat-form-field>
 	<mat-form-field>
 		<mat-label>{{ "translation-feedback.box.comment" | translate }}</mat-label>
 		<textarea matInput formControlName="comment" rows="2"></textarea>
+		<mat-error>{{ "feedback.text.too-long" | translate: { max: maxLength } }}</mat-error>
 	</mat-form-field>
 	<div class="correction-actions">
 		<button mat-button type="button" [obButton]="'secondary'" (click)="cancel()">{{ "cancel" | translate }}</button>

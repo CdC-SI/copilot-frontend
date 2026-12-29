@@ -106,7 +106,7 @@
 				{{ "feedback.passage.select" | translate }}
 			</button>
 		}
-		<textarea [formControl]="feedbackFrmCtrl" placeholder="{{ 'feedback.comment.placeholder' | translate }}"></textarea>
+		<textarea [formControl]="feedbackFrmCtrl" [maxlength]="maxCommentLength" placeholder="{{ 'feedback.comment.placeholder' | translate }}"></textarea>
 	</div>
 	<div mat-dialog-actions>
 		<button class="red-button" mat-button [obButton]="'secondary'" matDialogClose>

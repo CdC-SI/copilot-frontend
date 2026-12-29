@@ -62,6 +62,22 @@ describe('TranslationCorrectionComponent', () => {
 		expect(submitted).toEqual([{errorType: 'ADDITION', correction: undefined, comment: undefined}]);
 	});
 
+	it('signale une correction ou un commentaire trop long et bloque l’envoi', () => {
+		chooseType(1);
+		type('x'.repeat(2001), 'textarea');
+		fixture.detectChanges();
+
+		expect(element('mat-error').textContent.trim()).toBe('feedback.text.too-long');
+		expect(validate().disabled).toBe(true);
+		fixture.componentInstance.submit();
+		expect(submitted).toEqual([]);
+
+		type('x'.repeat(2000), 'textarea');
+		fixture.detectChanges();
+		expect(element('mat-error')).toBeNull();
+		expect(validate().disabled).toBe(false);
+	});
+
 	it('désactive Valider pendant l’envoi', () => {
 		chooseType(1);
 		fixture.componentRef.setInput('submitting', true);

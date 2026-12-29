@@ -79,18 +79,27 @@
 				<zco-tool-steps [steps]="message.toolSteps" [generating]="isGenerating" (approvalDecided)="toolApproval.emit($event)" />
 			}
 			@if (correcting() || pickingPassage()) {
-				<p class="correction-banner" role="status">
-					{{
-						(outsideNotice()
-							? "translation-feedback.outside"
-							: correcting()
-								? "translation-feedback.banner"
-								: correctable()
-									? "translation-feedback.passage.banner"
-									: "feedback.passage.banner"
-						) | translate
-					}}
-				</p>
+				<p class="correction-banner" role="status">{{ bannerKey | translate: { max: maxPassageLength } }}</p>
+				<form class="passage-entry" (ngSubmit)="chooseTypedPassage()">
+					<label [for]="'passage-entry-' + message.clientId">{{ "feedback.passage.keyboard" | translate }}</label>
+					<input
+						#passageInput
+						type="text"
+						name="typedPassage"
+						[id]="'passage-entry-' + message.clientId"
+						[maxlength]="maxPassageLength"
+						[(ngModel)]="typedPassage"
+					/>
+					<button
+						type="submit"
+						class="action-icon"
+						[disabled]="!typedPassage.trim()"
+						[attr.aria-label]="'feedback.passage.keyboard.submit' | translate"
+						[matTooltip]="'feedback.passage.keyboard.submit' | translate"
+					>
+						<mat-icon svgIcon="checkmark"></mat-icon>
+					</button>
+				</form>
 			}
 			<markdown
 				#answer

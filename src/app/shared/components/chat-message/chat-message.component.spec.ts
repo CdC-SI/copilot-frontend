@@ -6,7 +6,7 @@ import {SourceViewerStore} from '../source-viewer/source-viewer.store';
 import {FeedbackService} from '../../services/feedback.service';
 import {NotificationMock, notificationMock, provideNotificationMock} from '../../../../testing/angular';
 import {rangeFromOffsets} from '../../utils/translation-range';
-import {of, throwError} from 'rxjs';
+import {Subject, of, throwError} from 'rxjs';
 
 /** Services de la correction des traductions, inutilisés par ces tests. */
 const correctionServices = [{provide: FeedbackService, useValue: {}}, provideNotificationMock()];
@@ -335,7 +335,7 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 
 		selectText('Voici');
 		expect(component.correctionTarget()).toBeNull();
-		expect(component.outsideNotice()).toBe(true);
+		expect(component.notice()).toBe('outside');
 
 		document.getSelection().collapse(container, 0);
 		component.onMouseUp();
@@ -348,9 +348,7 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 		const start = container.textContent.indexOf(' chaque');
 		document.getSelection().addRange(rangeFromOffsets(container, start, start + 1));
 
-		component.onKeyUp(new KeyboardEvent('keyup', {key: 'ArrowRight'}));
-		expect(component.correctionTarget()).toBeNull();
-		component.onKeyUp(new KeyboardEvent('keyup', {key: 'Shift'}));
+		component.onShiftUp();
 
 		expect(component.correctionTarget()?.segment).toBe(' ');
 		expect(component.correctionTarget()?.context.segmentOffset).toBe(15);
@@ -378,6 +376,97 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 		expect(notif.success).toHaveBeenCalledWith('translation-feedback.sent');
 		expect(component.sentCorrections()).toEqual([{segment: 'Elle est versée', correction: 'Elle est payée', errorType: 'STYLE'}]);
 		expect(component.correctionTarget()).toBeNull();
+	});
+
+	it('un envoi terminé garde la fenêtre d’un autre passage choisi entre-temps', () => {
+		const response = new Subject<void>();
+		feedbackService.sendTranslationFeedback.mockReturnValue(response);
+		component.answerRendered();
+		component.toggleCorrection();
+		selectText('1er mai');
+		component.sendCorrection({errorType: 'NUMBERS_NAMES', correction: '1er mars'});
+
+		selectText('chaque mois');
+		response.next();
+
+		expect(component.sentCorrections()).toEqual([{segment: '1er mai', correction: '1er mars', errorType: 'NUMBERS_NAMES'}]);
+		expect(component.correctionTarget()?.segment).toBe('chaque mois');
+	});
+
+	it('ignore une réponse arrivée après la destruction du message', () => {
+		const response = new Subject<void>();
+		feedbackService.sendTranslationFeedback.mockReturnValue(response);
+		component.answerRendered();
+		component.toggleCorrection();
+		selectText('1er mai');
+		component.sendCorrection({errorType: 'NUMBERS_NAMES', correction: '1er mars'});
+
+		injector.destroy();
+		response.next();
+
+		expect(response.observed).toBe(false);
+		expect(component.sentCorrections()).toEqual([]);
+		expect(notif.success).not.toHaveBeenCalled();
+	});
+
+	it('refuse un passage trop long', () => {
+		container.insertAdjacentHTML('beforeend', `<p>${'x'.repeat(2001)}</p>`);
+		component.message = {...component.message, translations: undefined};
+		component.answerRendered();
+		component.startPassagePick();
+
+		selectText('x'.repeat(2001));
+
+		expect(component.notice()).toBe('too-long');
+		expect(component.pickingPassage()).toBe(true);
+	});
+
+	describe('au clavier', () => {
+		let input: HTMLInputElement;
+
+		beforeEach(() => {
+			jest.useFakeTimers();
+			input = body.appendChild(document.createElement('input'));
+			component.passageInput = new ElementRef(input);
+			component.answerRendered();
+		});
+
+		afterEach(() => jest.useRealTimers());
+
+		it('le passage saisi ouvre la correction, et le focus revient à la saisie à sa fermeture', () => {
+			component.toggleCorrection();
+			jest.runAllTimers();
+			expect(document.activeElement).toBe(input);
+
+			component.typedPassage = 'Elle  est versée';
+			input.blur();
+			component.chooseTypedPassage();
+
+			expect(component.typedPassage).toBe('');
+			expect(component.correctionTarget()).toEqual(
+				expect.objectContaining({segment: 'Elle est versée', context: {sentence: 'Elle est versée chaque mois.', segmentOffset: 0, translationIndex: 0}})
+			);
+			component.closeCorrection();
+			jest.runAllTimers();
+			expect(component.correctionTarget()).toBeNull();
+			expect(document.activeElement).toBe(input);
+		});
+
+		it('cherche le passage saisi dans la traduction seulement, et signale un passage introuvable', () => {
+			component.toggleCorrection();
+			component.typedPassage = 'Voici';
+			component.chooseTypedPassage();
+
+			expect(component.notice()).toBe('not-found');
+			expect(component.correctionTarget()).toBeNull();
+			expect(component.typedPassage).toBe('Voici');
+			jest.runAllTimers();
+			expect(component.notice()).toBeNull();
+
+			component.typedPassage = '  ';
+			component.chooseTypedPassage();
+			expect(component.notice()).toBeNull();
+		});
 	});
 
 	it('garde la fenêtre ouverte si l’envoi échoue', () => {
@@ -452,9 +541,10 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 
 			selectText('Voici');
 			expect(actions.passagePicked).not.toHaveBeenCalled();
-			expect(component.outsideNotice()).toBe(true);
+			expect(component.notice()).toBe('outside');
 
-			selectText('chaque mois');
+			component.typedPassage = 'chaque mois';
+			component.chooseTypedPassage();
 			const passage = actions.passagePicked.mock.calls[0][0];
 			expect(passage).toEqual({
 				segment: 'chaque mois',

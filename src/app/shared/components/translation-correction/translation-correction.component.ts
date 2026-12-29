@@ -2,11 +2,13 @@ import {ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, injec
 import {toSignal} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatButton} from '@angular/material/button';
-import {MatFormField, MatHint, MatLabel} from '@angular/material/form-field';
+import {MatError, MatFormField, MatHint, MatLabel} from '@angular/material/form-field';
 import {MatInput} from '@angular/material/input';
+import {ErrorStateMatcher, ShowOnDirtyErrorStateMatcher} from '@angular/material/core';
 import {ObButtonDirective} from '@oblique/oblique';
 import {TranslatePipe} from '@ngx-translate/core';
 import {TRANSLATION_ERROR_TYPES, TranslationErrorType} from '../../model/translation-feedback';
+import {FEEDBACK_TEXT_MAX_LENGTH} from '../../model/feedback';
 
 /** Correction saisie pour le passage surligné. */
 export interface TranslationCorrection {
@@ -21,7 +23,9 @@ export interface TranslationCorrection {
 	templateUrl: './translation-correction.component.html',
 	styleUrl: './translation-correction.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [ReactiveFormsModule, MatFormField, MatLabel, MatHint, MatInput, MatButton, ObButtonDirective, TranslatePipe],
+	// Texte trop long signalé dès la saisie (le backend le refuserait).
+	providers: [{provide: ErrorStateMatcher, useClass: ShowOnDirtyErrorStateMatcher}],
+	imports: [ReactiveFormsModule, MatFormField, MatLabel, MatHint, MatError, MatInput, MatButton, ObButtonDirective, TranslatePipe],
 	host: {
 		role: 'dialog',
 		'aria-labelledby': 'translation-correction-title',
@@ -36,10 +40,11 @@ export class TranslationCorrectionComponent {
 	readonly submitted = output<TranslationCorrection>();
 	readonly cancelled = output<void>();
 	readonly errorTypes = TRANSLATION_ERROR_TYPES;
+	readonly maxLength = FEEDBACK_TEXT_MAX_LENGTH;
 	readonly form = new FormGroup({
 		errorType: new FormControl<TranslationErrorType | null>(null, Validators.required),
-		correction: new FormControl('', {nonNullable: true}),
-		comment: new FormControl('', {nonNullable: true})
+		correction: new FormControl('', {nonNullable: true, validators: Validators.maxLength(FEEDBACK_TEXT_MAX_LENGTH)}),
+		comment: new FormControl('', {nonNullable: true, validators: Validators.maxLength(FEEDBACK_TEXT_MAX_LENGTH)})
 	});
 	readonly errorType = toSignal(this.form.controls.errorType.valueChanges, {initialValue: null});
 	private readonly typeSelect = viewChild.required<ElementRef<HTMLSelectElement>>('typeSelect');
@@ -64,7 +69,7 @@ export class TranslationCorrectionComponent {
 
 	submit(): void {
 		const {errorType, correction, comment} = this.form.getRawValue();
-		if (!errorType || this.submitting()) return;
+		if (!errorType || this.form.invalid || this.submitting()) return;
 		this.submitted.emit({errorType, correction: correction.trim() || undefined, comment: comment.trim() || undefined});
 	}
 

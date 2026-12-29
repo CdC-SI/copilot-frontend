@@ -15,13 +15,14 @@ import {
 } from '@angular/core';
 import {ObNotificationService} from '@oblique/oblique';
 import {ChatMessage, ChatMessageSource} from '../../model/chat-message';
-import {Feedback, FeedbackPassage} from '../../model/feedback';
+import {FEEDBACK_TEXT_MAX_LENGTH, Feedback, FeedbackPassage} from '../../model/feedback';
 import {MarkdownComponent} from 'ngx-markdown';
 import {WorkspaceBadgeComponent} from '../workspace-badge/workspace-badge.component';
 import {MatTooltip} from '@angular/material/tooltip';
 import {MatIcon} from '@angular/material/icon';
 import {FormsModule} from '@angular/forms';
 import {forkJoin} from 'rxjs';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {CdkTextareaAutosize} from '@angular/cdk/text-field';
 import {MatExpansionPanel, MatExpansionPanelHeader, MatExpansionPanelTitle} from '@angular/material/expansion';
 import {SourceListComponent} from '../source-list/source-list.component';
@@ -35,17 +36,26 @@ import {sortSourcesByCitation} from '../../utils/citations';
 import {TranslationErrorType} from '../../model/translation-feedback';
 import {FeedbackService} from '../../services/feedback.service';
 import {sentenceContext} from '../../utils/sentence-context';
-import {TranslationRange, findTranslations, rangeFromOffsets, textOffset} from '../../utils/translation-range';
+import {TranslationRange, findPassage, findTranslations, rangeFromOffsets, textOffset} from '../../utils/translation-range';
 import {TranslationCorrection, TranslationCorrectionComponent} from '../translation-correction/translation-correction.component';
 
 const MIN_EDIT_WIDTH_PX = 240;
 /** Largeur de la fenêtre de correction (`translation-correction.component.scss`). */
 const CORRECTION_BOX_WIDTH_PX = 320;
-/** Durée du message « Seule la traduction peut être corrigée ». */
-const OUTSIDE_NOTICE_MS = 3000;
+/** Durée d'un message du bandeau (« Seule la traduction peut être notée »…). */
+const NOTICE_MS = 3000;
 /** Surlignages (CSS Custom Highlight API, styles globaux) : traduction corrigeable, passages corrigés. */
 const SCOPE_HIGHLIGHT = 'zco-translation-scope';
 const SENT_HIGHLIGHT = 'zco-translation-sent';
+
+/** Passage refusé, signalé un instant par le bandeau : hors de la traduction, trop long, introuvable (saisi). */
+type PassageNotice = 'outside' | 'too-long' | 'not-found';
+
+const NOTICE_KEYS: Record<PassageNotice, string> = {
+	outside: 'translation-feedback.outside',
+	'too-long': 'feedback.passage.too-long',
+	'not-found': 'feedback.passage.not-found'
+};
 
 /** Phrase du passage et, sur une traduction, rang de celle-ci. */
 type PassageContext = Omit<FeedbackPassage, 'segment'>;
@@ -108,6 +118,8 @@ export class ChatMessageComponent implements OnChanges {
 	@ViewChild('answer', {read: ElementRef}) answer?: ElementRef<HTMLElement>;
 	@ViewChild('answerBody') answerBody?: ElementRef<HTMLElement>;
 	@ViewChild(MessageActionComponent) actions?: MessageActionComponent;
+	/** Saisie du passage au clavier, à la place du surlignage. */
+	@ViewChild('passageInput') passageInput?: ElementRef<HTMLInputElement>;
 	sourcePanelOpen: boolean;
 	/** Source mise en évidence dans la liste après un clic sur sa pastille de citation. */
 	highlightedCitation?: number;
@@ -124,8 +136,11 @@ export class ChatMessageComponent implements OnChanges {
 	readonly sentCorrections = signal<SentCorrection[]>([]);
 	/** Choix d'un passage pour la fenêtre de feedback (fermée le temps de surligner). */
 	readonly pickingPassage = signal(false);
-	/** Passage surligné hors de la traduction : le bandeau le signale un instant. */
-	readonly outsideNotice = signal(false);
+	/** Passage refusé : le bandeau le signale un instant. */
+	readonly notice = signal<PassageNotice | null>(null);
+	/** Passage saisi au clavier. */
+	typedPassage = '';
+	readonly maxPassageLength = FEEDBACK_TEXT_MAX_LENGTH;
 	protected readonly ChatMessageSource = ChatMessageSource;
 	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 	private readonly viewer = inject(SourceViewerStore, {optional: true});
@@ -137,12 +152,13 @@ export class ChatMessageComponent implements OnChanges {
 	private translationRanges: TranslationRange[] = [];
 	/** Plages ajoutées aux surlignages globaux par cette réponse, retirées à sa destruction. */
 	private highlighted: {name: string; range: Range}[] = [];
-	private outsideNoticeTimer?: ReturnType<typeof setTimeout>;
+	private noticeTimer?: ReturnType<typeof setTimeout>;
+	private readonly destroyRef = inject(DestroyRef);
 
 	constructor() {
-		inject(DestroyRef).onDestroy(() => {
+		this.destroyRef.onDestroy(() => {
 			this.removeHighlights();
-			clearTimeout(this.outsideNoticeTimer);
+			clearTimeout(this.noticeTimer);
 		});
 	}
 
@@ -161,6 +177,14 @@ export class ChatMessageComponent implements OnChanges {
 	/** Statut d'avancement animé : seulement pendant la génération (une erreur finale garde son statut, figée). */
 	get showsProgressStatus(): boolean {
 		return this.isGenerating && !!this.message.status;
+	}
+
+	/** Consigne du bandeau, remplacée un instant par le message d'un passage refusé. */
+	get bannerKey(): string {
+		const notice = this.notice();
+		if (notice) return NOTICE_KEYS[notice];
+		if (this.correcting()) return 'translation-feedback.banner';
+		return this.correctable() ? 'translation-feedback.passage.banner' : 'feedback.passage.banner';
 	}
 
 	/** Barre d'actions (feedback, copier, régénérer) : réponse terminée et enregistrée. */
@@ -200,6 +224,7 @@ export class ChatMessageComponent implements OnChanges {
 		this.stopCorrection();
 		this.pickingPassage.set(true);
 		if (this.correctable()) this.highlightTranslations();
+		this.focusPassageInput();
 	}
 
 	/** Échap pendant le choix d'un passage : la fenêtre de feedback rouvre sans passage. */
@@ -225,10 +250,13 @@ export class ChatMessageComponent implements OnChanges {
 		this.pickingPassage.set(false);
 		this.correcting.set(true);
 		this.highlightTranslations();
+		this.focusPassageInput();
 	}
 
+	/** Fenêtre de correction fermée : le focus revient à la saisie du passage. */
 	closeCorrection(): void {
 		this.correctionTarget.set(null);
+		this.focusPassageInput();
 	}
 
 	/** Sélection terminée à la souris. */
@@ -237,10 +265,29 @@ export class ChatMessageComponent implements OnChanges {
 		this.takeSelection();
 	}
 
-	/** Sélection terminée au clavier (Maj + flèches) : au relâchement de Maj, pour ne pas l'interrompre. */
-	@HostListener('document:keyup', ['$event'])
-	onKeyUp(event: KeyboardEvent): void {
-		if (event.key === 'Shift') this.takeSelection();
+	/** Sélection terminée au clavier (Maj + flèches, navigation au curseur) : au relâchement de Maj, pour ne pas l'interrompre. */
+	@HostListener('document:keyup.shift')
+	onShiftUp(): void {
+		this.takeSelection();
+	}
+
+	/**
+	 * Passage saisi au clavier : cherché dans la traduction (sur une traduction) ou dans la réponse, aux espacements
+	 * près, puis choisi comme s'il était surligné.
+	 */
+	chooseTypedPassage(): void {
+		const container = this.answer?.nativeElement;
+		if (!container || !this.typedPassage.trim()) return;
+		const text = container.textContent ?? '';
+		const scopes = this.correctable() ? this.translationRanges : [{start: 0, end: text.length}];
+		const found = scopes.map(scope => findPassage(text, this.typedPassage, scope.start, scope.end)).find(Boolean);
+		const range = found && rangeFromOffsets(container, found.start, found.end);
+		if (!range) {
+			this.showNotice('not-found');
+			return;
+		}
+		this.typedPassage = '';
+		this.choosePassage(range, found.start);
 	}
 
 	sendCorrection(correction: TranslationCorrection): void {
@@ -260,14 +307,17 @@ export class ChatMessageComponent implements OnChanges {
 				comment: correction.comment,
 				sentence: target.context.sentence
 			})
+			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({
 				next: () => {
 					this.sendingCorrection.set(false);
 					this.notif.success('translation-feedback.sent');
 					this.sentCorrections.update(sent => [...sent, {segment: target.segment, correction: correction.correction, errorType: correction.errorType}]);
 					this.addHighlight(SENT_HIGHLIGHT, target.range);
-					this.correctionTarget.set(null);
+					// Un autre passage choisi entre-temps garde sa fenêtre et sa saisie.
+					if (this.correctionTarget() !== target) return;
 					document.getSelection()?.removeAllRanges();
+					this.closeCorrection();
 				},
 				error: () => {
 					this.sendingCorrection.set(false);
@@ -332,31 +382,41 @@ export class ChatMessageComponent implements OnChanges {
 		if (card && document.activeElement === card) this.pendingFocusCitation = undefined;
 	}
 
-	/**
-	 * Passage surligné dans la réponse, en mode correction ou pendant le choix d'un passage. Sur une traduction, il doit
-	 * être dans la traduction, sinon le bandeau le signale ; sur une réponse, n'importe où dans la réponse. Correction :
-	 * ouvre la fenêtre de correction sous le passage ; choix : rend le passage à la fenêtre de feedback.
-	 * Une sélection vide (clic) ou ailleurs dans la page est ignorée.
-	 */
+	/** Passage surligné dans la réponse, en mode correction ou pendant le choix d'un passage. Une sélection vide (clic) ou ailleurs dans la page est ignorée. */
 	private takeSelection(): void {
 		const container = this.answer?.nativeElement;
-		const body = this.answerBody?.nativeElement;
 		const selection = document.getSelection();
-		if (!(this.correcting() || this.pickingPassage()) || !container || !body || !selection?.rangeCount || selection.isCollapsed) return;
+		if (!(this.correcting() || this.pickingPassage()) || !container || !selection?.rangeCount || selection.isCollapsed) return;
 		const range = selection.getRangeAt(0);
 		const startsInside = container.contains(range.startContainer);
 		const endsInside = container.contains(range.endContainer);
 		if (!startsInside && !endsInside) return;
+		this.choosePassage(range, startsInside && endsInside ? textOffset(container, range.startContainer, range.startOffset) : -1);
+	}
+
+	/**
+	 * Passage choisi (surligné ou saisi), qui commence à `start` dans le texte de la réponse (-1 : hors de la réponse).
+	 * Sur une traduction, il doit être dans la traduction, sinon le bandeau le signale ; sur une réponse, n'importe où
+	 * dans la réponse. Correction : ouvre la fenêtre de correction sous le passage ; choix : rend le passage à la fenêtre
+	 * de feedback.
+	 */
+	private choosePassage(range: Range, start: number): void {
+		const container = this.answer?.nativeElement;
+		const body = this.answerBody?.nativeElement;
+		if (!container || !body) return;
 		const segment = range.toString();
-		const start = startsInside && endsInside ? textOffset(container, range.startContainer, range.startOffset) : -1;
-		const context = segment ? this.passageContext(container.textContent ?? '', start, segment.length) : undefined;
-		if (!context) {
-			if (this.correctable()) this.showOutsideNotice();
+		if (segment.length > FEEDBACK_TEXT_MAX_LENGTH) {
+			this.showNotice('too-long');
 			return;
 		}
-		this.outsideNotice.set(false);
+		const context = segment ? this.passageContext(container.textContent ?? '', start, segment.length) : undefined;
+		if (!context) {
+			if (this.correctable()) this.showNotice('outside');
+			return;
+		}
+		this.notice.set(null);
 		if (this.pickingPassage()) {
-			selection.removeAllRanges();
+			document.getSelection()?.removeAllRanges();
 			this.endPassagePick({segment, ...context});
 			return;
 		}
@@ -393,17 +453,23 @@ export class ChatMessageComponent implements OnChanges {
 		this.actions?.passagePicked(passage);
 	}
 
-	private showOutsideNotice(): void {
-		this.outsideNotice.set(true);
-		clearTimeout(this.outsideNoticeTimer);
-		this.outsideNoticeTimer = setTimeout(() => this.outsideNotice.set(false), OUTSIDE_NOTICE_MS);
+	private showNotice(notice: PassageNotice): void {
+		this.notice.set(notice);
+		clearTimeout(this.noticeTimer);
+		this.noticeTimer = setTimeout(() => this.notice.set(null), NOTICE_MS);
+	}
+
+	/** Le focus va à la saisie du passage, une fois le bandeau affiché. */
+	private focusPassageInput(): void {
+		setTimeout(() => this.passageInput?.nativeElement.focus());
 	}
 
 	private stopCorrection(): void {
 		this.pickingPassage.set(false);
 		this.correcting.set(false);
 		this.correctionTarget.set(null);
-		this.outsideNotice.set(false);
+		this.notice.set(null);
+		this.typedPassage = '';
 		this.removeHighlights(SCOPE_HIGHLIGHT);
 	}
 

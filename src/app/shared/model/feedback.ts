@@ -17,6 +17,9 @@ export const ANSWER_FEEDBACK_CATEGORIES: FeedbackCategory[] = ['WRONG_ANSWER', '
 /** Categories selectable by the user when giving negative feedback on a source. */
 export const SOURCE_FEEDBACK_CATEGORIES: FeedbackCategory[] = ['WRONG_SOURCE'];
 
+/** Longueur maximale du passage, de la correction et du commentaire d'un feedback (limite du backend). */
+export const FEEDBACK_TEXT_MAX_LENGTH = 2000;
+
 /** Passage surligné dans une réponse (ou une traduction), avec sa phrase pour le situer. */
 export interface FeedbackPassage {
 	/** Peut n'être qu'une espace (omission dans une traduction). */
