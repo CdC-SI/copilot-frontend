@@ -137,6 +137,7 @@ export class TaskInboxComponent {
 		for (const task of tasks.filter(t => !this.known.has(this.key(t)))) {
 			if (watching) {
 				this.notify(task);
+				this.taskService.finished(task);
 			}
 			this.known.add(this.key(task));
 		}

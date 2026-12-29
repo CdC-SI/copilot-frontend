@@ -24,7 +24,15 @@ const KINDS: [FileKind['kind'], string, string[]][] = [
 	['text', 'file_text', ['txt', 'md', 'html', 'htm', 'xml', 'json', 'eml', 'msg']]
 ];
 
-/** Pièces jointes de la conversation (vignettes) : progression, échec, nouvel essai, suppression, téléchargement et délai dépassé. */
+/** Famille d'un fichier d'après son extension. */
+export function fileKind(fileName: string | undefined): FileKind {
+	const dot = fileName?.lastIndexOf('.') ?? -1;
+	const extension = dot > 0 ? fileName.slice(dot + 1).toLowerCase() : '';
+	const [kind, icon] = KINDS.find(([, , extensions]) => extensions.includes(extension)) ?? ['other', 'file'];
+	return {kind, icon, label: extension.toUpperCase()};
+}
+
+/** Pièces jointes du composer, pas encore envoyées (vignettes) : progression, échec, nouvel essai, suppression, téléchargement et délai dépassé. */
 @Component({
 	selector: 'zco-chat-attachments',
 	templateUrl: './chat-attachments.component.html',
@@ -53,10 +61,7 @@ export class ChatAttachmentsComponent {
 	}
 
 	fileKind(fileName: string | undefined): FileKind {
-		const dot = fileName?.lastIndexOf('.') ?? -1;
-		const extension = dot > 0 ? fileName.slice(dot + 1).toLowerCase() : '';
-		const [kind, icon] = KINDS.find(([, , extensions]) => extensions.includes(extension)) ?? ['other', 'file'];
-		return {kind, icon, label: extension.toUpperCase()};
+		return fileKind(fileName);
 	}
 
 	download(attachment: Attachment): void {

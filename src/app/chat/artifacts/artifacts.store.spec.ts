@@ -187,15 +187,6 @@ describe('ArtifactsStore', () => {
 		expect(store.document()).toBeNull();
 	});
 
-	it('ouvre le document le plus récent depuis le raccourci du composer', () => {
-		store.openLatest();
-		expect(store.isOpen()).toBe(false);
-
-		store.load('c1');
-		store.openLatest();
-		expect(store.selectedId()).toBe('a2');
-	});
-
 	it('rend le focus à l’élément d’origine à la fermeture', () => {
 		jest.useFakeTimers();
 		const button = document.body.appendChild(document.createElement('button'));

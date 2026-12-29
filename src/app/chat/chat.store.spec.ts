@@ -11,6 +11,7 @@ import {FeedbackService} from '../shared/services/feedback.service';
 import {RagService} from '../shared/services/rag.service';
 import {StreamHttpError} from '../shared/services/sse-client.service';
 import {TaskService} from '../shared/services/task.service';
+import {BackgroundTask} from '../shared/model/task';
 import {ChatAttachmentsStore} from './chat-attachments.store';
 import {ChatConversationsStore} from './chat-conversations.store';
 import {ChatScrollRequest} from './chat.models';
@@ -41,6 +42,7 @@ describe('ChatStore', () => {
 	let autocompleteService: {getOptionService: jest.Mock; getOptionLabel: jest.Mock; isCommand: jest.Mock};
 	let user$: BehaviorSubject<IUser>;
 	let notif: NotificationMock;
+	let taskCompletions: Subject<BackgroundTask>;
 
 	const flushFrame = (): void => {
 		jest.advanceTimersByTime(20);
@@ -79,6 +81,7 @@ describe('ChatStore', () => {
 		autocompleteService = {getOptionService: jest.fn(() => 'options'), getOptionLabel: jest.fn(() => 'libellé'), isCommand: jest.fn(() => false)};
 		user$ = new BehaviorSubject(aUser());
 		notif = notificationMock();
+		taskCompletions = new Subject();
 		TestBed.configureTestingModule({
 			providers: [
 				ChatStore,
@@ -93,7 +96,7 @@ describe('ChatStore', () => {
 				{provide: FeedbackService, useValue: feedbackService},
 				{provide: DynamicFormService, useValue: {hydrate: jest.fn(() => 'Message hydraté')}},
 				{provide: ChatAutocompleteService, useValue: autocompleteService},
-				{provide: TaskService, useValue: {launched: jest.fn()}}
+				{provide: TaskService, useValue: {launched: jest.fn(), completions: () => taskCompletions}}
 			]
 		});
 		store = TestBed.inject(ChatStore);
@@ -636,6 +639,27 @@ describe('ChatStore', () => {
 			expect(cancel).toHaveBeenCalledWith(attachment);
 			expect(download).toHaveBeenCalledWith(attachment, conversation.conversationId);
 			expect(refresh).toHaveBeenCalledWith(conversation.conversationId);
+		});
+
+		it('marque envoyées les pièces jointes du composer à l’envoi d’une question ou à un rejeu', () => {
+			const markSent = jest.spyOn(attachments, 'markSent');
+
+			completeTurn();
+			store.regenerateLastAnswer();
+
+			expect(markSent).toHaveBeenCalledTimes(2);
+		});
+
+		it('relit les pièces jointes de la conversation à la fin d’une traduction réussie', () => {
+			const sync = jest.spyOn(attachments, 'sync').mockImplementation();
+			const task = (type: string, status: BackgroundTask['status']) => ({id: 't', type, status, conversationId: 'c1', title: 't', createdAt: '', seen: false});
+
+			taskCompletions.next(task('translation', 'FAILED'));
+			taskCompletions.next(task('other', 'SUCCEEDED'));
+			taskCompletions.next(task('translation', 'SUCCEEDED'));
+
+			expect(sync).toHaveBeenCalledTimes(1);
+			expect(sync).toHaveBeenCalledWith('c1');
 		});
 	});
 });

@@ -4,7 +4,8 @@ import {streamEvents as ev} from '../src/testing/stream-events';
 
 /**
  * Panneau « Documents » (artefacts, F4b) : un document rédigé par ZIA s'ouvre à côté du fil ; export Word / PDF,
- * édition mise en forme ou en Markdown, « Demander à ZIA » sur un passage, réouverture depuis le composer. Une
+ * édition mise en forme ou en Markdown, « Demander à ZIA » sur un passage, réouverture depuis le panneau « Contenu »
+ * (raccourci du composer). Une
  * présentation (F24b) s'affiche dans la visionneuse de diapositives, exportable en PowerPoint.
  */
 test('Documents : ouverture après l’outil, export, édition, réouverture et « Demander à ZIA »', async ({page, backend}) => {
@@ -54,8 +55,14 @@ test('Documents : ouverture après l’outil, export, édition, réouverture et 
 
 	await panel.getByRole('button', {name: 'Fermer le panneau des documents'}).click();
 	await expect(panel).toHaveCount(0);
-	await page.getByRole('button', {name: 'Documents (1)'}).click();
+	await page.getByRole('button', {name: 'Contenu (1)'}).click();
+	const list = page.getByRole('complementary', {name: 'Contenu de la conversation'});
+	await expect(list.getByRole('heading', {level: 3, name: /Documents/})).toBeVisible();
+	await list.getByRole('button', {name: /Courrier de refus/}).click();
 	await expect(panel).toBeVisible();
+	await panel.getByRole('button', {name: 'Retour au contenu'}).click();
+	await expect(list.getByRole('button', {name: /Courrier de refus/})).toBeFocused();
+	await list.getByRole('button', {name: /Courrier de refus/}).click();
 	await expect(panel.getByText('Cordialement')).toBeVisible();
 
 	await panel.getByText('Madame, Monsieur, bonjour').selectText();

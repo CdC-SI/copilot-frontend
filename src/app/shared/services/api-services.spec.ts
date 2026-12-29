@@ -6,6 +6,7 @@ import {ObHttpApiInterceptorEvents} from '@oblique/oblique';
 import {BehaviorSubject, Observable} from 'rxjs';
 import {TEST_API, provideApiTesting, provideTranslateStub} from '../../../testing/angular';
 import {SettingsType} from '../model/settings';
+import {BackgroundTask} from '../model/task';
 import {IUser} from '../model/user';
 import {ArtifactService} from './artifact.service';
 import {AuthenticationServiceV2} from './auth.service';
@@ -442,14 +443,19 @@ describe('Services d’API', () => {
 		expect(changes.mock.calls).toEqual([[{verified: false, pending: true}], [{verified: true}]]);
 	});
 
-	it('diffuse les lancements de tâches', () => {
+	it('diffuse les lancements et les fins de tâches', () => {
 		const tasks = svc(TaskService);
 		const received = jest.fn();
+		const completed = jest.fn();
 		tasks.launches().subscribe(received);
+		tasks.completions().subscribe(completed);
 
 		tasks.launched();
+		const task = {id: 't1'} as BackgroundTask;
+		tasks.finished(task);
 
 		expect(received).toHaveBeenCalledTimes(1);
+		expect(completed).toHaveBeenCalledWith(task);
 	});
 
 	it('n’affiche pas les erreurs des appels de fond des tâches (polling, accusé de lecture, rechargement)', () => {

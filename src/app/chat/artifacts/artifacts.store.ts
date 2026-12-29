@@ -87,12 +87,6 @@ export class ArtifactsStore {
 		this.select(id);
 	}
 
-	/** Ouvre le document modifié en dernier (raccourci du composer). */
-	openLatest(): void {
-		const artifacts = this.artifacts();
-		if (artifacts.length > 0) this.open(latest(artifacts).id);
-	}
-
 	retry(): void {
 		const id = this.selectedId();
 		if (id) this.fetch(id, true);

@@ -232,6 +232,20 @@ describe('ArtifactsPanelComponent', () => {
 		expect(store.isOpen()).toBe(false);
 	});
 
+	it('propose le retour au contenu, sauf pendant une édition', () => {
+		const back = jest.fn();
+		fixture.componentInstance.back.subscribe(back);
+		expect(query('.artifacts-back')).toBeNull();
+
+		fixture.componentRef.setInput('canGoBack', true);
+		fixture.detectChanges();
+		click('.artifacts-back');
+		expect(back).toHaveBeenCalledTimes(1);
+
+		click('.artifacts-edit');
+		expect(query<HTMLButtonElement>('.artifacts-back')?.disabled).toBe(true);
+	});
+
 	describe('Demander à ZIA', () => {
 		let asked: string[];
 		let rangeRect: typeof Range.prototype.getBoundingClientRect;

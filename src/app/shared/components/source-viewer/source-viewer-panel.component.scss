@@ -18,8 +18,14 @@
 	border-bottom: 1px solid palette.$ob-secondary-100;
 }
 
+.viewer-back {
+	flex: 0 0 auto;
+	margin-left: -8px;
+}
+
 .viewer-heading {
 	display: flex;
+	flex: 1 1 auto;
 	align-items: center;
 	gap: 0.75rem;
 	min-width: 0;

@@ -11,6 +11,7 @@ import {
 	effect,
 	inject,
 	input,
+	output,
 	signal,
 	viewChild
 } from '@angular/core';
@@ -61,6 +62,9 @@ const PDF_MIME_TYPE = 'application/pdf';
 export class SourceViewerPanelComponent {
 	/** Panneau en surcouche du contenu de la page : le focus y est confiné. */
 	readonly overlay = input(false);
+	/** Bouton « Retour » (au contenu de la page hôte), émis par `back`. */
+	readonly canGoBack = input(false);
+	readonly back = output<void>();
 	readonly content = signal<PanelContent>(IDLE);
 	readonly citation = computed(() => {
 		const target = this.store.target();

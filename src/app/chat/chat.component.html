@@ -33,18 +33,33 @@
 				</div>
 			}
 			<section class="dossier-workspace" [class.pane-hidden]="narrow() && dossier.pane() !== 'documents'">
-				@if (viewer.isOpen()) {
-					<button mat-button type="button" class="dossier-back" (click)="viewer.close()">
+				@if (sidePanel(); as panel) {
+					<button mat-button type="button" class="dossier-back" (click)="content.close()">
 						<mat-icon svgIcon="arrow_left" />
 						{{ "dossier.documents.back" | translate }}
 					</button>
-					<zco-source-viewer-panel id="source-viewer-panel" class="dossier-viewer"></zco-source-viewer-panel>
-				} @else if (artifacts.isOpen()) {
-					<button mat-button type="button" class="dossier-back" (click)="artifacts.close()">
-						<mat-icon svgIcon="arrow_left" />
-						{{ "dossier.documents.back" | translate }}
-					</button>
-					<zco-artifacts-panel id="artifacts-panel" class="dossier-viewer" (asked)="askZia($event)"></zco-artifacts-panel>
+					@switch (panel) {
+						@case ("viewer") {
+							<zco-source-viewer-panel
+								id="source-viewer-panel"
+								class="dossier-viewer"
+								[canGoBack]="content.listOpen()"
+								(back)="content.back()"
+							></zco-source-viewer-panel>
+						}
+						@case ("artifacts") {
+							<zco-artifacts-panel
+								id="artifacts-panel"
+								class="dossier-viewer"
+								[canGoBack]="content.listOpen()"
+								(back)="content.back()"
+								(asked)="askZia($event)"
+							></zco-artifacts-panel>
+						}
+						@default {
+							<zco-content-panel id="content-panel" class="dossier-viewer"></zco-content-panel>
+						}
+					}
 				}
 				<!-- Liste conservée (masquée) pendant la lecture : le focus revient au document à la fermeture. -->
 				<zco-dossier-documents [class.documents-hidden]="sidePanel() !== null"></zco-dossier-documents>
@@ -88,26 +103,41 @@
 					zcoPanelResizer
 					[container]="main"
 					[(width)]="viewerWidth"
-					[attr.aria-controls]="panel === 'viewer' ? 'source-viewer-panel' : 'artifacts-panel'"
+					[attr.aria-controls]="panel === 'viewer' ? 'source-viewer-panel' : panel === 'artifacts' ? 'artifacts-panel' : 'content-panel'"
 					[attr.aria-label]="'sourceViewer.resize' | translate"
 					[title]="'sourceViewer.resize.hint' | translate"
 				></div>
 			}
-			@if (panel === "viewer") {
-				<zco-source-viewer-panel
-					id="source-viewer-panel"
-					class="chat-side-panel"
-					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
-					[overlay]="panelOverlay()"
-				></zco-source-viewer-panel>
-			} @else {
-				<zco-artifacts-panel
-					id="artifacts-panel"
-					class="chat-side-panel"
-					[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
-					[overlay]="panelOverlay()"
-					(asked)="askZia($event)"
-				></zco-artifacts-panel>
+			@switch (panel) {
+				@case ("viewer") {
+					<zco-source-viewer-panel
+						id="source-viewer-panel"
+						class="chat-side-panel"
+						[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
+						[overlay]="panelOverlay()"
+						[canGoBack]="true"
+						(back)="content.back()"
+					></zco-source-viewer-panel>
+				}
+				@case ("artifacts") {
+					<zco-artifacts-panel
+						id="artifacts-panel"
+						class="chat-side-panel"
+						[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
+						[overlay]="panelOverlay()"
+						[canGoBack]="true"
+						(back)="content.back()"
+						(asked)="askZia($event)"
+					></zco-artifacts-panel>
+				}
+				@default {
+					<zco-content-panel
+						id="content-panel"
+						class="chat-side-panel"
+						[style.flex-basis.px]="panelOverlay() ? null : viewerWidth()"
+						[overlay]="panelOverlay()"
+					></zco-content-panel>
+				}
 			}
 		}
 	</div>

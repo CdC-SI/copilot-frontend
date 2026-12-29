@@ -71,9 +71,36 @@ describe('SourceViewerStore', () => {
 		store.openFile('note.pdf', load);
 
 		expect(store.target()).toEqual({kind: 'file', title: 'note.pdf', load});
-		expect(store.position()).toEqual({current: 1, total: 0});
+		expect(store.position()).toEqual({current: 1, total: 1});
+		expect(store.owner()).toBeNull();
 		store.next();
 		expect(store.target()?.kind).toBe('file');
+	});
+
+	it('parcourt une liste de fichiers (pièces jointes) depuis le fichier choisi', () => {
+		const load = () => of(new Blob(['%PDF']));
+		const files = [
+			{title: 'a.pdf', load},
+			{title: 'b.pdf', load}
+		];
+
+		store.openFiles(files, 5);
+		expect(store.isOpen()).toBe(false);
+
+		store.openFiles(files, 1);
+		expect(store.target()).toEqual({kind: 'file', title: 'b.pdf', load});
+		expect(store.position()).toEqual({current: 2, total: 2});
+		expect(store.hasNext()).toBe(false);
+		store.previous();
+		expect(store.target()).toEqual({kind: 'file', title: 'a.pdf', load});
+	});
+
+	it('expose la réponse dont une source est affichée', () => {
+		store.open(first, [first, third], 'answer-1');
+		expect(store.owner()).toBe('answer-1');
+
+		store.close();
+		expect(store.owner()).toBeNull();
 	});
 
 	it('rend le focus au déclencheur à la fermeture', () => {

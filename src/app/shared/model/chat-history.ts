@@ -73,6 +73,8 @@ export interface Attachment {
 	status?: AttachmentStatus;
 	/** Cause de l'échec, renseignée uniquement si status === 'FAILED'. */
 	errorCode?: UploadErrorCode;
+	/** Envoyée avec une question (ou ajoutée par ZIA) : affichée dans le panneau « Contenu », plus dans le composer. */
+	sent?: boolean;
 }
 
 export interface AttachmentDTO {

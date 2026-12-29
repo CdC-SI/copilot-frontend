@@ -14,6 +14,7 @@ import {BackgroundTask} from '../model/task';
 })
 export class TaskService {
 	private readonly launchedSubject = new Subject<void>();
+	private readonly finishedSubject = new Subject<BackgroundTask>();
 	private readonly config = inject(ConfigurationService);
 	private readonly http = inject(HttpClient);
 	private readonly interceptorEvents = inject(ObHttpApiInterceptorEvents);
@@ -26,6 +27,16 @@ export class TaskService {
 	/** Tâches lancées pendant la session (cf. `launched()`). */
 	launches(): Observable<void> {
 		return this.launchedSubject.asObservable();
+	}
+
+	/** Tâche terminée pendant le suivi (notifiée par « Mes tâches ») : la page concernée peut se mettre à jour. */
+	finished(task: BackgroundTask): void {
+		this.finishedSubject.next(task);
+	}
+
+	/** Tâches terminées pendant la session (cf. `finished()`). */
+	completions(): Observable<BackgroundTask> {
+		return this.finishedSubject.asObservable();
 	}
 
 	/** @param silent rechargement de fond : pas de notification en cas d'échec. */

@@ -2,7 +2,7 @@ import {WritableSignal, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {BreakpointObserver, BreakpointState} from '@angular/cdk/layout';
 import {MatDialog} from '@angular/material/dialog';
-import {BehaviorSubject} from 'rxjs';
+import {BehaviorSubject, Subject} from 'rxjs';
 import {aSource} from '../../testing/stream-events';
 import {SourceViewerStore} from '../shared/components/source-viewer/source-viewer.store';
 import {UserAuthDialogService} from './services';
@@ -10,13 +10,22 @@ import {ChatComponent} from './chat.component';
 import {ChatStore} from './chat.store';
 import {DossierStore} from './dossier/dossier.store';
 import {ArtifactsStore} from './artifacts/artifacts.store';
+import {ChatAttachmentsStore} from './chat-attachments.store';
+import {ContentPanelStore} from './content-panel/content-panel.store';
 
 /** Logique de la page (raccourcis, dépôt de fichiers), sans rendu du gabarit. */
 describe('ChatComponent', () => {
 	let component: ChatComponent;
 	let viewer: SourceViewerStore;
 	let dossier: {active: WritableSignal<boolean>; pane: WritableSignal<string>; viewerOpened: jest.Mock; viewerClosed: jest.Mock};
-	let artifacts: {isOpen: WritableSignal<boolean>; draft: WritableSignal<object | null>; load: jest.Mock; close: jest.Mock};
+	let artifacts: {
+		artifacts: WritableSignal<unknown[]>;
+		isOpen: WritableSignal<boolean>;
+		draft: WritableSignal<object | null>;
+		load: jest.Mock;
+		close: jest.Mock;
+	};
+	let content: ContentPanelStore;
 	let dialog: {openDialogs: unknown[]};
 	let narrowScreen: BehaviorSubject<BreakpointState>;
 	let chatStore: {
@@ -26,6 +35,7 @@ describe('ChatComponent', () => {
 		stopGeneration: jest.Mock;
 		addAttachments: jest.Mock;
 		prefill: jest.Mock;
+		focusRequests: Subject<void>;
 	};
 
 	const files = (...names: string[]): File[] => names.map(name => new File(['x'], name));
@@ -38,15 +48,18 @@ describe('ChatComponent', () => {
 			isStopping: signal(false),
 			stopGeneration: jest.fn(),
 			addAttachments: jest.fn(),
-			prefill: jest.fn()
+			prefill: jest.fn(),
+			focusRequests: new Subject<void>()
 		};
 		dossier = {active: signal(false), pane: signal('documents'), viewerOpened: jest.fn(), viewerClosed: jest.fn()};
-		artifacts = {isOpen: signal(false), draft: signal(null), load: jest.fn(), close: jest.fn(() => artifacts.isOpen.set(false))};
+		artifacts = {artifacts: signal([]), isOpen: signal(false), draft: signal(null), load: jest.fn(), close: jest.fn(() => artifacts.isOpen.set(false))};
 		dialog = {openDialogs: []};
 		narrowScreen = new BehaviorSubject<BreakpointState>({matches: false, breakpoints: {}});
 		TestBed.configureTestingModule({
 			providers: [
 				SourceViewerStore,
+				ContentPanelStore,
+				{provide: ChatAttachmentsStore, useValue: {sent: signal([])}},
 				{provide: ChatStore, useValue: chatStore},
 				{provide: DossierStore, useValue: dossier},
 				{provide: ArtifactsStore, useValue: artifacts},
@@ -56,6 +69,7 @@ describe('ChatComponent', () => {
 			]
 		});
 		viewer = TestBed.inject(SourceViewerStore);
+		content = TestBed.inject(ContentPanelStore);
 		component = TestBed.runInInjectionContext(() => new ChatComponent());
 		TestBed.tick();
 	});
@@ -84,6 +98,16 @@ describe('ChatComponent', () => {
 			chatStore.stopGeneration.mockClear();
 			component.onEscape();
 			expect(artifacts.close).toHaveBeenCalledTimes(1);
+			expect(chatStore.stopGeneration).not.toHaveBeenCalled();
+		});
+
+		it('ferme ensuite la liste du contenu, sans arrêter la génération', () => {
+			chatStore.isGenerating.set(true);
+			content.openList();
+
+			component.onEscape();
+
+			expect(content.view()).toBeNull();
 			expect(chatStore.stopGeneration).not.toHaveBeenCalled();
 		});
 
@@ -116,7 +140,8 @@ describe('ChatComponent', () => {
 		});
 	});
 
-	it('ferme le panneau des sources et recharge les documents au changement de conversation', () => {
+	it('ferme le panneau et recharge les documents au changement de conversation', () => {
+		content.openList();
 		viewer.open(aSource({documentId: 'doc-1'}));
 		TestBed.tick();
 		expect(viewer.isOpen()).toBe(true);
@@ -126,6 +151,7 @@ describe('ChatComponent', () => {
 		TestBed.tick();
 
 		expect(viewer.isOpen()).toBe(false);
+		expect(content.view()).toBeNull();
 		expect(artifacts.load).toHaveBeenLastCalledWith('c-2');
 	});
 
@@ -143,6 +169,9 @@ describe('ChatComponent', () => {
 		expect(sidePanel()).toBe('viewer');
 		viewer.close();
 		expect(sidePanel()).toBe('artifacts');
+		artifacts.isOpen.set(false);
+		content.openList();
+		expect(sidePanel()).toBe('list');
 	});
 
 	it('« Demander à ZIA » prépare la question et ferme le panneau en surcouche', () => {

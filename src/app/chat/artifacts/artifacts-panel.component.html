@@ -1,4 +1,17 @@
 <header class="artifacts-header">
+	@if (canGoBack()) {
+		<button
+			mat-icon-button
+			type="button"
+			class="artifacts-back"
+			[matTooltip]="'contentPanel.back' | translate"
+			[attr.aria-label]="'contentPanel.back' | translate"
+			[disabled]="!!store.draft()"
+			(click)="back.emit()"
+		>
+			<mat-icon svgIcon="arrow_left" />
+		</button>
+	}
 	<h2 id="artifacts-panel-title" #heading tabindex="-1" class="artifacts-title">{{ artifact()?.title || ("artifacts.title" | translate) }}</h2>
 	<button
 		mat-icon-button

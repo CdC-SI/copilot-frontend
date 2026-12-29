@@ -1,4 +1,16 @@
 <header class="viewer-header">
+	@if (canGoBack()) {
+		<button
+			mat-icon-button
+			type="button"
+			class="viewer-back"
+			[matTooltip]="'contentPanel.back' | translate"
+			[attr.aria-label]="'contentPanel.back' | translate"
+			(click)="back.emit()"
+		>
+			<mat-icon svgIcon="arrow_left" />
+		</button>
+	}
 	<div class="viewer-heading">
 		@if (citation(); as n) {
 			<span class="viewer-citation" aria-hidden="true">{{ n }}</span>

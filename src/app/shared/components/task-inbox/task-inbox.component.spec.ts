@@ -35,6 +35,7 @@ describe('TaskInboxComponent', () => {
 		markSeen: jest.Mock;
 		launches: jest.Mock;
 		launched: jest.Mock;
+		finished: jest.Mock;
 	};
 	let conversations: {downloadAttachment: jest.Mock};
 
@@ -73,7 +74,8 @@ describe('TaskInboxComponent', () => {
 			retry: jest.fn((id: string) => of(aTask({id, title: 'Traduction', status: 'QUEUED'}))),
 			markSeen: jest.fn(() => of(undefined)),
 			launches: jest.fn(() => launches),
-			launched: jest.fn(() => launches.next())
+			launched: jest.fn(() => launches.next()),
+			finished: jest.fn()
 		};
 		conversations = {downloadAttachment: jest.fn(() => of(new Blob(['traduit'])))};
 		TestBed.configureTestingModule({
@@ -135,6 +137,11 @@ describe('TaskInboxComponent', () => {
 		expect(notif.success).toHaveBeenCalledWith({message: 'tasks.notification.succeeded', messageParams: {title: 'Résumé du dossier'}});
 		expect(notif.error).toHaveBeenCalledTimes(1);
 		expect(notif.error).toHaveBeenCalledWith({message: 'tasks.notification.failed', messageParams: {title: 'Traduction'}});
+		// Fin de chaque tâche suivie signalée aux pages (pièce jointe traduite ajoutée au chat).
+		expect(tasks.finished.mock.calls.map(([task]) => [task.id, task.status])).toEqual([
+			['t1', 'SUCCEEDED'],
+			['t2', 'FAILED']
+		]);
 	});
 
 	it('s’arrête quand la tâche suivie est annulée', () => {
