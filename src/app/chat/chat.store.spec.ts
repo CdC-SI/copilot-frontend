@@ -372,6 +372,21 @@ describe('ChatStore', () => {
 			expect(store.searchCtrl.value).toBe('Question 2');
 		});
 
+		it('repart à zéro quand une question est reposée dans un autre workspace', () => {
+			completeTurn();
+			ask('Question 2');
+			emit(...answerTurn('Réponse 2'));
+			stream.complete();
+			store.recallQuestion('previous');
+
+			store.changeWorkspace({question: 'Bonjour', workspace: 'AI'});
+			emit(...answerTurn('Réponse 3'));
+			stream.complete();
+			store.recallQuestion('previous');
+
+			expect(store.searchCtrl.value).toBe('Bonjour');
+		});
+
 		it('n’a rien à rappeler dans une nouvelle conversation', () => {
 			completeTurn();
 			store.recallQuestion('previous');

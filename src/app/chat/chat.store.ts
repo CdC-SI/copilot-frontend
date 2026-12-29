@@ -128,7 +128,6 @@ export class ChatStore {
 	send(): void {
 		if (!this.canSend()) return;
 		this.ask(this.searchCtrl.value);
-		this.history.reset();
 		this.clearSearch();
 	}
 
@@ -298,6 +297,7 @@ export class ChatStore {
 
 	private ask(text: string, workspace?: string): void {
 		if (this.attachmentsStore.isUploading()) return;
+		this.history.reset();
 		const conversationId = this.conversations.ensureCurrent(text);
 		this.conversations.listProvisional(text);
 		const question = this.manager.addMessage(conversationId, ChatMessageSource.USER, text);
