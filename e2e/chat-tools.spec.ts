@@ -173,6 +173,7 @@ test.describe('Approbation d’un outil', () => {
 	});
 
 	test('envoi d’un e-mail : le brouillon est modifiable et envoyé avec la décision', async ({page, backend}) => {
+		await backend.on('GET', '/users/me/email', () => ({json: {email: 'anne.dupont@zas.admin.ch', verified: true, pending: false}}));
 		const stream = await backend.manualStream();
 		const chat = new ChatPage(page);
 		await chat.open();
@@ -185,7 +186,7 @@ test.describe('Approbation d’un outil', () => {
 		const card = steps.getByRole('region', {name: 'Autorisation requise'});
 		await expect(card).toContainText('L’assistant a préparé cet e-mail.');
 		await expect(card.getByRole('button', {name: /Autoriser/})).toHaveCount(0);
-		const send = card.getByRole('button', {name: 'Envoyer'});
+		const send = card.getByRole('button', {name: 'Envoyer', exact: true});
 
 		const to = card.getByRole('textbox', {name: 'À', exact: true});
 		const cc = card.getByRole('textbox', {name: 'Cc', exact: true});
@@ -215,6 +216,38 @@ test.describe('Approbation d’un outil', () => {
 
 		await stream.send(streamEvents.toolResult('t1', 'send_email'));
 		await expect(steps.getByRole('listitem')).toContainText('terminé');
+	});
+
+	test('e-mail ouvert dans Outlook : sans adresse validée ni destinataire, le .eml est téléchargé puis la demande tranchée', async ({page, backend}) => {
+		await backend.on('GET', '/users/me/email', () => ({json: {email: null, verified: false, pending: false}}));
+		const drafts: unknown[] = [];
+		await backend.on('POST', /\/zia\/api\/conversations\/[^/]+\/mail\/draft$/, request => {
+			drafts.push(request.postDataJSON());
+			return {body: Buffer.from('X-Unsent: 1\r\nSubject: Rente AVS\r\n\r\nBonjour'), contentType: 'message/rfc822'};
+		});
+		const stream = await backend.manualStream();
+		const chat = new ChatPage(page);
+		await chat.open();
+		await chat.ask('Prépare un mail pour la liste AVS');
+
+		const draft = {to: [] as string[], subject: 'Rente AVS', body: 'Bonjour'};
+		await stream.send(streamEvents.start(), streamEvents.approvalRequired('t1', 'ap-8', 'send_email', draft, {editable: true}));
+		const steps = chat.toolSteps(chat.answers.last());
+		const card = steps.getByRole('region', {name: 'Autorisation requise'});
+		await expect(card.getByRole('button', {name: 'Valider mon adresse pour envoyer'})).toBeVisible();
+		await expect(card.getByRole('button', {name: 'Envoyer', exact: true})).toHaveCount(0);
+
+		const download = page.waitForEvent('download');
+		await card.getByRole('button', {name: 'Ouvrir dans Outlook'}).click();
+		expect((await download).suggestedFilename()).toBe('Rente AVS.eml');
+
+		await expect(card.getByRole('status')).toHaveText('Brouillon ouvert dans Outlook : envoyez-le depuis votre messagerie');
+		const expected = {...draft, cc: [] as string[], attachments: [] as unknown[]};
+		expect(drafts).toEqual([expected]);
+		expect(backend.approvalDecisions).toEqual([expect.objectContaining({approvalId: 'ap-8', decision: 'DRAFT', arguments: expected})]);
+
+		await stream.send(streamEvents.toolResult('t1', 'send_email', 'drafted'));
+		await expect(steps.getByRole('listitem')).toContainText('ouvert dans Outlook');
 	});
 
 	test('envoi d’un e-mail : Annuler refuse l’envoi', async ({page, backend}) => {

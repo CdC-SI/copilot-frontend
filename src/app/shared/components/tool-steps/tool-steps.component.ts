@@ -18,7 +18,8 @@ const STATUS_DISPLAY: Record<string, {icon: string; tone: StepTone}> = {
 	error: {icon: 'exclamation_circle', tone: 'warning'},
 	rejected: {icon: 'xmark_circle', tone: 'muted'},
 	expired: {icon: 'clock', tone: 'muted'},
-	cancelled: {icon: 'xmark_circle', tone: 'muted'}
+	cancelled: {icon: 'xmark_circle', tone: 'muted'},
+	drafted: {icon: 'link_external', tone: 'success'}
 };
 
 /**

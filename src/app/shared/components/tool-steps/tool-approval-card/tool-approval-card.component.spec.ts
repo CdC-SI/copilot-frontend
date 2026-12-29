@@ -1,10 +1,29 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {MatDialog} from '@angular/material/dialog';
 import {provideTranslateService} from '@ngx-translate/core';
+import {Subject, of} from 'rxjs';
 import {provideTestIcons} from '../../../../../testing/shared-components';
 import {SEND_EMAIL_TOOL} from '../../../model/mail-draft';
 import {ToolApproval, ToolApprovalDecision, ToolStep, ToolStepStatus} from '../../../model/tool-step';
 import {MailDraftsService} from '../../../services/mail-drafts.service';
+import {UserMailService} from '../../../services/user-mail.service';
 import {ToolApprovalCardComponent} from './tool-approval-card.component';
+
+/** Adresse de l'utilisateur (validée ou non) et dialogue « Mon adresse e-mail », simulés. */
+const mailProviders = (verified = true) => {
+	const userMail = {status: jest.fn(() => of({email: 'anne.dupont@zas.admin.ch', verified, pending: false}))};
+	const closed = new Subject<void>();
+	const dialog = {open: jest.fn(() => ({afterClosed: () => closed}))};
+	return {
+		userMail,
+		closed,
+		dialog,
+		providers: [
+			{provide: UserMailService, useValue: userMail},
+			{provide: MatDialog, useValue: dialog}
+		]
+	};
+};
 
 describe('ToolApprovalCardComponent', () => {
 	const NOW = Date.parse('2030-01-01T00:00:00Z');
@@ -26,6 +45,7 @@ describe('ToolApprovalCardComponent', () => {
 
 	beforeEach(() => {
 		jest.useFakeTimers({now: NOW});
+		TestBed.configureTestingModule({providers: mailProviders().providers});
 	});
 
 	afterEach(() => {
@@ -72,6 +92,8 @@ describe('ToolApprovalCardComponent', () => {
 		[{status: 'running'}, 'approved'],
 		[{status: 'expired'}, 'expired'],
 		[{status: 'cancelled'}, 'cancelled'],
+		[{status: 'drafted'}, 'drafted'],
+		[{approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'DRAFT'}}, 'drafted'],
 		[{status: 'expired', approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'APPROVE', sending: true}}, 'expired'],
 		[{status: 'rejected', approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', unavailable: true}}, 'rejected'],
 		[{status: 'ok', approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision: 'APPROVE', sending: true}}, 'approved']
@@ -92,7 +114,8 @@ describe('ToolApprovalCardComponent', () => {
 		['APPROVE', 'awaiting_approval', 'chat.tools.approval.outcome.approved'],
 		['APPROVE_FOR_CONVERSATION', 'awaiting_approval', 'chat.tools.approval.outcome.approved-for-conversation'],
 		['APPROVE_FOR_CONVERSATION', 'ok', 'chat.tools.approval.outcome.approved-for-conversation'],
-		['APPROVE_FOR_CONVERSATION', 'expired', 'chat.tools.approval.outcome.expired']
+		['APPROVE_FOR_CONVERSATION', 'expired', 'chat.tools.approval.outcome.expired'],
+		['DRAFT', 'drafted', 'chat.tools.approval.outcome.drafted']
 	] as [ToolApprovalDecision, ToolStepStatus, string][])('décision %s, étape %s → %s', (decision, status, key) => {
 		const card = create(step({status, approval: {approvalId: 'ap1', expiresAt: '2030-01-01T00:00:30Z', decision}})).componentInstance;
 		expect(card.outcomeKey()).toBe(key);
@@ -116,6 +139,7 @@ describe('ToolApprovalCardComponent', () => {
 describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 	let fixture: ComponentFixture<ToolApprovalCardComponent>;
 	let decided: jest.Mock;
+	let mail: ReturnType<typeof mailProviders>;
 	const args = {to: ['anna.muster@zas.admin.ch'], subject: 'Rente AVS', body: 'Bonjour', attachments: [{filename: 'decision.pdf'}]};
 	const step = (patch: Partial<ToolApproval> = {}, name = SEND_EMAIL_TOOL): ToolStep => ({
 		id: 't1',
@@ -132,8 +156,13 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 		fixture.detectChanges();
 	};
 
+	const configure = (verified: boolean): void => {
+		mail = mailProviders(verified);
+		TestBed.configureTestingModule({imports: [ToolApprovalCardComponent], providers: [provideTranslateService(), provideTestIcons(), ...mail.providers]});
+	};
+
 	beforeEach(() => {
-		TestBed.configureTestingModule({imports: [ToolApprovalCardComponent], providers: [provideTranslateService(), provideTestIcons()]});
+		configure(true);
 		fixture = TestBed.createComponent(ToolApprovalCardComponent);
 		decided = jest.fn();
 		fixture.componentInstance.decided.subscribe(decided);
@@ -142,7 +171,7 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 	it('affiche l’éditeur, sans autorisation pour la conversation, et envoie le brouillon modifié', () => {
 		render(step());
 		expect(el().querySelector('.tool-approval-args')).toBeNull();
-		expect(buttons().map(button => button.textContent.trim())).toEqual(['chat.tools.mail.cancel', 'chat.tools.mail.send']);
+		expect(buttons().map(button => button.textContent.trim())).toEqual(['chat.tools.mail.cancel', 'chat.tools.mail.send', 'chat.tools.mail.open-in-outlook']);
 
 		subject().value = 'Rente AVS : décision';
 		subject().dispatchEvent(new Event('input'));
@@ -216,6 +245,23 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 		expect(decided).toHaveBeenCalledWith({decision: 'APPROVE', arguments: {...args, cc: ['b@zas.admin.ch']}});
 	});
 
+	it('Ouvrir dans Outlook émet DRAFT avec le brouillon, même sans destinataire « À »', () => {
+		render({...step(), arguments: {...args, to: []}});
+		expect(buttons()[1].disabled).toBe(true);
+		expect(buttons()[2].disabled).toBe(false);
+
+		buttons()[2].click();
+
+		expect(decided).toHaveBeenCalledWith({decision: 'DRAFT', arguments: {...args, to: [], cc: []}});
+	});
+
+	it('Ouvrir dans Outlook est désactivé tant que le brouillon ne peut être ouvert', () => {
+		render({...step(), arguments: {...args, to: ['pas-une-adresse']}});
+		expect(buttons()[2].disabled).toBe(true);
+		fixture.componentInstance.openInOutlook();
+		expect(decided).not.toHaveBeenCalled();
+	});
+
 	it('Annuler refuse l’envoi', () => {
 		render(step());
 		buttons()[0].click();
@@ -257,5 +303,40 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 		expect(el().querySelector('zco-mail-draft-editor')).toBeNull();
 		expect(el().querySelector('.tool-approval-args')).not.toBeNull();
 		expect(buttons()).toHaveLength(3);
+	});
+});
+
+describe('ToolApprovalCardComponent (brouillon d’e-mail, adresse non validée)', () => {
+	it('propose de valider l’adresse au lieu d’Envoyer, puis Envoyer une fois l’adresse validée', () => {
+		const mail = mailProviders(false);
+		TestBed.configureTestingModule({imports: [ToolApprovalCardComponent], providers: [provideTranslateService(), provideTestIcons(), ...mail.providers]});
+		const fixture = TestBed.createComponent(ToolApprovalCardComponent);
+		const decided = jest.fn();
+		fixture.componentInstance.decided.subscribe(decided);
+		const buttons = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('.tool-approval-actions button'));
+		fixture.componentRef.setInput('step', {
+			id: 't1',
+			name: SEND_EMAIL_TOOL,
+			arguments: {to: ['anna.muster@zas.admin.ch'], subject: 'Rente', body: 'Bonjour'},
+			status: 'awaiting_approval',
+			approval: {approvalId: 'ap-unverified', expiresAt: '2099-01-01T00:00:00Z', editable: true}
+		} satisfies ToolStep);
+		fixture.detectChanges();
+
+		expect(buttons().map(button => button.textContent.trim())).toEqual([
+			'chat.tools.mail.cancel',
+			'chat.tools.mail.validate-address',
+			'chat.tools.mail.open-in-outlook'
+		]);
+		fixture.componentInstance.send();
+		expect(decided).not.toHaveBeenCalled();
+
+		buttons()[1].click();
+		expect(mail.dialog.open).toHaveBeenCalled();
+		mail.userMail.status.mockReturnValue(of({email: 'anne.dupont@zas.admin.ch', verified: true, pending: false}));
+		mail.closed.next();
+		fixture.detectChanges();
+
+		expect(buttons()[1].textContent.trim()).toBe('chat.tools.mail.send');
 	});
 });

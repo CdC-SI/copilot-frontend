@@ -15,7 +15,7 @@ let nextEditorId = 0;
 
 /**
  * Brouillon d'e-mail modifiable de l'approbation de `send_email` (F25c) : destinataires (À, Cc) en pastilles, objet,
- * corps en Markdown et pièces jointes (retrait seulement). La carte d'approbation lit `value` et `valid`.
+ * corps en Markdown et pièces jointes (retrait seulement). La carte d'approbation lit `value`, `openable` et `valid`.
  */
 @Component({
 	selector: 'zco-mail-draft-editor',
@@ -60,12 +60,11 @@ export class MailDraftEditorComponent {
 	/** Pièces jointes non reconnues, à retirer avant l'envoi. */
 	readonly invalidAttachments = computed(() => this.attachments().some(attachment => 'invalid' in attachment));
 	/**
-	 * Valide : au moins un destinataire « À », aucune adresse invalide ni saisie refusée en attente de correction, objet,
-	 * corps et aucune pièce jointe non reconnue.
+	 * Peut être ouvert dans Outlook (F25d) : aucune adresse invalide ni saisie refusée en attente de correction, objet,
+	 * corps et aucune pièce jointe non reconnue ; les destinataires peuvent être complétés dans Outlook.
 	 */
-	readonly valid = computed(
+	readonly openable = computed(
 		() =>
-			this.to().length > 0 &&
 			!this.invalid().to.length &&
 			!this.invalid().cc.length &&
 			!this.rejected().to &&
@@ -74,6 +73,8 @@ export class MailDraftEditorComponent {
 			!!this.body().trim() &&
 			!this.invalidAttachments()
 	);
+	/** Peut être envoyé depuis ZIA : ouvrable et au moins un destinataire « À ». */
+	readonly valid = computed(() => this.to().length > 0 && this.openable());
 	readonly value = computed<MailDraft>(() => ({to: this.to(), cc: this.cc(), subject: this.subject(), body: this.body(), attachments: this.attachments()}));
 	readonly recipientFields: RecipientField[] = ['to', 'cc'];
 	readonly separators = [ENTER, COMMA];

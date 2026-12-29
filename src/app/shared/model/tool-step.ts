@@ -1,15 +1,19 @@
 /** Statut final d'un appel d'outil, reçu dans `tool_result`. */
-export type ToolResultStatus = 'ok' | 'no_result' | 'invalid_arguments' | 'budget_exhausted' | 'error' | 'rejected' | 'expired' | 'cancelled';
+/** `drafted` : brouillon d'e-mail ouvert dans Outlook, non envoyé par ZIA (F25d). */
+export type ToolResultStatus = 'ok' | 'no_result' | 'invalid_arguments' | 'budget_exhausted' | 'error' | 'rejected' | 'expired' | 'cancelled' | 'drafted';
 
 /** `running` : outil en cours d'exécution ; `awaiting_approval` : suspendu jusqu'à la décision de l'utilisateur. */
 export type ToolStepStatus = 'running' | 'awaiting_approval' | ToolResultStatus;
 
 import {formatNavs} from '../utils/navs';
 
-/** `APPROVE_FOR_CONVERSATION` : autorise aussi les appels suivants de cet outil dans la conversation. */
-export type ToolApprovalDecision = 'APPROVE' | 'REJECT' | 'APPROVE_FOR_CONVERSATION';
+/**
+ * `APPROVE_FOR_CONVERSATION` : autorise aussi les appels suivants de cet outil dans la conversation. `DRAFT` (F25d,
+ * approbation `editable`) : le brouillon est ouvert dans Outlook, l'outil n'est pas exécuté.
+ */
+export type ToolApprovalDecision = 'APPROVE' | 'REJECT' | 'APPROVE_FOR_CONVERSATION' | 'DRAFT';
 
-/** Décision choisie sur la carte d'approbation ; `arguments` : arguments modifiés (approbation `editable`, `APPROVE` seulement). */
+/** Décision choisie sur la carte d'approbation ; `arguments` : arguments modifiés (approbation `editable`, `APPROVE` ou `DRAFT`). */
 export interface ToolApprovalChoice {
 	decision: ToolApprovalDecision;
 	arguments?: Record<string, unknown>;

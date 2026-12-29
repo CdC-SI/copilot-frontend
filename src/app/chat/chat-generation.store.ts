@@ -2,13 +2,13 @@ import {Injectable, OnDestroy, computed, inject, signal} from '@angular/core';
 import {TranslateService} from '@ngx-translate/core';
 import {ObNotificationService} from '@oblique/oblique';
 import {HttpErrorResponse} from '@angular/common/http';
-import {EMPTY, Observable, Subscription, merge, switchMap, timeout, timer} from 'rxjs';
+import {EMPTY, Observable, Subscription, merge, of, switchMap, tap, timeout, timer} from 'rxjs';
 import {ChatHistoryMessage} from '../shared/model/chat-history';
 import {ChatMessage, ChatMessageSource} from '../shared/model/chat-message';
 import {ChatRequest} from '../shared/model/rag';
 import {ChatStreamEvent} from '../shared/model/chat-stream-event';
 import {TASK_TOOLS} from '../shared/model/task';
-import {ARTIFACT_TOOLS} from '../shared/model/artifact';
+import {ARTIFACT_TOOLS, artifactFileName} from '../shared/model/artifact';
 import {ToolApproval, ToolApprovalDecision, cancelPendingToolSteps} from '../shared/model/tool-step';
 import {ConversationService} from '../shared/services/conversation.service';
 import {RagService} from '../shared/services/rag.service';
@@ -16,6 +16,7 @@ import {StreamHttpError} from '../shared/services/sse-client.service';
 import {TaskService} from '../shared/services/task.service';
 import {FrameBatcher} from '../shared/utils/frame-batcher';
 import {clearNullAndEmpty} from '../shared/utils/zco-utils';
+import {downloadBlob} from '../shared/utils/file-download.utils';
 import {ChatConversationManagerService, ChatStreamProcessorService, ChatSuggestionService} from './services';
 import {ArtifactsStore} from './artifacts/artifacts.store';
 
@@ -141,17 +142,30 @@ export class ChatGenerationStore implements OnDestroy {
 	/**
 	 * Décision de l'utilisateur sur un outil suspendu (`approval_required`). L'étape reste en attente jusqu'au
 	 * `tool_result` ; un 404 signifie que la demande a expiré, a été annulée ou déjà tranchée. `args` : arguments
-	 * modifiés par l'utilisateur (approbation `editable`).
+	 * modifiés par l'utilisateur (approbation `editable`). `DRAFT` (F25d) : le brouillon est d'abord téléchargé en `.eml`
+	 * (ouvert dans Outlook), puis la demande est tranchée ; s'il ne peut être généré, la demande reste en attente.
 	 */
 	decideToolApproval(conversationId: string, answerId: string, stepId: string, decision: ToolApprovalDecision, args?: Record<string, unknown>): void {
 		const approvalId = this.manager.find(conversationId, answerId)?.toolSteps?.find(step => step.id === stepId)?.approval?.approvalId;
 		if (!approvalId) return;
 		const patch = (changes: Partial<ToolApproval>) => this.patchApproval(conversationId, answerId, stepId, changes);
 		patch({decision, sending: true});
-		this.conversationService.decideToolApproval(conversationId, approvalId, decision, args).subscribe({
+		let drafted = decision !== 'DRAFT';
+		const draft$ = drafted
+			? of(null)
+			: this.conversationService.mailDraft(conversationId, args ?? {}).pipe(
+					tap(eml => {
+						downloadBlob(eml, artifactFileName(typeof args?.['subject'] === 'string' ? args['subject'] : '', 'eml'));
+						drafted = true;
+					})
+				);
+		draft$.pipe(switchMap(() => this.conversationService.decideToolApproval(conversationId, approvalId, decision, args))).subscribe({
 			next: () => patch({sending: false}),
 			error: (err: unknown) => {
-				if (err instanceof HttpErrorResponse && err.status === 404) {
+				if (!drafted) {
+					patch({sending: false, decision: undefined});
+					this.notif.error('chat.tools.mail.draft-error');
+				} else if (err instanceof HttpErrorResponse && err.status === 404) {
 					patch({sending: false, unavailable: true});
 				} else {
 					patch({sending: false, decision: undefined});
