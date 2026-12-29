@@ -3,6 +3,7 @@ import {provideTranslateService} from '@ngx-translate/core';
 import {provideTestIcons} from '../../../../../testing/shared-components';
 import {SEND_EMAIL_TOOL} from '../../../model/mail-draft';
 import {ToolApproval, ToolApprovalDecision, ToolStep, ToolStepStatus} from '../../../model/tool-step';
+import {MailDraftsService} from '../../../services/mail-drafts.service';
 import {ToolApprovalCardComponent} from './tool-approval-card.component';
 
 describe('ToolApprovalCardComponent', () => {
@@ -192,6 +193,27 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 		fixture = TestBed.createComponent(ToolApprovalCardComponent);
 		render(value);
 		expect(subject().value).toBe('Rente AVS');
+	});
+
+	it('Envoyer ajoute la saisie restaurée non encore validée, ou la refuse sans envoyer', () => {
+		const drafts = TestBed.inject(MailDraftsService);
+		const draft = {...args, cc: [] as string[]};
+		drafts.set('ap-pending', {draft, pending: {to: '', cc: 'x'}, rejected: {to: null, cc: null}});
+		render(step({approvalId: 'ap-pending'}));
+
+		buttons()[1].click();
+		fixture.detectChanges();
+		expect(decided).not.toHaveBeenCalled();
+		expect(el().querySelector('[role="alert"]').textContent).toContain('chat.tools.mail.invalid');
+
+		drafts.set('ap-pending2', {draft, pending: {to: '', cc: 'b@zas.admin.ch'}, rejected: {to: null, cc: null}});
+		fixture.destroy();
+		fixture = TestBed.createComponent(ToolApprovalCardComponent);
+		fixture.componentInstance.decided.subscribe(decided);
+		render(step({approvalId: 'ap-pending2'}));
+
+		buttons()[1].click();
+		expect(decided).toHaveBeenCalledWith({decision: 'APPROVE', arguments: {...args, cc: ['b@zas.admin.ch']}});
 	});
 
 	it('Annuler refuse l’envoi', () => {

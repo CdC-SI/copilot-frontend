@@ -99,14 +99,12 @@ export class MailDraftEditorComponent {
 
 	/** Ajoute les adresses saisies (séparées par virgule, point-virgule ou espace) si toutes sont valides. */
 	add(field: RecipientField, event: MatChipInputEvent): void {
-		const values = event.value.split(/[,;\s]+/).filter(Boolean);
-		if (!values.length) return;
-		const refused = values.filter(value => !isEmailAddress(value));
-		this.rejected.update(rejected => ({...rejected, [field]: refused.length ? refused.join(', ') : null}));
-		if (refused.length) return;
-		this.recipients(field).update(list => [...list, ...values.filter((value, index) => !list.includes(value) && values.indexOf(value) === index)]);
-		event.chipInput.clear();
-		this.pending.update(pending => ({...pending, [field]: ''}));
+		if (this.addText(field, event.value)) event.chipInput.clear();
+	}
+
+	/** Ajoute la saisie en cours des deux champs avant l'envoi (une saisie restaurée n'a pas le focus, donc pas d'ajout au blur). */
+	commitPending(): void {
+		for (const field of this.recipientFields) this.addText(field, this.pending()[field]);
 	}
 
 	/** Saisie en cours : conservée, et l'erreur d'une saisie refusée disparaît dès qu'elle est modifiée. */
@@ -146,5 +144,17 @@ export class MailDraftEditorComponent {
 
 	private recipients(field: RecipientField) {
 		return field === 'to' ? this.to : this.cc;
+	}
+
+	/** Ajoute les adresses du texte (séparées par virgule, point-virgule ou espace) si toutes sont valides ; sinon note le refus. */
+	private addText(field: RecipientField, text: string): boolean {
+		const values = text.split(/[,;\s]+/).filter(Boolean);
+		if (!values.length) return false;
+		const refused = values.filter(value => !isEmailAddress(value));
+		this.rejected.update(rejected => ({...rejected, [field]: refused.length ? refused.join(', ') : null}));
+		if (refused.length) return false;
+		this.recipients(field).update(list => [...list, ...values.filter((value, index) => !list.includes(value) && values.indexOf(value) === index)]);
+		this.pending.update(pending => ({...pending, [field]: ''}));
+		return true;
 	}
 }

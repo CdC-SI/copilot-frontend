@@ -78,6 +78,8 @@ export class ToolApprovalCardComponent {
 	/** Envoi du brouillon modifié (approbation `editable`). */
 	send(): void {
 		const editor = this.editor();
-		if (this.state() === 'pending' && editor?.valid()) this.decided.emit({decision: 'APPROVE', arguments: {...editor.value()}});
+		if (this.state() !== 'pending' || !editor) return;
+		editor.commitPending();
+		if (editor.valid()) this.decided.emit({decision: 'APPROVE', arguments: {...editor.value()}});
 	}
 }
