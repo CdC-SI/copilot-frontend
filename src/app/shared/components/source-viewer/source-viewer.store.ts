@@ -13,6 +13,8 @@ export type SourceViewerTarget = {kind: 'source'; source: MessageSource} | ({kin
 export interface ViewerFile {
 	title: string;
 	load: () => Observable<Blob>;
+	/** Identifiant du fichier dans la liste qui l'a ouvert (focus au retour à cette liste). */
+	key?: string;
 }
 
 interface SourceViewerState {

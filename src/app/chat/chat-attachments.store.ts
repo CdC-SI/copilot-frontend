@@ -56,6 +56,13 @@ export class ChatAttachmentsStore implements OnDestroy {
 	private readonly sendingFiles = new Map<File, {cancelled: boolean}>();
 	/** Suppressions d'annulation en cours (`DELETE` non terminé), par conversation : identifiants des pièces jointes. */
 	private readonly pendingDeletions = new Map<string, Set<number>>();
+	/** Pièces jointes supprimées : une relecture (`sync`) partie avant leur suppression ne les réintroduit pas. */
+	private readonly deletedIds = new Set<number>();
+	/**
+	 * Pièces jointes ajoutées par ZIA (`sync`) : restent envoyées quand la conversation est rechargée pendant leur
+	 * traitement ou après un échec (jusqu'au rechargement de la page, faute de lien pièce jointe ↔ message côté backend).
+	 */
+	private readonly generatedIds = new Set<number>();
 	/** Conversation dont les pièces jointes sont affichées. */
 	private conversationId?: string;
 	private readonly conversationService = inject(ConversationService);
@@ -86,25 +93,40 @@ export class ChatAttachmentsStore implements OnDestroy {
 
 	/**
 	 * Une pièce jointe dont l'annulation est encore en cours reste affichée en cours d'annulation, sans suivi. Les
-	 * pièces jointes traitées sont considérées comme envoyées ; les autres (traitement en cours, échec) restent au composer.
+	 * pièces jointes traitées ou ajoutées par ZIA sont considérées comme envoyées ; les autres (traitement en cours,
+	 * échec) restent au composer.
 	 */
 	load(conversationId: string, attachments: AttachmentDTO[]): void {
 		this.conversationId = conversationId;
-		this.items.set(attachments.map(attachment => this.fromServer(conversationId, attachment, attachment.status === 'PROCESSED')));
+		this.items.set(
+			attachments.map(attachment => this.fromServer(conversationId, attachment, attachment.status === 'PROCESSED' || this.generatedIds.has(attachment.id)))
+		);
 		if (this.hasPending(true)) this.startPolling(conversationId);
 	}
 
-	/** Question envoyée : les pièces jointes traitées du composer passent dans le panneau « Contenu ». */
-	markSent(): void {
+	/**
+	 * Question envoyée : les pièces jointes traitées du composer passent dans le panneau « Contenu ».
+	 * @returns leurs identifiants, pour les rendre au composer si la question est refusée (`restorePending`).
+	 */
+	markSent(): number[] {
+		const ids = this.items()
+			.filter(attachment => !attachment.sent && attachment.status === 'PROCESSED' && !attachment.isCancelling && attachment.id !== undefined)
+			.map(attachment => attachment.id);
+		this.items.update(items => items.map(attachment => (ids.includes(attachment.id) ? {...attachment, sent: true} : attachment)));
+		return ids;
+	}
+
+	/** Question refusée : les pièces jointes marquées envoyées (`markSent`) reviennent au composer. */
+	restorePending(ids: number[]): void {
 		this.items.update(items =>
-			items.map(attachment => (!attachment.sent && attachment.status === 'PROCESSED' && !attachment.isCancelling ? {...attachment, sent: true} : attachment))
+			items.map(attachment => (attachment.id !== undefined && ids.includes(attachment.id) ? {...attachment, sent: false} : attachment))
 		);
 	}
 
 	/**
 	 * Pièces jointes ajoutées par ZIA à la conversation affichée (fichier traduit, F7) : relues et ajoutées comme
-	 * envoyées ; leur traitement est suivi. Nouvel essai (borné) après un échec, ou tant qu'un envoi attend sa réponse :
-	 * sans son `id`, la pièce jointe en cours d'envoi serait importée une seconde fois.
+	 * envoyées ; leur traitement est suivi. Nouvel essai (borné) après un échec ; attente, sans limite, tant qu'un envoi
+	 * attend sa réponse : la pièce jointe en cours d'envoi serait sinon importée une seconde fois.
 	 */
 	sync(conversationId: string | undefined, attempt = 0): void {
 		if (!conversationId || conversationId !== this.conversationId) return;
@@ -112,20 +134,22 @@ export class ChatAttachmentsStore implements OnDestroy {
 		const retry = () => {
 			if (attempt < ATTACHMENT_SYNC_MAX_RETRIES) this.syncRetry = setTimeout(() => this.sync(conversationId, attempt + 1), ATTACHMENT_SYNC_RETRY_MS);
 		};
+		const waitForUpload = () => (this.syncRetry = setTimeout(() => this.sync(conversationId, attempt), ATTACHMENT_SYNC_RETRY_MS));
 		if (this.isSending()) {
-			retry();
+			waitForUpload();
 			return;
 		}
 		this.conversationService.getConversationAttachmentsStatus(conversationId).subscribe({
 			next: response => {
 				if (conversationId !== this.conversationId) return;
 				if (this.isSending()) {
-					retry();
+					waitForUpload();
 					return;
 				}
 				const known = new Set(this.items().map(attachment => attachment.id));
-				const added = response.conversationAttachments.attachments.filter(attachment => !known.has(attachment.id));
+				const added = response.conversationAttachments.attachments.filter(attachment => !known.has(attachment.id) && !this.deletedIds.has(attachment.id));
 				if (!added.length) return;
+				added.forEach(attachment => this.generatedIds.add(attachment.id));
 				this.items.update(items => [...items, ...added.map(attachment => this.fromServer(conversationId, attachment, true))]);
 				if ((!this.polling || this.polling.closed) && this.hasPending(true)) this.startPolling(conversationId);
 			},
@@ -170,6 +194,7 @@ export class ChatAttachmentsStore implements OnDestroy {
 
 	remove(id: number): void {
 		this.conversationService.deleteAttachment(id).subscribe(() => {
+			this.deletedIds.add(id);
 			this.items.update(items => items.filter(attachment => attachment.id !== id));
 			this.notif.success('attachment.delete.success');
 		});
@@ -276,6 +301,7 @@ export class ChatAttachmentsStore implements OnDestroy {
 		this.conversationService.deleteAttachment(id).subscribe({
 			next: () => {
 				settle();
+				this.deletedIds.add(id);
 				this.items.update(items => items.filter(attachment => attachment.id !== id));
 				if (!this.hasPending()) this.stopPolling();
 			},
@@ -309,9 +335,9 @@ export class ChatAttachmentsStore implements OnDestroy {
 		return !!this.pendingDeletions.get(conversationId)?.has(id);
 	}
 
-	/** Une pièce jointe affichée attend la réponse de son envoi (pas encore d'`id`). */
+	/** Une pièce jointe affichée attend la réponse de son envoi (premier envoi, ou nouvel essai qui garde l'ancien `id`). */
 	private isSending(): boolean {
-		return this.items().some(attachment => attachment.id === undefined && attachment.isUploading);
+		return this.items().some(attachment => !!attachment.file && this.sendingFiles.has(attachment.file));
 	}
 
 	private isDisplayed(files: File[]): boolean {

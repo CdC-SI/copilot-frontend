@@ -41,7 +41,7 @@ test.describe('Panneau Contenu', () => {
 		const list = contentPanel(page);
 		await expect(list.getByRole('heading', {level: 2})).toBeFocused();
 		await expect(list.getByRole('heading', {level: 3, name: /Pièces jointes/})).toBeVisible();
-		await list.getByRole('button', {name: /note\.pdf/}).click();
+		await list.getByRole('button', {name: /^note\.pdf/}).click();
 
 		await expect(viewer(page).getByRole('heading', {level: 2})).toContainText('note.pdf');
 		await expect(viewer(page).getByRole('toolbar')).toContainText('Page 1 sur 1', {timeout: 30_000});
@@ -52,7 +52,7 @@ test.describe('Panneau Contenu', () => {
 
 		await viewer(page).getByRole('button', {name: 'Retour au contenu'}).click();
 		await expect(viewer(page)).toBeHidden();
-		await expect(list.getByRole('button', {name: /contrat\.txt/})).toBeFocused();
+		await expect(list.getByRole('button', {name: /^contrat\.txt/})).toBeFocused();
 
 		await page.keyboard.press('Escape');
 		await expect(list).toBeHidden();

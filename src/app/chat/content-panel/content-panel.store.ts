@@ -1,11 +1,17 @@
 import {Injectable, computed, effect, inject, signal, untracked} from '@angular/core';
 import {SourceViewerStore} from '../../shared/components/source-viewer/source-viewer.store';
+import {MessageSource} from '../../shared/model/chat-history';
 import {ArtifactsStore} from '../artifacts/artifacts.store';
 import {ChatAttachmentsStore} from '../chat-attachments.store';
 import {ChatStore} from '../chat.store';
 
 /** Vue du panneau latéral du chat : lecture d'une source ou d'une pièce jointe, d'un document, ou liste du contenu. */
 export type ContentPanelView = 'viewer' | 'artifacts' | 'list';
+
+/** Clé (`data-key`) d'une source de la liste qui s'ouvre dans le panneau : stable pendant le streaming. */
+export function sourceKey(source: MessageSource): string {
+	return `source:${source.documentId}:${source.citation ?? ''}`;
+}
 
 /**
  * Panneau « Contenu » du chat (F31) : la liste (documents, pièces jointes envoyées, sources d'une réponse) et la lecture
@@ -32,10 +38,8 @@ export class ContentPanelStore {
 	 * fil (pas un fichier du dossier, ouvert depuis sa propre liste).
 	 */
 	readonly canGoBack = computed(() => this.listOpen() || (this.viewer.isOpen() ? this.viewer.owner() !== null : this.artifacts.isOpen()));
-	/** Élément de la liste lu en dernier (`data-key`) : il reprend le focus au retour. */
+	/** Élément de la liste lu au moment du retour (`data-key`) : il reprend le focus s'il y figure toujours. */
 	readonly lastKey = signal<string | null>(null);
-	/** Clés du groupe parcouru dans le panneau des sources (précédent / suivant), pour suivre l'élément lu. */
-	private group: string[] = [];
 	private readonly viewer = inject(SourceViewerStore);
 	private readonly artifacts = inject(ArtifactsStore);
 	private readonly attachments = inject(ChatAttachmentsStore);
@@ -63,31 +67,17 @@ export class ContentPanelStore {
 	}
 
 	/**
-	 * Retour de l'élément lu à la liste, qui place le focus (élément lu, sinon son titre pour un élément ouvert depuis
-	 * le fil). Un document en cours d'édition reste affiché sous la source fermée.
+	 * Retour de l'élément lu à la liste, qui place le focus (élément lu s'il figure dans la liste, sinon son titre).
+	 * Un document en cours d'édition reste affiché sous la source fermée.
 	 */
 	back(): void {
 		if (!this.viewer.isOpen() && !this.artifacts.isOpen()) return;
-		if (!this.listOpen()) {
-			this.lastKey.set(null);
-			this.group = [];
-		} else if (this.viewer.isOpen()) {
-			this.lastKey.set(this.group[this.viewer.position().current - 1] ?? this.lastKey());
-		}
+		this.lastKey.set(this.readingKey());
 		const keepDraft = this.hasDraft();
 		this.returning = !keepDraft;
 		this.listOpen.set(true);
 		this.viewer.close(false);
 		if (!keepDraft) this.artifacts.close(false);
-	}
-
-	/**
-	 * Mémorise l'élément de la liste ouvert (`key`) et, s'il se parcourt dans le panneau des sources, les clés de son groupe :
-	 * l'élément lu au moment du retour reprend le focus.
-	 */
-	opened(key: string, group: string[] = []): void {
-		this.lastKey.set(key);
-		this.group = group;
 	}
 
 	/** Ferme tout le panneau ; le focus revient au déclencheur de la liste, sinon à la saisie. */
@@ -111,6 +101,14 @@ export class ContentPanelStore {
 		this.answerId.set(null);
 		this.returning = false;
 		this.returnFocus = undefined;
+	}
+
+	/** Clé de l'élément lu : source ou fichier du panneau des sources (devant un document), sinon document affiché. */
+	private readingKey(): string | null {
+		const target = this.viewer.target();
+		if (target) return target.kind === 'source' ? sourceKey(target.source) : (target.key ?? null);
+		const id = this.artifacts.selectedId();
+		return id ? `artifact:${id}` : null;
 	}
 
 	private hasDraft(): boolean {

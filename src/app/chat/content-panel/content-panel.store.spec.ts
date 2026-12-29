@@ -1,6 +1,6 @@
 import {WritableSignal, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {Subject} from 'rxjs';
+import {EMPTY, Subject} from 'rxjs';
 import {aSource} from '../../../testing/stream-events';
 import {SourceViewerStore} from '../../shared/components/source-viewer/source-viewer.store';
 import {ArtifactsStore} from '../artifacts/artifacts.store';
@@ -11,7 +11,13 @@ import {ContentPanelStore} from './content-panel.store';
 describe('ContentPanelStore', () => {
 	let store: ContentPanelStore;
 	let viewer: SourceViewerStore;
-	let artifacts: {artifacts: WritableSignal<unknown[]>; isOpen: WritableSignal<boolean>; draft: WritableSignal<unknown>; close: jest.Mock};
+	let artifacts: {
+		artifacts: WritableSignal<unknown[]>;
+		isOpen: WritableSignal<boolean>;
+		selectedId: WritableSignal<string | null>;
+		draft: WritableSignal<unknown>;
+		close: jest.Mock;
+	};
 	let sent: WritableSignal<unknown[]>;
 	let focusRequests: Subject<void>;
 
@@ -19,7 +25,13 @@ describe('ContentPanelStore', () => {
 
 	beforeEach(() => {
 		jest.useFakeTimers();
-		artifacts = {artifacts: signal([]), isOpen: signal(false), draft: signal(null), close: jest.fn(() => artifacts.isOpen.set(false))};
+		artifacts = {
+			artifacts: signal([]),
+			isOpen: signal(false),
+			selectedId: signal(null),
+			draft: signal(null),
+			close: jest.fn(() => artifacts.isOpen.set(false))
+		};
 		sent = signal([]);
 		focusRequests = new Subject<void>();
 		TestBed.configureTestingModule({
@@ -63,14 +75,13 @@ describe('ContentPanelStore', () => {
 		document.body.append(opener);
 		opener.focus();
 		store.openList();
-		store.opened('source:0');
 		viewer.open(source);
 		TestBed.tick();
 
 		store.back();
 		TestBed.tick();
 		expect(store.view()).toBe('list');
-		expect(store.lastKey()).toBe('source:0');
+		expect(store.lastKey()).toBe('source:chunk-1:1');
 
 		store.close();
 		jest.runAllTimers();
@@ -78,15 +89,31 @@ describe('ContentPanelStore', () => {
 		expect(document.activeElement).toBe(opener);
 	});
 
-	it('au retour, rend le focus à l’élément atteint par précédent / suivant', () => {
+	it('au retour, rend le focus à l’élément lu : atteint par précédent / suivant, fichier ou document', () => {
 		const other = aSource({documentId: 'chunk-2', citation: 2});
 		store.openList();
-		store.opened('source:0', ['source:0', 'source:1']);
 		viewer.open(source, [source, other]);
 		viewer.next();
-
 		store.back();
-		expect(store.lastKey()).toBe('source:1');
+		expect(store.lastKey()).toBe('source:chunk-2:2');
+
+		viewer.openFiles(
+			[
+				{title: 'a.pdf', load: () => EMPTY},
+				{title: 'b.pdf', key: 'attachment:2', load: () => EMPTY}
+			],
+			0
+		);
+		store.back();
+		expect(store.lastKey()).toBeNull();
+		viewer.openFiles([{title: 'b.pdf', key: 'attachment:2', load: () => EMPTY}], 0);
+		store.back();
+		expect(store.lastKey()).toBe('attachment:2');
+
+		artifacts.isOpen.set(true);
+		artifacts.selectedId.set('a2');
+		store.back();
+		expect(store.lastKey()).toBe('artifact:a2');
 	});
 
 	it('« Retour » ferme aussi le document sous la source lue', () => {
@@ -132,15 +159,14 @@ describe('ContentPanelStore', () => {
 		expect(store.canGoBack()).toBe(true);
 	});
 
-	it('« Retour » depuis un élément ouvert depuis le fil : le titre de la liste reprend le focus', () => {
-		store.opened('source:0', ['source:0']);
+	it('« Retour » depuis un élément ouvert depuis le fil : la liste s’ouvre sur cet élément', () => {
 		viewer.open(source, [source], 'answer-1');
 		TestBed.tick();
 
 		store.back();
 		TestBed.tick();
 		expect(store.view()).toBe('list');
-		expect(store.lastKey()).toBeNull();
+		expect(store.lastKey()).toBe('source:chunk-1:1');
 	});
 
 	it('ignore « Retour » sans élément lu', () => {

@@ -307,11 +307,12 @@ export class ChatStore {
 		};
 		this.manager.replaceMessage(conversationId, answer.clientId, next);
 		this.manager.patchMessage(conversationId, question.clientId, {message: text, workspace: undefined});
+		const sentAttachments = this.attachmentsStore.markSent();
 		const restore = () => {
 			this.manager.replaceMessage(conversationId, next.clientId, answer);
 			this.manager.patchMessage(conversationId, question.clientId, {message: question.message, workspace: question.workspace});
+			this.attachmentsStore.restorePending(sentAttachments);
 		};
-		this.attachmentsStore.markSent();
 		this.suggestionService.clearSpecificSuggestions();
 		this.stream({conversationId, questionId: question.clientId, answerId: next.clientId}, text, {replaceMessageId, restore});
 		this.scrollRequests.next('last-user');

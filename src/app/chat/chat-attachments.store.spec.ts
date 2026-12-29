@@ -222,10 +222,37 @@ describe('ChatAttachmentsStore', () => {
 			store.upload([new File(['x'], 'b.pdf'), new File(['y'], 'c.pdf')], conversation, id => id);
 			upload.next(uploaded(response('c1', 'FAILED', [dto(2, 'b.pdf', 'PROCESSED'), dto(3, 'c.pdf', 'FAILED')])));
 
-			store.markSent();
+			expect(store.markSent()).toEqual([2]);
 
 			expect(sent()).toEqual([1, 2]);
 			expect(pending()).toEqual([3]);
+
+			store.restorePending([2]);
+			expect(sent()).toEqual([1]);
+			expect(pending()).toEqual([2, 3]);
+		});
+
+		it('garde envoyées les pièces jointes ajoutées par ZIA quand la conversation est rechargée', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'a_de.pdf')])));
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED')]);
+			store.sync('c1');
+
+			store.load('c2', []);
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'a_de.pdf', 'FAILED')]);
+
+			expect(sent()).toEqual([1, 2]);
+		});
+
+		it('ne réintroduit pas une pièce jointe supprimée pendant une relecture', () => {
+			const status = new Subject<AttachmentUploadResponse>();
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(status);
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED')]);
+			store.sync('c1');
+
+			store.remove(1);
+			status.next(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'a_de.pdf', 'PROCESSED')]));
+
+			expect(store.attachments().map(attachment => attachment.id)).toEqual([2]);
 		});
 
 		it('n’empêche pas l’envoi d’une question pendant le traitement d’une pièce jointe ajoutée par ZIA', () => {
@@ -296,7 +323,7 @@ describe('ChatAttachmentsStore', () => {
 			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
 
 			store.sync('c1');
-			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS * 10);
 			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
 
 			upload.next(uploaded(response('c1', 'PROCESSED', [dto(7, 'a.pdf', 'PROCESSED')])));
@@ -348,6 +375,22 @@ describe('ChatAttachmentsStore', () => {
 
 			expect(store.attachments()[0]).toEqual(expect.objectContaining({status: 'FAILED', isUploading: false}));
 			expect(notif.error).toHaveBeenCalledTimes(2);
+		});
+
+		it('retarde la relecture des pièces jointes ajoutées par ZIA jusqu’à la réponse du nouvel essai', () => {
+			const attachment = failed();
+			const retry = new Subject<unknown>();
+			conversationService.uploadAttachments.mockReturnValue(retry);
+			store.retry(attachment, conversation);
+
+			store.sync('c1');
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+
+			retry.next(uploaded(response('c1', 'PROCESSED', [dto(2, 'a.pdf', 'PROCESSED')])));
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PROCESSED', [dto(2, 'a.pdf', 'PROCESSED')])));
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(store.attachments().map(item => item.id)).toEqual([2]);
 		});
 
 		it('exige le fichier local et une conversation', () => {
