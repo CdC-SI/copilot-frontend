@@ -19,7 +19,7 @@ import {ArtifactsStore} from '../artifacts/artifacts.store';
 import {ChatAttachmentsStore} from '../chat-attachments.store';
 import {ChatStore} from '../chat.store';
 import {FileKind, fileKind} from '../chat-composer/chat-attachments/chat-attachments.component';
-import {ContentPanelStore} from './content-panel.store';
+import {ContentPanelStore, sourceKey} from './content-panel.store';
 
 /** Sources listées : celles d'une réponse (citées d'abord), avec la question posée pour les situer. */
 interface AnswerSources {
@@ -118,8 +118,11 @@ export class ContentPanelComponent {
 		return source.title || source.link?.split('/').pop() || source.link;
 	}
 
+	protected sourceKey(source: MessageSource, index: number): string {
+		return this.opensInViewer(source) ? sourceKey(source) : `source:${index}`;
+	}
+
 	protected openArtifact(artifact: Artifact): void {
-		this.store.opened(`artifact:${artifact.id}`);
 		this.artifacts.open(artifact.id);
 	}
 
@@ -128,19 +131,17 @@ export class ContentPanelComponent {
 		const conversationId = this.chat.currentConversation()?.conversationId;
 		if (!conversationId || !this.canOpen(attachment)) return;
 		const readable = this.attachments().filter(item => this.canOpen(item));
-		this.store.opened(
-			`attachment:${attachment.id}`,
-			readable.map(item => `attachment:${item.id}`)
-		);
 		this.viewer.openFiles(
-			readable.map(item => ({title: item.fileName ?? '', load: () => this.conversationService.downloadAttachment(conversationId, item.id)})),
+			readable.map(item => ({
+				title: item.fileName ?? '',
+				key: `attachment:${item.id}`,
+				load: () => this.conversationService.downloadAttachment(conversationId, item.id)
+			})),
 			readable.indexOf(attachment)
 		);
 	}
 
-	protected openSource(answer: AnswerSources, source: MessageSource, index: number): void {
-		const keys = answer.sources.flatMap((item, i) => (SourceViewerStore.canOpen(item) ? [`source:${i}`] : []));
-		this.store.opened(`source:${index}`, keys);
+	protected openSource(answer: AnswerSources, source: MessageSource): void {
 		this.viewer.open(
 			source,
 			answer.sources.filter(item => SourceViewerStore.canOpen(item)),

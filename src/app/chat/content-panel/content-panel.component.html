@@ -79,7 +79,18 @@
 								}
 							</span>
 						</button>
-						@if (attachment.status !== "PENDING") {
+						@if (attachment.status === "PENDING") {
+							<button
+								mat-icon-button
+								type="button"
+								class="content-remove"
+								[matTooltip]="'attachment.cancel' | translate"
+								[attr.aria-label]="('attachment.cancel' | translate) + ' ' + attachment.fileName"
+								(click)="chat.cancelAttachment(attachment)"
+							>
+								<mat-icon svgIcon="xmark" />
+							</button>
+						} @else {
 							<button
 								mat-icon-button
 								type="button"
@@ -116,15 +127,15 @@
 				@for (source of answer.sources; track $index) {
 					<li>
 						@if (opensInViewer(source)) {
-							<button type="button" class="content-item" [attr.data-key]="'source:' + $index" (click)="openSource(answer, source, $index)">
+							<button type="button" class="content-item" [attr.data-key]="sourceKey(source, $index)" (click)="openSource(answer, source)">
 								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
 							</button>
 						} @else if (source.type === "FILE" && source.link) {
-							<button type="button" class="content-item" [attr.data-key]="'source:' + $index" (click)="downloadSource(source)">
+							<button type="button" class="content-item" [attr.data-key]="sourceKey(source, $index)" (click)="downloadSource(source)">
 								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
 							</button>
 						} @else if (source.link) {
-							<a class="content-item" [attr.data-key]="'source:' + $index" [href]="source.link" target="_blank" rel="noopener noreferrer">
+							<a class="content-item" [attr.data-key]="sourceKey(source, $index)" [href]="source.link" target="_blank" rel="noopener noreferrer">
 								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
 							</a>
 						} @else {

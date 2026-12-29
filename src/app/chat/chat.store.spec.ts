@@ -685,6 +685,17 @@ describe('ChatStore', () => {
 			expect(markSent).toHaveBeenCalledTimes(2);
 		});
 
+		it('rend au composer les pièces jointes d’un rejeu refusé (409)', () => {
+			completeTurn();
+			jest.spyOn(attachments, 'markSent').mockReturnValue([5]);
+			const restorePending = jest.spyOn(attachments, 'restorePending');
+
+			store.regenerateLastAnswer();
+			stream.error(new StreamHttpError(409, 'Conflict', 'TURN_NOT_REPLACEABLE'));
+
+			expect(restorePending).toHaveBeenCalledWith([5]);
+		});
+
 		it('relit les pièces jointes de la conversation à la fin d’une traduction réussie', () => {
 			const sync = jest.spyOn(attachments, 'sync').mockImplementation();
 			const task = (type: string, status: BackgroundTask['status']) => ({id: 't', type, status, conversationId: 'c1', title: 't', createdAt: '', seen: false});

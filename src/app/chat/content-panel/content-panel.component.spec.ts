@@ -66,6 +66,7 @@ describe('ContentPanelComponent', () => {
 		focusRequests: Subject<void>;
 		attachmentsPollingTimedOut: WritableSignal<boolean>;
 		removeAttachment: jest.Mock;
+		cancelAttachment: jest.Mock;
 		refreshAttachmentsStatus: jest.Mock;
 	};
 	const element = (): HTMLElement => fixture.nativeElement;
@@ -98,6 +99,7 @@ describe('ContentPanelComponent', () => {
 			focusRequests: new Subject<void>(),
 			attachmentsPollingTimedOut: signal(false),
 			removeAttachment: jest.fn(),
+			cancelAttachment: jest.fn(),
 			refreshAttachmentsStatus: jest.fn()
 		};
 		TestBed.configureTestingModule({
@@ -142,7 +144,6 @@ describe('ContentPanelComponent', () => {
 		presentation.click();
 
 		expect(artifacts.open).toHaveBeenCalledWith('a2');
-		expect(content.lastKey()).toBe('artifact:a2');
 	});
 
 	it('liste les pièces jointes envoyées et ouvre les lisibles avec précédent / suivant', async () => {
@@ -164,8 +165,7 @@ describe('ContentPanelComponent', () => {
 		expect(list[4].querySelector('.content-failed')?.textContent).toContain('attachment.failed');
 
 		list[1].click();
-		expect(content.lastKey()).toBe('attachment:2');
-		expect(viewer.target()).toEqual(expect.objectContaining({kind: 'file', title: 'scan.png'}));
+		expect(viewer.target()).toEqual(expect.objectContaining({kind: 'file', title: 'scan.png', key: 'attachment:2'}));
 		expect(viewer.position()).toEqual({current: 2, total: 2});
 		viewer.previous();
 		const target = viewer.target();
@@ -173,15 +173,19 @@ describe('ContentPanelComponent', () => {
 		expect(conversationService.downloadAttachment).toHaveBeenCalledWith('c1', 1);
 	});
 
-	it('retire une pièce jointe envoyée, sauf pendant son traitement', async () => {
-		sent.set([anAttachment(), anAttachment({id: 3, fileName: 'a_de.pdf', status: 'PENDING'})]);
+	it('retire une pièce jointe envoyée, ou annule celle en cours de traitement', async () => {
+		const pending = anAttachment({id: 3, fileName: 'a_de.pdf', status: 'PENDING'});
+		sent.set([anAttachment(), pending]);
 		fixture = TestBed.createComponent(ContentPanelComponent);
 		await render();
 
-		const remove = element().querySelectorAll<HTMLButtonElement>('.content-remove');
-		expect(remove).toHaveLength(1);
-		remove[0].click();
+		const [remove, cancel] = Array.from(element().querySelectorAll<HTMLButtonElement>('.content-remove'));
+		remove.click();
 		expect(chat.removeAttachment).toHaveBeenCalledWith(1);
+		expect(cancel.getAttribute('aria-label')).toContain('attachment.cancel');
+		cancel.click();
+		expect(chat.cancelAttachment).toHaveBeenCalledWith(pending);
+		expect(chat.removeAttachment).toHaveBeenCalledTimes(1);
 	});
 
 	it('propose de vérifier à nouveau les pièces jointes encore en traitement après le délai de suivi', async () => {
@@ -210,6 +214,7 @@ describe('ContentPanelComponent', () => {
 		expect(query('.content-question')?.textContent).toContain('contentPanel.sources.question');
 		const list = items('sources');
 		expect(list).toHaveLength(3);
+		expect(list.map(item => item.dataset['key'])).toEqual(['source:chunk-1:1', 'source:1', 'source:chunk-2:']);
 		expect(list[0].querySelector('.content-citation')?.textContent).toBe('1');
 		expect(list[0].textContent).toContain('Directive AVS');
 		expect(list[0].textContent).toContain('sourceList.meta.page');
@@ -220,7 +225,6 @@ describe('ContentPanelComponent', () => {
 		expect(viewer.target()).toEqual({kind: 'source', source: uncited});
 		expect(viewer.position()).toEqual({current: 2, total: 2});
 		expect(viewer.owner()).toBe('r1');
-		expect(content.lastKey()).toBe('source:2');
 	});
 
 	it('garde le lien ou le téléchargement des sources que le panneau ne sait pas ouvrir', async () => {
@@ -258,8 +262,8 @@ describe('ContentPanelComponent', () => {
 		]);
 		viewer.open(cited, [cited], 'r1');
 		TestBed.tick();
-		viewer.close();
-		content.opened('source:0');
+		content.back();
+		TestBed.tick();
 		fixture = TestBed.createComponent(ContentPanelComponent);
 		await render();
 
