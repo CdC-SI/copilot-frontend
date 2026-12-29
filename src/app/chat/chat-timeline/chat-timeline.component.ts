@@ -56,6 +56,7 @@ export class ChatTimelineComponent implements AfterViewInit, OnDestroy {
 	protected readonly ChatMessageSource = ChatMessageSource;
 	private readonly messageContainer = viewChild<ElementRef<HTMLElement>>('messageContainer');
 	private readonly messageElements = viewChildren<ElementRef<HTMLElement>>('messageEl');
+	private readonly messageComponents = viewChildren(ChatMessageComponent);
 	private readonly dossierToggle = viewChild<ElementRef<HTMLButtonElement>>('dossierToggle');
 	private readonly injector = inject(Injector);
 	private scrollVisibilityPending = false;
@@ -64,6 +65,7 @@ export class ChatTimelineComponent implements AfterViewInit, OnDestroy {
 
 	constructor() {
 		this.store.scrollRequests.pipe(takeUntilDestroyed()).subscribe(request => this.onScrollRequest(request));
+		this.store.editRequests.pipe(takeUntilDestroyed()).subscribe(() => this.editLastQuestion());
 		// Le dernier tour change (nouvelle question, réponse en cours, autre conversation) : on observe ses messages.
 		effect(() => {
 			this.messageElements();
@@ -115,6 +117,16 @@ export class ChatTimelineComponent implements AfterViewInit, OnDestroy {
 			el.scrollTo({top: this.getTargetScrollTop(el, lastUserEl), behavior: 'smooth'});
 			this.showScrollToLastMessage.set(false);
 		});
+	}
+
+	/** Raccourci « modifier la dernière question » (F32) : seule une question rejouable s'édite. */
+	private editLastQuestion(): void {
+		const messages = this.store.messages();
+		const index = messages.map(message => message.source).lastIndexOf(ChatMessageSource.USER);
+		if (index < 0 || !this.store.isReplayable(messages[index])) return;
+		this.messageComponents()
+			.at(index - messages.length)
+			?.startEdit();
 	}
 
 	private onScrollRequest(request: ChatScrollRequest): void {

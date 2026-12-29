@@ -24,6 +24,9 @@ import {MatOption} from '@angular/material/core';
 import {AsyncPipe} from '@angular/common';
 import {TranslatePipe} from '@ngx-translate/core';
 
+/** Sens de parcours de l'historique des questions dans la saisie (↑ : plus ancienne, ↓ : plus récente). */
+export type HistoryDirection = 'previous' | 'next';
+
 @Component({
 	selector: 'ut-autocomplete-input',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,9 +68,12 @@ export class AutocompleteInputComponent<T> implements OnInit, ControlValueAccess
 	@Output() readonly inputChange = new EventEmitter<string>();
 	@Output() readonly attachmentsSelected = new EventEmitter<File[]>();
 	@Output() readonly submitMessage = new EventEmitter<void>();
+	/** ↑ sur la première ligne ou ↓ sur la dernière : le parent peut rappeler une question (preventDefault s'il le fait). */
+	@Output() readonly historyKey = new EventEmitter<{direction: HistoryDirection; event: KeyboardEvent}>();
 
 	@ViewChild('itemFilterInput', {static: true}) itemFilterInput: ElementRef;
 	@ViewChild('autosize') autosize: CdkTextareaAutosize;
+	@ViewChild(MatAutocompleteTrigger) trigger: MatAutocompleteTrigger;
 
 	destroyed$ = new Subject<void>();
 	formControl: FormControl;
@@ -151,6 +157,16 @@ export class AutocompleteInputComponent<T> implements OnInit, ControlValueAccess
 		if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
 			this.submitMessage.emit();
+			return;
+		}
+		const direction = this.historyDirection(event);
+		if (!direction) return;
+		this.historyKey.emit({direction, event});
+		if (event.defaultPrevented) {
+			// Le déclencheur a pu préparer l'ouverture de la liste : elle ne doit pas surgir sur la question rappelée.
+			this.trigger?.closePanel();
+			const textarea: HTMLTextAreaElement = this.itemFilterInput.nativeElement;
+			textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 		}
 	}
 
@@ -159,5 +175,14 @@ export class AutocompleteInputComponent<T> implements OnInit, ControlValueAccess
 		if (!input.files) return;
 		this.attachmentsSelected.emit(Array.from(input.files));
 		input.value = '';
+	}
+
+	private historyDirection(event: KeyboardEvent): HistoryDirection | null {
+		if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || this.trigger?.panelOpen) return null;
+		const textarea: HTMLTextAreaElement = this.itemFilterInput.nativeElement;
+		const {value, selectionStart, selectionEnd} = textarea;
+		if (event.key === 'ArrowUp' && !value.slice(0, selectionStart).includes('\n')) return 'previous';
+		if (event.key === 'ArrowDown' && !value.slice(selectionEnd).includes('\n')) return 'next';
+		return null;
 	}
 }

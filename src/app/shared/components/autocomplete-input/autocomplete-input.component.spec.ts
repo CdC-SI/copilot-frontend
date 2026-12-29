@@ -5,7 +5,7 @@ import {MATERIAL_ANIMATIONS} from '@angular/material/core';
 import {provideTranslateService} from '@ngx-translate/core';
 import {Observable, of} from 'rxjs';
 import {provideTestIcons} from '../../../../testing/shared-components';
-import {AutocompleteInputComponent} from './autocomplete-input.component';
+import {AutocompleteInputComponent, HistoryDirection} from './autocomplete-input.component';
 
 interface Suggestion {
 	id: number;
@@ -24,6 +24,7 @@ interface Suggestion {
 		(inputChange)="inputs.push($event)"
 		(attachmentsSelected)="attachments.push($event)"
 		(submitMessage)="submits = submits + 1"
+		(historyKey)="onHistory($event)"
 	/>`,
 	imports: [AutocompleteInputComponent, ReactiveFormsModule]
 })
@@ -34,9 +35,18 @@ class HostComponent {
 	readonly inputs: string[] = [];
 	readonly attachments: File[][] = [];
 	submits = 0;
+	readonly history: HistoryDirection[] = [];
+	recall: string | null = null;
 	optionService = jest.fn<Observable<Suggestion[]>, [string]>(() => of([]));
 	readonly inputLabel = (value: Suggestion): string => `#${value.id}`;
 	readonly optionLabel = (value: Suggestion): string => value?.label;
+
+	onHistory({direction, event}: {direction: HistoryDirection; event: KeyboardEvent}): void {
+		this.history.push(direction);
+		if (this.recall === null) return;
+		event.preventDefault();
+		this.question.setValue(this.recall);
+	}
 }
 
 describe('AutocompleteInputComponent', () => {
@@ -161,6 +171,63 @@ describe('AutocompleteInputComponent', () => {
 
 		expect(host.submits).toBe(1);
 		expect(enter.defaultPrevented).toBe(true);
+	});
+
+	describe('historique (↑ / ↓)', () => {
+		const press = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+			const event = new KeyboardEvent('keydown', {key, cancelable: true, ...init});
+			textarea().dispatchEvent(event);
+			return event;
+		};
+		const caret = (position: number): void => textarea().setSelectionRange(position, position);
+
+		it('émet ↑ sur la première ligne et ↓ sur la dernière seulement', () => {
+			type('ligne 1\nligne 2');
+			caret(3);
+			press('ArrowDown');
+			press('ArrowUp');
+			caret(10);
+			press('ArrowUp');
+			press('ArrowDown');
+
+			expect(host.history).toEqual(['previous', 'next']);
+		});
+
+		it('ignore les flèches avec modificateur ou quand les suggestions sont ouvertes', () => {
+			press('ArrowUp', {shiftKey: true});
+			press('ArrowUp', {ctrlKey: true});
+			press('ArrowDown', {altKey: true});
+			press('ArrowDown', {metaKey: true});
+			expect(host.history).toEqual([]);
+
+			jest.spyOn(host.input().trigger, 'panelOpen', 'get').mockReturnValue(true);
+			press('ArrowUp');
+
+			expect(host.history).toEqual([]);
+		});
+
+		it('après un rappel par le parent, ferme la liste et place le curseur en fin de texte', async () => {
+			host.recall = 'Question précédente';
+			const closePanel = jest.spyOn(host.input().trigger, 'closePanel');
+
+			const event = press('ArrowUp');
+			await Promise.resolve();
+
+			expect(event.defaultPrevented).toBe(true);
+			expect(closePanel).toHaveBeenCalled();
+			expect(textarea().value).toBe('Question précédente');
+			expect(textarea().selectionStart).toBe('Question précédente'.length);
+		});
+
+		it('laisse la flèche agir quand le parent ne rappelle rien', () => {
+			const closePanel = jest.spyOn(host.input().trigger, 'closePanel');
+
+			const event = press('ArrowUp');
+
+			expect(host.history).toEqual(['previous']);
+			expect(event.defaultPrevented).toBe(false);
+			expect(closePanel).not.toHaveBeenCalled();
+		});
 	});
 
 	it('ouvre le sélecteur de fichiers et remonte les pièces jointes choisies', () => {

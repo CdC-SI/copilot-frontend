@@ -347,6 +347,41 @@ describe('ChatStore', () => {
 			expect(store.searchCtrl.enabled).toBe(true);
 		});
 
+		it('rappelle les questions de la conversation (↑ / ↓) puis le brouillon, et repart à zéro après l’envoi', () => {
+			completeTurn();
+			ask('Question 2');
+			emit(...answerTurn('Réponse 2'));
+			stream.complete();
+			store.searchCtrl.setValue('brouillon');
+
+			expect(store.recallQuestion('previous')).toBe(true);
+			expect(store.searchCtrl.value).toBe('Question 2');
+			expect(store.recallQuestion('previous')).toBe(true);
+			expect(store.searchCtrl.value).toBe('Bonjour');
+			expect(store.recallQuestion('previous')).toBe(false);
+			expect(store.recallQuestion('next')).toBe(true);
+			expect(store.recallQuestion('next')).toBe(true);
+			expect(store.searchCtrl.value).toBe('brouillon');
+			expect(store.recallQuestion('next')).toBe(false);
+
+			store.recallQuestion('previous');
+			store.send();
+			emit(...answerTurn('Réponse 3'));
+			stream.complete();
+			store.recallQuestion('previous');
+			expect(store.searchCtrl.value).toBe('Question 2');
+		});
+
+		it('n’a rien à rappeler dans une nouvelle conversation', () => {
+			completeTurn();
+			store.recallQuestion('previous');
+
+			store.newChat();
+
+			expect(store.recallQuestion('previous')).toBe(false);
+			expect(store.recallQuestion('next')).toBe(false);
+		});
+
 		it('passe en mode commande sur « / » et en délègue les options', () => {
 			store.setCommandMode('/res');
 			expect(store.commandMode()).toBe(true);

@@ -122,6 +122,12 @@ administration (workspaces, FAQ, sources, alertes, feedback/KPI, comptes, réten
   envoyées (`markSent` à l'envoi, toutes celles traitées au chargement, fichier traduit ajouté par `sync` à la fin de
   la tâche `translation`) ; sans lien pièce jointe ↔ message côté backend, une pièce jointe abandonnée apparaît envoyée
   après rechargement.
+- Raccourcis clavier (F32) : liste unique `KEYBOARD_SHORTCUTS` (`shared/components/keyboard-shortcuts/`), affichée par
+  la page d'aide et le dialogue Ctrl+/ ; tout nouveau raccourci y est ajouté (libellés `shortcuts.*`). ↑ / ↓ dans la
+  saisie : `autocomplete-input` émet `historyKey` (curseur en première / dernière ligne, sans modificateur, suggestions
+  fermées), `ChatStore.recallQuestion` parcourt les questions de la conversation (`QuestionHistory`, brouillon restauré).
+  Globaux dans `ChatComponent.onShortcut` (Ctrl ou ⌘, ignorés si une boîte de dialogue est ouverte) : Maj+Échap,
+  Ctrl+Maj+O, Ctrl+Maj+Retour arrière (`ChatStore.editRequests` → `startEdit` du message via le fil), Ctrl+/.
 
 ## Principes d'ingénierie (sobriété)
 

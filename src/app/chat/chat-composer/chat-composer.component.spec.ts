@@ -68,6 +68,7 @@ describe('ChatComposerComponent', () => {
 		setCommandMode: jest.fn(),
 		addAttachments: jest.fn(),
 		send: jest.fn(),
+		recallQuestion: jest.fn(() => false),
 		stopGeneration: jest.fn()
 	});
 	const el = (): HTMLElement => fixture.nativeElement;
@@ -134,6 +135,19 @@ describe('ChatComposerComponent', () => {
 		jest.runOnlyPendingTimers();
 
 		expect(document.activeElement).toBe(input());
+	});
+
+	it('rappelle une question sur ↑ / ↓ et bloque alors le déplacement du curseur', () => {
+		const up = new KeyboardEvent('keydown', {key: 'ArrowUp', cancelable: true});
+		const down = new KeyboardEvent('keydown', {key: 'ArrowDown', cancelable: true});
+		store.recallQuestion.mockReturnValueOnce(true);
+
+		autocomplete().historyKey.emit({direction: 'previous', event: up});
+		autocomplete().historyKey.emit({direction: 'next', event: down});
+
+		expect(store.recallQuestion.mock.calls).toEqual([['previous'], ['next']]);
+		expect(up.defaultPrevented).toBe(true);
+		expect(down.defaultPrevented).toBe(false);
 	});
 
 	it('envoie la question et relaie les événements de la saisie', () => {

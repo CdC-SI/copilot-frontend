@@ -112,6 +112,14 @@
 		</section>
 	}
 
+	<section class="help-section">
+		<h3 class="help-section-title">
+			<mat-icon svgIcon="keyboard"></mat-icon>
+			<span>{{ "shortcuts.title" | translate }}</span>
+		</h3>
+		<zco-keyboard-shortcuts />
+	</section>
+
 	@if (sourceLanguages.length) {
 		<section class="help-section">
 			<h3 class="help-section-title">

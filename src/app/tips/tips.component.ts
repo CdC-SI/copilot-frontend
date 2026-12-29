@@ -7,6 +7,7 @@ import {SourceLanguage} from '../shared/model/source-language';
 import {LanguageNamePipe} from '../shared/pipes/language-name.pipe';
 import {SourceLanguageService} from '../shared/services/source-language.service';
 import {injectCurrentLang} from '../shared/utils/language-name';
+import {KeyboardShortcutsComponent} from '../shared/components/keyboard-shortcuts/keyboard-shortcuts.component';
 
 /** A help illustration (example image). */
 interface HelpImage {
@@ -36,7 +37,7 @@ interface HelpDocument {
 	templateUrl: './tips.component.html',
 	styleUrls: ['./tips.component.scss'],
 	changeDetection: ChangeDetectionStrategy.Eager,
-	imports: [MatIcon, MatCard, MatCardContent, DatePipe, LanguageNamePipe, TranslatePipe]
+	imports: [MatIcon, MatCard, MatCardContent, DatePipe, LanguageNamePipe, TranslatePipe, KeyboardShortcutsComponent]
 })
 export class TipsComponent implements OnInit {
 	images: HelpImage[] = [

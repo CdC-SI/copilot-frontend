@@ -1,0 +1,47 @@
+@use "@oblique/oblique/styles/scss/core/palette";
+
+.shortcuts {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+}
+
+.shortcut {
+	display: grid;
+	grid-template-columns: minmax(12rem, max-content) 1fr;
+	align-items: center;
+	gap: 16px;
+}
+
+.shortcut-keys {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.shortcut-label {
+	margin: 0;
+}
+
+.shortcut-separator {
+	color: palette.$ob-secondary-600;
+}
+
+kbd {
+	min-width: 1.75em;
+	padding: 2px 6px;
+	border: 1px solid palette.$ob-secondary-300;
+	border-bottom-width: 2px;
+	border-radius: 4px;
+	background-color: palette.$ob-secondary-50;
+	font: inherit;
+	font-size: 0.875rem;
+	text-align: center;
+}
+
+.shortcuts-note {
+	margin: 12px 0 0;
+	color: palette.$ob-secondary-600;
+	font-size: 0.875rem;
+}

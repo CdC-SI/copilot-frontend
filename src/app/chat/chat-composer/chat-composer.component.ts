@@ -7,7 +7,7 @@ import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ObButtonDirective, ObIconButtonDirective} from '@oblique/oblique';
 import {ActionSuggestionsComponent} from '../../shared/components/action-suggestions/action-suggestions.component';
-import {AutocompleteInputComponent} from '../../shared/components/autocomplete-input/autocomplete-input.component';
+import {AutocompleteInputComponent, HistoryDirection} from '../../shared/components/autocomplete-input/autocomplete-input.component';
 import {DynamicFormComponent} from '../../shared/components/dynamic-form/dynamic-form.component';
 import {findNavs} from '../../shared/utils/navs';
 import {AutocompleteType} from '../services';
@@ -72,6 +72,11 @@ export class ChatComposerComponent {
 	/** Pas d'envoi pendant l'ouverture d'un dossier : la question irait dans une autre conversation que le dossier. */
 	protected send(): void {
 		if (!this.dossier.opening()) this.store.send();
+	}
+
+	/** ↑ / ↓ : la flèche ne déplace pas le curseur quand une question est rappelée. */
+	protected recall({direction, event}: {direction: HistoryDirection; event: KeyboardEvent}): void {
+		if (this.store.recallQuestion(direction)) event.preventDefault();
 	}
 
 	/** Dossier épinglé : la puce disparaît, le focus revient à la question (affichée une fois le mode Dossier rendu), page toujours ouverte. */
