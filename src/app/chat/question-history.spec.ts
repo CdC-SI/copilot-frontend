@@ -22,6 +22,13 @@ describe('QuestionHistory', () => {
 		expect(history.navigate('next', questions, 'Mon brouillon')).toBeNull();
 	});
 
+	it('hors parcours, ne rappelle rien si le curseur n’est pas en bout de saisie ; pendant le parcours, continue', () => {
+		expect(history.navigate('previous', questions, 'ligne 1\nligne 2', false)).toBeNull();
+		expect(history.navigate('previous', questions, 'ligne 1\nligne 2')).toBe('Troisième');
+		expect(history.navigate('previous', questions, 'Troisième', false)).toBe('Deuxième');
+		expect(history.navigate('next', questions, 'Deuxième', false)).toBe('Troisième');
+	});
+
 	it('ne fait rien sans question posée', () => {
 		expect(history.navigate('previous', [], 'texte')).toBeNull();
 		expect(history.navigate('next', [], 'texte')).toBeNull();

@@ -175,7 +175,7 @@
   "shortcuts.mac": "Verwenden Sie auf dem Mac ⌘ anstelle von Strg.",
   "shortcuts.send": "Frage senden",
   "shortcuts.newline": "Neue Zeile",
-  "shortcuts.history": "Frühere Fragen durchblättern (im Eingabefeld, Cursor auf der ersten bzw. letzten Zeile)",
+  "shortcuts.history": "Frühere Fragen durchblättern (im Eingabefeld, Cursor am Anfang bzw. Ende des Textes)",
   "shortcuts.escape": "Seitenbereich schliessen, sonst Generierung stoppen",
   "shortcuts.focus": "Cursor ins Eingabefeld setzen",
   "shortcuts.newChat": "Neue Unterhaltung",

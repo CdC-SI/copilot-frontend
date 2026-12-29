@@ -68,8 +68,11 @@ export class AutocompleteInputComponent<T> implements OnInit, ControlValueAccess
 	@Output() readonly inputChange = new EventEmitter<string>();
 	@Output() readonly attachmentsSelected = new EventEmitter<File[]>();
 	@Output() readonly submitMessage = new EventEmitter<void>();
-	/** ↑ sur la première ligne ou ↓ sur la dernière : le parent peut rappeler une question (preventDefault s'il le fait). */
-	@Output() readonly historyKey = new EventEmitter<{direction: HistoryDirection; event: KeyboardEvent}>();
+	/**
+	 * ↑ ou ↓ sans modificateur : le parent peut rappeler une question (preventDefault s'il le fait). `atEdge` : curseur
+	 * en début (↑) ou en fin (↓) de saisie, sinon la flèche déplace normalement le curseur (lignes visuelles comprises).
+	 */
+	@Output() readonly historyKey = new EventEmitter<{direction: HistoryDirection; atEdge: boolean; event: KeyboardEvent}>();
 
 	@ViewChild('itemFilterInput', {static: true}) itemFilterInput: ElementRef;
 	@ViewChild('autosize') autosize: CdkTextareaAutosize;
@@ -161,7 +164,9 @@ export class AutocompleteInputComponent<T> implements OnInit, ControlValueAccess
 		}
 		const direction = this.historyDirection(event);
 		if (!direction) return;
-		this.historyKey.emit({direction, event});
+		const {value, selectionStart, selectionEnd} = this.itemFilterInput.nativeElement as HTMLTextAreaElement;
+		const atEdge = direction === 'previous' ? selectionEnd === 0 : selectionStart === value.length;
+		this.historyKey.emit({direction, atEdge, event});
 		if (event.defaultPrevented) {
 			// Le déclencheur a pu préparer l'ouverture de la liste : elle ne doit pas surgir sur la question rappelée.
 			this.trigger?.closePanel();
@@ -178,11 +183,9 @@ export class AutocompleteInputComponent<T> implements OnInit, ControlValueAccess
 	}
 
 	private historyDirection(event: KeyboardEvent): HistoryDirection | null {
-		if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || this.trigger?.panelOpen) return null;
-		const textarea: HTMLTextAreaElement = this.itemFilterInput.nativeElement;
-		const {value, selectionStart, selectionEnd} = textarea;
-		if (event.key === 'ArrowUp' && !value.slice(0, selectionStart).includes('\n')) return 'previous';
-		if (event.key === 'ArrowDown' && !value.slice(selectionEnd).includes('\n')) return 'next';
-		return null;
+		// Composition IME : les flèches parcourent les candidats de la méthode de saisie.
+		if (event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || this.trigger?.panelOpen) return null;
+		if (event.key === 'ArrowUp') return 'previous';
+		return event.key === 'ArrowDown' ? 'next' : null;
 	}
 }

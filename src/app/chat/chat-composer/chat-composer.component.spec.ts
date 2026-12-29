@@ -142,10 +142,13 @@ describe('ChatComposerComponent', () => {
 		const down = new KeyboardEvent('keydown', {key: 'ArrowDown', cancelable: true});
 		store.recallQuestion.mockReturnValueOnce(true);
 
-		autocomplete().historyKey.emit({direction: 'previous', event: up});
-		autocomplete().historyKey.emit({direction: 'next', event: down});
+		autocomplete().historyKey.emit({direction: 'previous', atEdge: true, event: up});
+		autocomplete().historyKey.emit({direction: 'next', atEdge: false, event: down});
 
-		expect(store.recallQuestion.mock.calls).toEqual([['previous'], ['next']]);
+		expect(store.recallQuestion.mock.calls).toEqual([
+			['previous', true],
+			['next', false]
+		]);
 		expect(up.defaultPrevented).toBe(true);
 		expect(down.defaultPrevented).toBe(false);
 	});
@@ -196,6 +199,19 @@ describe('ChatComposerComponent', () => {
 		store.isRegistered.set(false);
 		fixture.detectChanges();
 		expect(child(ActionSuggestionsStubComponent)).toBeUndefined();
+	});
+
+	it('donne le focus au premier champ du formulaire dynamique qui remplace la saisie', () => {
+		jest.runOnlyPendingTimers();
+		store.activeForm.set({def: {}, group: new FormGroup({})});
+		fixture.detectChanges();
+		const field = fixture.nativeElement.querySelector('zco-dynamic-form').appendChild(document.createElement('input'));
+		(document.activeElement as HTMLElement).blur();
+
+		store.focusRequests.next();
+		jest.runOnlyPendingTimers();
+
+		expect(document.activeElement).toBe(field);
 	});
 
 	it('un formulaire dynamique remplace la saisie et les suggestions, pièces jointes conservées', () => {

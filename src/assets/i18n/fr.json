@@ -175,7 +175,7 @@
   "shortcuts.mac": "Sur Mac, utilisez ⌘ à la place de Ctrl.",
   "shortcuts.send": "Envoyer la question",
   "shortcuts.newline": "Aller à la ligne",
-  "shortcuts.history": "Parcourir vos questions précédentes (dans la saisie, curseur sur la première ou la dernière ligne)",
+  "shortcuts.history": "Parcourir vos questions précédentes (dans la saisie, curseur au début ou à la fin du texte)",
   "shortcuts.escape": "Fermer le panneau latéral, sinon arrêter la génération",
   "shortcuts.focus": "Placer le curseur dans la saisie",
   "shortcuts.newChat": "Nouvelle conversation",

@@ -35,14 +35,14 @@ class HostComponent {
 	readonly inputs: string[] = [];
 	readonly attachments: File[][] = [];
 	submits = 0;
-	readonly history: HistoryDirection[] = [];
+	readonly history: string[] = [];
 	recall: string | null = null;
 	optionService = jest.fn<Observable<Suggestion[]>, [string]>(() => of([]));
 	readonly inputLabel = (value: Suggestion): string => `#${value.id}`;
 	readonly optionLabel = (value: Suggestion): string => value?.label;
 
-	onHistory({direction, event}: {direction: HistoryDirection; event: KeyboardEvent}): void {
-		this.history.push(direction);
+	onHistory({direction, atEdge, event}: {direction: HistoryDirection; atEdge: boolean; event: KeyboardEvent}): void {
+		this.history.push(atEdge ? direction : `${direction} (milieu)`);
 		if (this.recall === null) return;
 		event.preventDefault();
 		this.question.setValue(this.recall);
@@ -181,16 +181,23 @@ describe('AutocompleteInputComponent', () => {
 		};
 		const caret = (position: number): void => textarea().setSelectionRange(position, position);
 
-		it('émet ↑ sur la première ligne et ↓ sur la dernière seulement', () => {
+		it('signale si le curseur est en début (↑) ou en fin (↓) de saisie', () => {
 			type('ligne 1\nligne 2');
 			caret(3);
+			press('ArrowUp');
 			press('ArrowDown');
+			caret(0);
 			press('ArrowUp');
-			caret(10);
-			press('ArrowUp');
+			caret(15);
 			press('ArrowDown');
 
-			expect(host.history).toEqual(['previous', 'next']);
+			expect(host.history).toEqual(['previous (milieu)', 'next (milieu)', 'previous', 'next']);
+		});
+
+		it('ignore les flèches pendant une composition IME', () => {
+			press('ArrowUp', {isComposing: true});
+
+			expect(host.history).toEqual([]);
 		});
 
 		it('ignore les flèches avec modificateur ou quand les suggestions sont ouvertes', () => {

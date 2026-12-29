@@ -133,13 +133,13 @@ export class ChatStore {
 	}
 
 	/** ↑ / ↓ dans la saisie : rappelle les questions de la conversation (F32) ; `false` si rien ne change. */
-	recallQuestion(direction: HistoryDirection): boolean {
+	recallQuestion(direction: HistoryDirection, atEdge = true): boolean {
 		const questions = this.messages()
 			.filter(message => message.source === ChatMessageSource.USER && !!message.message)
 			.map(message => message.message)
 			.reverse();
 		const current: unknown = this.searchCtrl.value;
-		const text = this.history.navigate(direction, questions, typeof current === 'string' ? current : '');
+		const text = this.history.navigate(direction, questions, typeof current === 'string' ? current : '', atEdge);
 		if (text === null) return false;
 		this.searchCtrl.setValue(text);
 		return true;

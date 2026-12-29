@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, viewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, viewChild} from '@angular/core';
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormsModule, ReactiveFormsModule} from '@angular/forms';
 import {MatIconButton} from '@angular/material/button';
@@ -52,6 +52,7 @@ export class ChatComposerComponent {
 	});
 	private readonly question = toSignal(this.store.searchCtrl.valueChanges, {initialValue: this.store.searchCtrl.value});
 	private readonly input = viewChild(AutocompleteInputComponent);
+	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 	private readonly injector = inject(Injector);
 	private readonly destroyRef = inject(DestroyRef);
 	private wasGenerating = false;
@@ -75,8 +76,8 @@ export class ChatComposerComponent {
 	}
 
 	/** ↑ / ↓ : la flèche ne déplace pas le curseur quand une question est rappelée. */
-	protected recall({direction, event}: {direction: HistoryDirection; event: KeyboardEvent}): void {
-		if (this.store.recallQuestion(direction)) event.preventDefault();
+	protected recall({direction, atEdge, event}: {direction: HistoryDirection; atEdge: boolean; event: KeyboardEvent}): void {
+		if (this.store.recallQuestion(direction, atEdge)) event.preventDefault();
 	}
 
 	/** Dossier épinglé : la puce disparaît, le focus revient à la question (affichée une fois le mode Dossier rendu), page toujours ouverte. */
@@ -86,12 +87,17 @@ export class ChatComposerComponent {
 		});
 	}
 
-	/** Donne le focus à la saisie, sauf si l'utilisateur est en train d'écrire dans un autre champ. */
+	/**
+	 * Donne le focus à la saisie (au premier champ du formulaire qui la remplace), sauf si l'utilisateur est en train
+	 * d'écrire dans un autre champ.
+	 */
 	private focusInput(): void {
 		setTimeout(() => {
 			const active = document.activeElement;
 			if (active instanceof HTMLElement && active.matches('input, textarea, select, [contenteditable="true"]')) return;
-			this.input()?.focus();
+			const input = this.input();
+			if (input) input.focus();
+			else this.host.nativeElement.querySelector<HTMLElement>('zco-dynamic-form :is(input, textarea, select)')?.focus();
 		});
 	}
 }

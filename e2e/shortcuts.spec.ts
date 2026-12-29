@@ -14,6 +14,9 @@ test.describe('Raccourcis clavier', () => {
 		await expect(chat.answers.last()).toContainText('Seconde réponse.');
 
 		await chat.composer.fill('brouillon');
+		// Curseur en fin de brouillon : ↑ le ramène d'abord au début, puis rappelle la question.
+		await chat.composer.press('ArrowUp');
+		await expect(chat.composer).toHaveValue('brouillon');
 		await chat.composer.press('ArrowUp');
 		await expect(chat.composer).toHaveValue('Et pour l’AI ?');
 		await chat.composer.press('ArrowUp');

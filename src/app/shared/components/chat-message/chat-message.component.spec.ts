@@ -39,6 +39,16 @@ describe('ChatMessageComponent (modification de la question)', () => {
 		expect(component.editWidth).toBe(320);
 	});
 
+	it('garde la saisie en cours si la modification est redemandée', () => {
+		component.startEdit();
+		component.editedQuestion = 'Question retouchée';
+
+		component.startEdit();
+
+		expect(component.editing).toBe(true);
+		expect(component.editedQuestion).toBe('Question retouchée');
+	});
+
 	it('impose une largeur minimale pour une question courte', () => {
 		component = createComponent(40);
 		component.message = {clientId: 'c1', message: 'Oui', source: ChatMessageSource.USER, timestamp: new Date()};
