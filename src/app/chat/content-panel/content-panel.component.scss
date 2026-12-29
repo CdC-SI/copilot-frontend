@@ -96,9 +96,10 @@
 	color: inherit;
 	font: inherit;
 	text-align: left;
+	text-decoration: none;
 	cursor: pointer;
 
-	&:hover:not(:disabled) {
+	&:hover:not(:disabled, .content-static) {
 		background-color: palette.$ob-secondary-50;
 	}
 
@@ -107,9 +108,30 @@
 		outline-offset: -2px;
 	}
 
-	&:disabled {
+	&:disabled,
+	&.content-static {
 		cursor: default;
 	}
+}
+
+.content-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+
+	.content-item {
+		flex: 1;
+		min-width: 0;
+	}
+}
+
+.content-timeout {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	margin: 0 0 6px;
+	font-size: 0.875rem;
 }
 
 .content-icon {

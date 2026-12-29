@@ -43,7 +43,7 @@
 							<zco-source-viewer-panel
 								id="source-viewer-panel"
 								class="dossier-viewer"
-								[canGoBack]="content.listOpen()"
+								[canGoBack]="content.canGoBack()"
 								(back)="content.back()"
 							></zco-source-viewer-panel>
 						}
@@ -51,7 +51,7 @@
 							<zco-artifacts-panel
 								id="artifacts-panel"
 								class="dossier-viewer"
-								[canGoBack]="content.listOpen()"
+								[canGoBack]="content.canGoBack()"
 								(back)="content.back()"
 								(asked)="askZia($event)"
 							></zco-artifacts-panel>

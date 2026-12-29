@@ -92,12 +92,13 @@ export class ArtifactsStore {
 		if (id) this.fetch(id, true);
 	}
 
-	close(): void {
+	/** @param restoreFocus `false` : la page place elle-même le focus (retour à une liste, par exemple). */
+	close(restoreFocus = true): void {
 		if (!this.isOpen()) return;
 		this.reset();
 		const element = this.returnFocus;
 		this.returnFocus = undefined;
-		if (element?.isConnected) setTimeout(() => element.focus());
+		if (restoreFocus && element?.isConnected) setTimeout(() => element.focus());
 	}
 
 	startEdit(): void {

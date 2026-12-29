@@ -5,7 +5,7 @@ import {AttachmentDTO, AttachmentStatus, AttachmentUploadResponse} from '../shar
 import {ConversationService} from '../shared/services/conversation.service';
 import {NotificationMock, notificationMock, provideNotificationMock} from '../../testing/angular';
 import {aChatTitle} from '../../testing/fixtures';
-import {ChatAttachmentsStore} from './chat-attachments.store';
+import {ATTACHMENT_SYNC_RETRY_MS, ChatAttachmentsStore} from './chat-attachments.store';
 
 // Interrogation du statut des pièces jointes (voir chat-attachments.store.ts) : phase rapide (2s pendant 10s)
 // puis intervalle plus espacé (5s), jusqu'à MAX_ATTEMPTS tentatives.
@@ -270,6 +270,53 @@ describe('ChatAttachmentsStore', () => {
 			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
 			store.sync('c2');
 			expect(store.attachments()).toEqual([]);
+		});
+
+		it('relit à nouveau après un échec, un nombre limité de fois', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+			store.load('c1', []);
+
+			store.sync('c1');
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(2);
+
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PROCESSED', [dto(1, 'a_de.pdf', 'PROCESSED')])));
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(sent()).toEqual([1]);
+
+			conversationService.getConversationAttachmentsStatus.mockClear();
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+			store.sync('c1');
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS * 10);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(6);
+		});
+
+		it('attend la fin d’un envoi en cours pour ne pas importer deux fois la pièce jointe envoyée', () => {
+			store.load('c1', []);
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+
+			store.sync('c1');
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+
+			upload.next(uploaded(response('c1', 'PROCESSED', [dto(7, 'a.pdf', 'PROCESSED')])));
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(
+				of(response('c1', 'PROCESSED', [dto(7, 'a.pdf', 'PROCESSED'), dto(8, 'a_de.pdf', 'PROCESSED')]))
+			);
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+
+			expect(store.attachments().map(attachment => attachment.id)).toEqual([7, 8]);
+		});
+
+		it('abandonne la relecture prévue au changement de conversation', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+			store.load('c1', []);
+			store.sync('c1');
+
+			store.reset();
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS * 10);
+
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(1);
 		});
 	});
 

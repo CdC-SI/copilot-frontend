@@ -21,11 +21,13 @@ export const TASKS_POLL_TTL_MS = 10 * 60_000;
 
 /**
  * « Mes tâches » (F8) : bouton de l'en-tête. Les tâches terminées pas encore vues (pastille) sont lues une fois au
- * démarrage. Après le lancement d'une tâche (`TaskService.launched()`, relance depuis le panneau), la liste est
+ * démarrage ; si des tâches sont en attente ou en cours (page rechargée pendant une traduction), leur suivi reprend comme
+ * après un lancement. Après le lancement d'une tâche (`TaskService.launched()`, relance depuis le panneau), la liste est
  * interrogée jusqu'à ce qu'aucune tâche ne soit en attente ou en cours, ou au plus `TASKS_POLL_TTL_MS` après le dernier
  * lancement. Les tâches qui se terminent pendant ce suivi sont notifiées ; le panneau liste les tâches (bouton « Actualiser »), permet d'annuler ou de relancer, de télécharger
  * le fichier d'une traduction (F7), et marque vues les tâches terminées (rafraîchi, tant qu'il est ouvert, quand une
- * tâche se termine).
+ * tâche se termine). Toute tâche vue se terminer pour la première fois est signalée (`TaskService.finished`), sans
+ * notification si elle l'est par le panneau.
  */
 @Component({
 	selector: 'zco-task-inbox',
@@ -75,6 +77,10 @@ export class TaskInboxComponent {
 				takeUntilDestroyed()
 			)
 			.subscribe(({tasks}) => tasks && this.onUnseen(this.finishedUnseen(tasks), true));
+		// Après l'abonnement aux lancements, qu'il déclenche.
+		this.fetchAll()
+			.pipe(takeUntilDestroyed())
+			.subscribe(({tasks}) => tasks?.some(task => this.canCancel(task)) && this.taskService.launched());
 	}
 
 	open(): void {
@@ -192,6 +198,7 @@ export class TaskInboxComponent {
 	/** Marque vues les tâches terminées de la liste : plus aucune non vue (y compris celles vues depuis un autre onglet). */
 	private acknowledge(tasks: BackgroundTask[]): void {
 		for (const task of this.finishedUnseen(tasks)) {
+			if (!this.known.has(this.key(task))) this.taskService.finished(task);
 			this.known.add(this.key(task));
 			this.taskService.markSeen(task.id).subscribe({error: () => undefined});
 		}

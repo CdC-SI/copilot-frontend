@@ -117,6 +117,20 @@ describe('SourceViewerStore', () => {
 		expect(document.activeElement).toBe(opener);
 	});
 
+	it('ne rend pas le focus quand la page le place elle-même', () => {
+		const opener = document.createElement('button');
+		document.body.append(opener);
+		opener.focus();
+		store.open(first, [first, third]);
+		opener.blur();
+
+		store.close(false);
+		jest.runAllTimers();
+
+		expect(store.isOpen()).toBe(false);
+		expect(document.activeElement).not.toBe(opener);
+	});
+
 	it('ne rend pas le focus à un déclencheur retiré du document, et ignore une double fermeture', () => {
 		const opener = document.createElement('button');
 		document.body.append(opener);

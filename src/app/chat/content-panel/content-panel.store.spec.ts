@@ -11,7 +11,7 @@ import {ContentPanelStore} from './content-panel.store';
 describe('ContentPanelStore', () => {
 	let store: ContentPanelStore;
 	let viewer: SourceViewerStore;
-	let artifacts: {artifacts: WritableSignal<unknown[]>; isOpen: WritableSignal<boolean>; close: jest.Mock};
+	let artifacts: {artifacts: WritableSignal<unknown[]>; isOpen: WritableSignal<boolean>; draft: WritableSignal<unknown>; close: jest.Mock};
 	let sent: WritableSignal<unknown[]>;
 	let focusRequests: Subject<void>;
 
@@ -19,7 +19,7 @@ describe('ContentPanelStore', () => {
 
 	beforeEach(() => {
 		jest.useFakeTimers();
-		artifacts = {artifacts: signal([]), isOpen: signal(false), close: jest.fn(() => artifacts.isOpen.set(false))};
+		artifacts = {artifacts: signal([]), isOpen: signal(false), draft: signal(null), close: jest.fn(() => artifacts.isOpen.set(false))};
 		sent = signal([]);
 		focusRequests = new Subject<void>();
 		TestBed.configureTestingModule({
@@ -99,6 +99,48 @@ describe('ContentPanelStore', () => {
 
 		expect(artifacts.close).toHaveBeenCalled();
 		expect(store.view()).toBe('list');
+	});
+
+	it('« Retour » et fermeture gardent le document en cours d’édition sous la source lue', () => {
+		artifacts.isOpen.set(true);
+		artifacts.draft.set({title: 'Brouillon'});
+		viewer.open(source);
+		TestBed.tick();
+
+		store.back();
+		TestBed.tick();
+		expect(artifacts.close).not.toHaveBeenCalled();
+		expect(store.view()).toBe('artifacts');
+
+		viewer.open(source);
+		TestBed.tick();
+		store.close();
+		TestBed.tick();
+		expect(artifacts.close).not.toHaveBeenCalled();
+		expect(store.view()).toBe('artifacts');
+	});
+
+	it('propose « Retour » pour un élément ouvert depuis le fil, pas pour un fichier du dossier', () => {
+		expect(store.canGoBack()).toBe(false);
+		viewer.open(source, [source], 'answer-1');
+		expect(store.canGoBack()).toBe(true);
+		viewer.close();
+		viewer.open(source);
+		expect(store.canGoBack()).toBe(false);
+		viewer.close();
+		artifacts.isOpen.set(true);
+		expect(store.canGoBack()).toBe(true);
+	});
+
+	it('« Retour » depuis un élément ouvert depuis le fil : le titre de la liste reprend le focus', () => {
+		store.opened('source:0', ['source:0']);
+		viewer.open(source, [source], 'answer-1');
+		TestBed.tick();
+
+		store.back();
+		TestBed.tick();
+		expect(store.view()).toBe('list');
+		expect(store.lastKey()).toBeNull();
 	});
 
 	it('ignore « Retour » sans élément lu', () => {

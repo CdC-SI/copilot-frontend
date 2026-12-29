@@ -1,16 +1,19 @@
 import {CdkTrapFocus} from '@angular/cdk/a11y';
-import {DatePipe, DecimalPipe} from '@angular/common';
+import {DatePipe, DecimalPipe, NgTemplateOutlet} from '@angular/common';
 import {ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input} from '@angular/core';
-import {MatIconButton} from '@angular/material/button';
+import {MatButton, MatIconButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
+import {ObNotificationService} from '@oblique/oblique';
 import {SourceViewerStore} from '../../shared/components/source-viewer/source-viewer.store';
 import {Artifact, PRESENTATION} from '../../shared/model/artifact';
 import {Attachment, MessageSource} from '../../shared/model/chat-history';
 import {ChatMessageSource} from '../../shared/model/chat-message';
 import {ConversationService} from '../../shared/services/conversation.service';
+import {UploadService} from '../../shared/services/upload.service';
 import {sortSourcesByCitation} from '../../shared/utils/citations';
+import {openOrDownloadBlob} from '../../shared/utils/file-download.utils';
 import {uploadErrorKey} from '../../shared/utils/upload-error.utils';
 import {ArtifactsStore} from '../artifacts/artifacts.store';
 import {ChatAttachmentsStore} from '../chat-attachments.store';
@@ -18,7 +21,7 @@ import {ChatStore} from '../chat.store';
 import {FileKind, fileKind} from '../chat-composer/chat-attachments/chat-attachments.component';
 import {ContentPanelStore} from './content-panel.store';
 
-/** Sources listées : celles d'une réponse, avec la question posée pour les situer. */
+/** Sources listées : celles d'une réponse (citées d'abord), avec la question posée pour les situer. */
 interface AnswerSources {
 	owner: string;
 	question?: string;
@@ -28,14 +31,15 @@ interface AnswerSources {
 /**
  * Liste du panneau « Contenu » (F31) : documents produits par ZIA, pièces jointes envoyées et sources d'une réponse
  * (celle dont une source a été ouverte en dernier, sinon la dernière réponse sourcée). Chaque élément s'ouvre dans le
- * panneau, avec retour à cette liste. En surcouche (`overlay`), le focus reste dans le panneau.
+ * panneau, avec retour à cette liste ; une source que le panneau ne sait pas résoudre garde son lien ou son
+ * téléchargement. En surcouche (`overlay`), le focus reste dans le panneau.
  */
 @Component({
 	selector: 'zco-content-panel',
 	templateUrl: './content-panel.component.html',
 	styleUrl: './content-panel.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [DatePipe, DecimalPipe, MatIconButton, MatIcon, MatTooltip, TranslatePipe],
+	imports: [DatePipe, DecimalPipe, NgTemplateOutlet, MatButton, MatIconButton, MatIcon, MatTooltip, TranslatePipe],
 	hostDirectives: [CdkTrapFocus],
 	host: {
 		role: 'complementary',
@@ -50,7 +54,7 @@ export class ContentPanelComponent {
 	protected readonly answer = computed<AnswerSources | null>(() => {
 		const messages = this.chat.messages();
 		const id = this.store.answerId();
-		const withSources = (index: number) => messages[index]?.source !== ChatMessageSource.USER && openable(messages[index]?.sources).length > 0;
+		const withSources = (index: number) => messages[index]?.source !== ChatMessageSource.USER && !!messages[index]?.sources?.length;
 		let index = id ? messages.findIndex(message => message.clientId === id) : -1;
 		if (!withSources(index)) {
 			index = messages.length - 1;
@@ -61,15 +65,19 @@ export class ContentPanelComponent {
 		return {
 			owner: messages[index].clientId,
 			question: previous?.source === ChatMessageSource.USER ? previous.message : undefined,
-			sources: openable(messages[index].sources)
+			sources: sortSourcesByCitation(messages[index].sources ?? [])
 		};
 	});
 	protected readonly empty = computed(() => !this.documents().length && !this.attachments().length && !this.answer());
+	/** Pièces jointes encore en traitement après la dernière vérification : rafraîchissement manuel proposé. */
+	protected readonly timedOut = computed(() => this.chat.attachmentsPollingTimedOut() && this.attachments().some(item => item.status === 'PENDING'));
+	protected readonly chat = inject(ChatStore);
 	private readonly artifacts = inject(ArtifactsStore);
 	private readonly attachmentsStore = inject(ChatAttachmentsStore);
 	private readonly viewer = inject(SourceViewerStore);
-	private readonly chat = inject(ChatStore);
 	private readonly conversationService = inject(ConversationService);
+	private readonly uploadService = inject(UploadService);
+	private readonly notif = inject(ObNotificationService);
 	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
 	constructor() {
@@ -102,6 +110,10 @@ export class ContentPanelComponent {
 		return attachment.errorCode ? uploadErrorKey(attachment.errorCode) : 'attachment.failed';
 	}
 
+	protected opensInViewer(source: MessageSource): boolean {
+		return SourceViewerStore.canOpen(source);
+	}
+
 	protected sourceTitle(source: MessageSource): string {
 		return source.title || source.link?.split('/').pop() || source.link;
 	}
@@ -127,15 +139,20 @@ export class ContentPanelComponent {
 	}
 
 	protected openSource(answer: AnswerSources, source: MessageSource, index: number): void {
-		this.store.opened(
-			`source:${index}`,
-			answer.sources.map((_, i) => `source:${i}`)
+		const keys = answer.sources.flatMap((item, i) => (SourceViewerStore.canOpen(item) ? [`source:${i}`] : []));
+		this.store.opened(`source:${index}`, keys);
+		this.viewer.open(
+			source,
+			answer.sources.filter(item => SourceViewerStore.canOpen(item)),
+			answer.owner
 		);
-		this.viewer.open(source, answer.sources, answer.owner);
 	}
-}
 
-/** Sources ouvrables dans le panneau, citées d'abord. */
-function openable(sources: MessageSource[] | undefined): MessageSource[] {
-	return sortSourcesByCitation(sources ?? []).filter(source => SourceViewerStore.canOpen(source));
+	/** Fichier source que le panneau ne sait pas résoudre : téléchargé, comme dans la liste des sources de la réponse. */
+	protected downloadSource(source: MessageSource): void {
+		this.uploadService.downloadSourceDocument(source.link).subscribe({
+			next: blob => openOrDownloadBlob(blob, source.link.split('/').pop() ?? source.link),
+			error: () => this.notif.error('sourceList.download.error')
+		});
+	}
 }

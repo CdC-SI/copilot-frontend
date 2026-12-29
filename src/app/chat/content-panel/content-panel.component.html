@@ -51,7 +51,7 @@
 				@for (attachment of attachments(); track attachment.id) {
 					@let type = kind(attachment);
 					@let failed = attachment.status === "FAILED";
-					<li>
+					<li class="content-row">
 						<button
 							type="button"
 							class="content-item"
@@ -79,9 +79,27 @@
 								}
 							</span>
 						</button>
+						@if (attachment.status !== "PENDING") {
+							<button
+								mat-icon-button
+								type="button"
+								class="content-remove"
+								[matTooltip]="'attachment.remove' | translate"
+								[attr.aria-label]="('attachment.remove' | translate) + ' ' + attachment.fileName"
+								(click)="chat.removeAttachment(attachment.id!)"
+							>
+								<mat-icon svgIcon="delete" />
+							</button>
+						}
 					</li>
 				}
 			</ul>
+			@if (timedOut()) {
+				<p class="content-timeout" role="status">
+					<span>{{ "attachment.process.timeout" | translate }}</span>
+					<button type="button" mat-button (click)="chat.refreshAttachmentsStatus()">{{ "attachment.refresh" | translate }}</button>
+				</p>
+			}
 		</section>
 	}
 
@@ -97,26 +115,23 @@
 			<ul class="content-items">
 				@for (source of answer.sources; track $index) {
 					<li>
-						<button type="button" class="content-item" [attr.data-key]="'source:' + $index" (click)="openSource(answer, source, $index)">
-							@if (source.citation) {
-								<span class="content-citation" aria-hidden="true">{{ source.citation }}</span>
-							} @else {
-								<span class="content-icon kind-source" aria-hidden="true">
-									<mat-icon [svgIcon]="source.type === 'URL' ? 'link_external' : 'file_text'" />
-								</span>
-							}
-							<span class="content-text">
-								<span class="content-name">
-									@if (source.citation) {
-										<span class="cdk-visually-hidden">{{ "sourceList.citation" | translate: { n: source.citation } }}</span>
-									}
-									{{ sourceTitle(source) }}
-								</span>
-								@if (source.pageNumber) {
-									<span class="content-meta">{{ "sourceList.meta.page" | translate }} {{ source.pageNumber }}</span>
-								}
+						@if (opensInViewer(source)) {
+							<button type="button" class="content-item" [attr.data-key]="'source:' + $index" (click)="openSource(answer, source, $index)">
+								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
+							</button>
+						} @else if (source.type === "FILE" && source.link) {
+							<button type="button" class="content-item" [attr.data-key]="'source:' + $index" (click)="downloadSource(source)">
+								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
+							</button>
+						} @else if (source.link) {
+							<a class="content-item" [attr.data-key]="'source:' + $index" [href]="source.link" target="_blank" rel="noopener noreferrer">
+								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
+							</a>
+						} @else {
+							<span class="content-item content-static">
+								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
 							</span>
-						</button>
+						}
 					</li>
 				}
 			</ul>
@@ -127,3 +142,24 @@
 		<p class="content-empty">{{ "contentPanel.empty" | translate }}</p>
 	}
 </div>
+
+<ng-template #sourceRow let-source>
+	@if (source.citation) {
+		<span class="content-citation" aria-hidden="true">{{ source.citation }}</span>
+	} @else {
+		<span class="content-icon kind-source" aria-hidden="true">
+			<mat-icon [svgIcon]="source.type === 'URL' ? 'link_external' : 'file_text'" />
+		</span>
+	}
+	<span class="content-text">
+		<span class="content-name">
+			@if (source.citation) {
+				<span class="cdk-visually-hidden">{{ "sourceList.citation" | translate: { n: source.citation } }}</span>
+			}
+			{{ sourceTitle(source) }}
+		</span>
+		@if (source.pageNumber) {
+			<span class="content-meta">{{ "sourceList.meta.page" | translate }} {{ source.pageNumber }}</span>
+		}
+	</span>
+</ng-template>

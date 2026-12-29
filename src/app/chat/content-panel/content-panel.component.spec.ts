@@ -2,13 +2,16 @@ import {Component, WritableSignal, input, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatIcon} from '@angular/material/icon';
 import {provideTranslateService} from '@ngx-translate/core';
-import {Subject, of} from 'rxjs';
+import {ObNotificationService} from '@oblique/oblique';
+import {Subject, of, throwError} from 'rxjs';
 import {aSource} from '../../../testing/stream-events';
 import {SourceViewerStore} from '../../shared/components/source-viewer/source-viewer.store';
 import {Artifact} from '../../shared/model/artifact';
 import {Attachment, MessageSource} from '../../shared/model/chat-history';
 import {ChatMessage, ChatMessageSource} from '../../shared/model/chat-message';
 import {ConversationService} from '../../shared/services/conversation.service';
+import {UploadService} from '../../shared/services/upload.service';
+import * as fileDownload from '../../shared/utils/file-download.utils';
 import {ArtifactsStore} from '../artifacts/artifacts.store';
 import {ChatAttachmentsStore} from '../chat-attachments.store';
 import {ChatStore} from '../chat.store';
@@ -55,6 +58,16 @@ describe('ContentPanelComponent', () => {
 	let sent: WritableSignal<Attachment[]>;
 	let messages: WritableSignal<ChatMessage[]>;
 	let conversationService: {downloadAttachment: jest.Mock};
+	let uploadService: {downloadSourceDocument: jest.Mock};
+	let notif: {error: jest.Mock};
+	let chat: {
+		messages: WritableSignal<ChatMessage[]>;
+		currentConversation: WritableSignal<{conversationId: string}>;
+		focusRequests: Subject<void>;
+		attachmentsPollingTimedOut: WritableSignal<boolean>;
+		removeAttachment: jest.Mock;
+		refreshAttachmentsStatus: jest.Mock;
+	};
 	const element = (): HTMLElement => fixture.nativeElement;
 	const query = <T extends Element = HTMLElement>(selector: string): T | null => element().querySelector<T>(selector);
 	const items = (group: string): HTMLButtonElement[] => Array.from(element().querySelectorAll<HTMLButtonElement>(`.content-${group} .content-item`));
@@ -77,6 +90,16 @@ describe('ContentPanelComponent', () => {
 		sent = signal([]);
 		messages = signal([]);
 		conversationService = {downloadAttachment: jest.fn(() => of(new Blob(['%PDF'])))};
+		uploadService = {downloadSourceDocument: jest.fn(() => of(new Blob(['%PDF'])))};
+		notif = {error: jest.fn()};
+		chat = {
+			messages,
+			currentConversation: signal({conversationId: 'c1'}),
+			focusRequests: new Subject<void>(),
+			attachmentsPollingTimedOut: signal(false),
+			removeAttachment: jest.fn(),
+			refreshAttachmentsStatus: jest.fn()
+		};
 		TestBed.configureTestingModule({
 			imports: [ContentPanelComponent],
 			providers: [
@@ -85,8 +108,10 @@ describe('ContentPanelComponent', () => {
 				SourceViewerStore,
 				{provide: ArtifactsStore, useValue: artifacts},
 				{provide: ChatAttachmentsStore, useValue: {sent}},
-				{provide: ChatStore, useValue: {messages, currentConversation: signal({conversationId: 'c1'}), focusRequests: new Subject<void>()}},
-				{provide: ConversationService, useValue: conversationService}
+				{provide: ChatStore, useValue: chat},
+				{provide: ConversationService, useValue: conversationService},
+				{provide: UploadService, useValue: uploadService},
+				{provide: ObNotificationService, useValue: notif}
 			]
 		});
 		TestBed.overrideComponent(ContentPanelComponent, {remove: {imports: [MatIcon]}, add: {imports: [MatIconStubComponent]}});
@@ -148,6 +173,30 @@ describe('ContentPanelComponent', () => {
 		expect(conversationService.downloadAttachment).toHaveBeenCalledWith('c1', 1);
 	});
 
+	it('retire une pièce jointe envoyée, sauf pendant son traitement', async () => {
+		sent.set([anAttachment(), anAttachment({id: 3, fileName: 'a_de.pdf', status: 'PENDING'})]);
+		fixture = TestBed.createComponent(ContentPanelComponent);
+		await render();
+
+		const remove = element().querySelectorAll<HTMLButtonElement>('.content-remove');
+		expect(remove).toHaveLength(1);
+		remove[0].click();
+		expect(chat.removeAttachment).toHaveBeenCalledWith(1);
+	});
+
+	it('propose de vérifier à nouveau les pièces jointes encore en traitement après le délai de suivi', async () => {
+		sent.set([anAttachment({status: 'PENDING'})]);
+		fixture = TestBed.createComponent(ContentPanelComponent);
+		await render();
+		expect(query('.content-timeout')).toBeNull();
+
+		chat.attachmentsPollingTimedOut.set(true);
+		await render();
+		expect(query('.content-timeout')?.textContent).toContain('attachment.process.timeout');
+		query<HTMLButtonElement>('.content-timeout button')?.click();
+		expect(chat.refreshAttachmentsStatus).toHaveBeenCalled();
+	});
+
 	it('liste les sources de la dernière réponse sourcée, avec la question posée', async () => {
 		messages.set([
 			message('q1', ChatMessageSource.USER, 'Âge de la retraite ?'),
@@ -160,16 +209,45 @@ describe('ContentPanelComponent', () => {
 
 		expect(query('.content-question')?.textContent).toContain('contentPanel.sources.question');
 		const list = items('sources');
-		expect(list).toHaveLength(2);
+		expect(list).toHaveLength(3);
 		expect(list[0].querySelector('.content-citation')?.textContent).toBe('1');
 		expect(list[0].textContent).toContain('Directive AVS');
 		expect(list[0].textContent).toContain('sourceList.meta.page');
-		expect(list[1].textContent).toContain('guide.pdf');
+		expect(list[1].querySelector('.content-citation')?.textContent).toBe('3');
+		expect(list[2].textContent).toContain('guide.pdf');
 
-		list[1].click();
+		list[2].click();
 		expect(viewer.target()).toEqual({kind: 'source', source: uncited});
+		expect(viewer.position()).toEqual({current: 2, total: 2});
 		expect(viewer.owner()).toBe('r1');
-		expect(content.lastKey()).toBe('source:1');
+		expect(content.lastKey()).toBe('source:2');
+	});
+
+	it('garde le lien ou le téléchargement des sources que le panneau ne sait pas ouvrir', async () => {
+		const open = jest.spyOn(fileDownload, 'openOrDownloadBlob').mockImplementation(() => undefined);
+		const file = aSource({documentId: undefined, citation: 1, link: 'docs/directive.pdf'});
+		const web = aSource({documentId: undefined, citation: 2, type: 'URL', link: 'https://example.ch/page'});
+		const process = aSource({documentId: undefined, citation: 3, type: 'BUSINESS_PROCESS', link: undefined, title: 'Processus'});
+		messages.set([message('r1', ChatMessageSource.LLM, 'Réponse', [file, web, process])]);
+		fixture = TestBed.createComponent(ContentPanelComponent);
+		await render();
+
+		const [download, link, label] = items('sources');
+		expect(link.tagName).toBe('A');
+		expect(link.getAttribute('href')).toBe('https://example.ch/page');
+		expect(link.getAttribute('target')).toBe('_blank');
+		expect(label.tagName).toBe('SPAN');
+		expect(label.textContent).toContain('Processus');
+
+		download.click();
+		expect(uploadService.downloadSourceDocument).toHaveBeenCalledWith('docs/directive.pdf');
+		expect(open).toHaveBeenCalledWith(expect.any(Blob), 'directive.pdf');
+		expect(viewer.isOpen()).toBe(false);
+
+		uploadService.downloadSourceDocument.mockReturnValueOnce(throwError(() => new Error('404')));
+		download.click();
+		expect(notif.error).toHaveBeenCalledWith('sourceList.download.error');
+		open.mockRestore();
 	});
 
 	it('montre les sources de la réponse dont une source a été ouverte, puis rend le focus à l’élément lu au retour', async () => {

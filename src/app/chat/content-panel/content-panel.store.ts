@@ -10,7 +10,8 @@ export type ContentPanelView = 'viewer' | 'artifacts' | 'list';
 /**
  * Panneau « Contenu » du chat (F31) : la liste (documents, pièces jointes envoyées, sources d'une réponse) et la lecture
  * d'un élément (panneau des sources ou des documents), avec retour à la liste. Fermer l'élément lu (bouton, Échap)
- * ferme tout le panneau ; seul « Retour » ramène à la liste.
+ * ferme tout le panneau ; seul « Retour » ramène à la liste. Un document en cours d'édition n'est jamais fermé par le
+ * panneau : son éditeur reste affiché jusqu'à l'enregistrement ou l'abandon du brouillon.
  */
 @Injectable()
 export class ContentPanelStore {
@@ -26,6 +27,11 @@ export class ContentPanelStore {
 	readonly count = computed(() => this.artifacts.artifacts().length + this.attachments.sent().length);
 	/** Réponse dont la liste montre les sources : la dernière dont une source a été ouverte (`clientId`). */
 	readonly answerId = signal<string | null>(null);
+	/**
+	 * « Retour au contenu » proposé : élément ouvert depuis la liste, source d'une réponse ou document ouvert depuis le
+	 * fil (pas un fichier du dossier, ouvert depuis sa propre liste).
+	 */
+	readonly canGoBack = computed(() => this.listOpen() || (this.viewer.isOpen() ? this.viewer.owner() !== null : this.artifacts.isOpen()));
 	/** Élément de la liste lu en dernier (`data-key`) : il reprend le focus au retour. */
 	readonly lastKey = signal<string | null>(null);
 	/** Clés du groupe parcouru dans le panneau des sources (précédent / suivant), pour suivre l'élément lu. */
@@ -56,14 +62,23 @@ export class ContentPanelStore {
 		this.listOpen.set(true);
 	}
 
-	/** Retour de l'élément lu à la liste. */
+	/**
+	 * Retour de l'élément lu à la liste, qui place le focus (élément lu, sinon son titre pour un élément ouvert depuis
+	 * le fil). Un document en cours d'édition reste affiché sous la source fermée.
+	 */
 	back(): void {
 		if (!this.viewer.isOpen() && !this.artifacts.isOpen()) return;
-		this.returning = true;
-		if (this.viewer.isOpen()) this.lastKey.set(this.group[this.viewer.position().current - 1] ?? this.lastKey());
+		if (!this.listOpen()) {
+			this.lastKey.set(null);
+			this.group = [];
+		} else if (this.viewer.isOpen()) {
+			this.lastKey.set(this.group[this.viewer.position().current - 1] ?? this.lastKey());
+		}
+		const keepDraft = this.hasDraft();
+		this.returning = !keepDraft;
 		this.listOpen.set(true);
-		this.viewer.close();
-		this.artifacts.close();
+		this.viewer.close(false);
+		if (!keepDraft) this.artifacts.close(false);
 	}
 
 	/**
@@ -78,6 +93,7 @@ export class ContentPanelStore {
 	/** Ferme tout le panneau ; le focus revient au déclencheur de la liste, sinon à la saisie. */
 	close(): void {
 		this.viewer.close();
+		if (this.hasDraft()) return;
 		this.artifacts.close();
 		if (!this.listOpen()) return;
 		this.listOpen.set(false);
@@ -95,6 +111,10 @@ export class ContentPanelStore {
 		this.answerId.set(null);
 		this.returning = false;
 		this.returnFocus = undefined;
+	}
+
+	private hasDraft(): boolean {
+		return this.artifacts.isOpen() && !!this.artifacts.draft();
 	}
 
 	private readerClosed(): void {

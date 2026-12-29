@@ -99,12 +99,13 @@ export class SourceViewerStore {
 		this.move(1);
 	}
 
-	close(): void {
+	/** @param restoreFocus `false` : la page place elle-même le focus (retour à une liste, par exemple). */
+	close(restoreFocus = true): void {
 		if (!this.isOpen()) return;
 		this.state.set({target: null, items: [], index: 0});
 		const element = this.returnFocus;
 		this.returnFocus = undefined;
-		if (element?.isConnected) setTimeout(() => element.focus());
+		if (restoreFocus && element?.isConnected) setTimeout(() => element.focus());
 	}
 
 	private move(step: number): void {

@@ -16,6 +16,10 @@ const ATTACHMENT_POLL_SLOW_INTERVAL_MS = 5_000;
 /** ~1h au total (phase rapide puis intervalle lent). */
 const ATTACHMENT_POLL_MAX_ATTEMPTS = 725;
 
+/** Relecture des pièces jointes ajoutées par ZIA (`sync`) : nouvel essai après un échec ou pendant un envoi. */
+export const ATTACHMENT_SYNC_RETRY_MS = 3_000;
+const ATTACHMENT_SYNC_MAX_RETRIES = 5;
+
 const attachmentPollIntervalMs = (_attempt: number, elapsedMs: number): number =>
 	elapsedMs < ATTACHMENT_POLL_FAST_PHASE_MS ? ATTACHMENT_POLL_FAST_INTERVAL_MS : ATTACHMENT_POLL_SLOW_INTERVAL_MS;
 
@@ -44,6 +48,7 @@ export class ChatAttachmentsStore implements OnDestroy {
 	private readonly items = signal<Attachment[]>([]);
 	private readonly timedOut = signal(false);
 	private polling?: Subscription;
+	private syncRetry?: ReturnType<typeof setTimeout>;
 	/**
 	 * Fichiers dont la requête d'envoi est en cours, et s'ils ont été annulés entre-temps. Conservé au changement
 	 * de vue : la réponse tardive d'un envoi annulé doit encore supprimer la pièce jointe créée côté serveur.
@@ -67,6 +72,7 @@ export class ChatAttachmentsStore implements OnDestroy {
 	/** Nouvelle conversation : plus aucune pièce jointe. */
 	reset(): void {
 		this.stopPolling();
+		clearTimeout(this.syncRetry);
 		this.conversationId = undefined;
 		this.items.set([]);
 		this.timedOut.set(false);
@@ -97,20 +103,33 @@ export class ChatAttachmentsStore implements OnDestroy {
 
 	/**
 	 * Pièces jointes ajoutées par ZIA à la conversation affichée (fichier traduit, F7) : relues et ajoutées comme
-	 * envoyées ; leur traitement est suivi.
+	 * envoyées ; leur traitement est suivi. Nouvel essai (borné) après un échec, ou tant qu'un envoi attend sa réponse :
+	 * sans son `id`, la pièce jointe en cours d'envoi serait importée une seconde fois.
 	 */
-	sync(conversationId: string | undefined): void {
+	sync(conversationId: string | undefined, attempt = 0): void {
 		if (!conversationId || conversationId !== this.conversationId) return;
+		clearTimeout(this.syncRetry);
+		const retry = () => {
+			if (attempt < ATTACHMENT_SYNC_MAX_RETRIES) this.syncRetry = setTimeout(() => this.sync(conversationId, attempt + 1), ATTACHMENT_SYNC_RETRY_MS);
+		};
+		if (this.isSending()) {
+			retry();
+			return;
+		}
 		this.conversationService.getConversationAttachmentsStatus(conversationId).subscribe({
 			next: response => {
 				if (conversationId !== this.conversationId) return;
+				if (this.isSending()) {
+					retry();
+					return;
+				}
 				const known = new Set(this.items().map(attachment => attachment.id));
 				const added = response.conversationAttachments.attachments.filter(attachment => !known.has(attachment.id));
 				if (!added.length) return;
 				this.items.update(items => [...items, ...added.map(attachment => this.fromServer(conversationId, attachment, true))]);
 				if ((!this.polling || this.polling.closed) && this.hasPending(true)) this.startPolling(conversationId);
 			},
-			error: () => undefined
+			error: retry
 		});
 	}
 
@@ -288,6 +307,11 @@ export class ChatAttachmentsStore implements OnDestroy {
 
 	private isBeingDeleted(conversationId: string, id: number): boolean {
 		return !!this.pendingDeletions.get(conversationId)?.has(id);
+	}
+
+	/** Une pièce jointe affichée attend la réponse de son envoi (pas encore d'`id`). */
+	private isSending(): boolean {
+		return this.items().some(attachment => attachment.id === undefined && attachment.isUploading);
 	}
 
 	private isDisplayed(files: File[]): boolean {
