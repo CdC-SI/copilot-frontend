@@ -14,6 +14,9 @@ export interface IUser {
 /** Fonction « dossiers des assurés » : rôle Gaime dans le jeton Blue (F9g). */
 export const DOSSIER_FEATURE = 'DOSSIER';
 
+/** Fonction « envoi d'e-mails » (F25) : adresse de l'utilisateur et outil `send_email`. */
+export const MAIL_FEATURE = 'MAIL';
+
 export enum UserStatus {
 	PENDING_ACTIVATION = 'PENDING_ACTIVATION',
 	ACTIVE = 'ACTIVE',

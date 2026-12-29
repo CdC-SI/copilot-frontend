@@ -1,0 +1,31 @@
+@use "@oblique/oblique/styles/scss/core/variables" as *;
+
+.mail-address-content {
+	max-width: 32rem;
+}
+
+.mail-address-field {
+	width: 100%;
+}
+
+.mail-address-current {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.mail-address-success {
+	color: $ob-success-dark;
+}
+
+.mail-address-warning {
+	color: $ob-warning-dark;
+}
+
+.mail-address-error {
+	color: $ob-error;
+}
+
+.mail-address-actions {
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}

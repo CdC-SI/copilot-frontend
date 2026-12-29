@@ -140,14 +140,15 @@ export class ChatGenerationStore implements OnDestroy {
 
 	/**
 	 * Décision de l'utilisateur sur un outil suspendu (`approval_required`). L'étape reste en attente jusqu'au
-	 * `tool_result` ; un 404 signifie que la demande a expiré, a été annulée ou déjà tranchée.
+	 * `tool_result` ; un 404 signifie que la demande a expiré, a été annulée ou déjà tranchée. `args` : arguments
+	 * modifiés par l'utilisateur (approbation `editable`).
 	 */
-	decideToolApproval(conversationId: string, answerId: string, stepId: string, decision: ToolApprovalDecision): void {
+	decideToolApproval(conversationId: string, answerId: string, stepId: string, decision: ToolApprovalDecision, args?: Record<string, unknown>): void {
 		const approvalId = this.manager.find(conversationId, answerId)?.toolSteps?.find(step => step.id === stepId)?.approval?.approvalId;
 		if (!approvalId) return;
 		const patch = (changes: Partial<ToolApproval>) => this.patchApproval(conversationId, answerId, stepId, changes);
 		patch({decision, sending: true});
-		this.conversationService.decideToolApproval(conversationId, approvalId, decision).subscribe({
+		this.conversationService.decideToolApproval(conversationId, approvalId, decision, args).subscribe({
 			next: () => patch({sending: false}),
 			error: (err: unknown) => {
 				if (err instanceof HttpErrorResponse && err.status === 404) {

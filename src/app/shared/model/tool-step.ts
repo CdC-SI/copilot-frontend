@@ -9,10 +9,15 @@ import {formatNavs} from '../utils/navs';
 /** `APPROVE_FOR_CONVERSATION` : autorise aussi les appels suivants de cet outil dans la conversation. */
 export type ToolApprovalDecision = 'APPROVE' | 'REJECT' | 'APPROVE_FOR_CONVERSATION';
 
-/** Décision demandée depuis la carte d'approbation d'une étape. */
-export interface ToolApprovalRequest {
-	stepId: string;
+/** Décision choisie sur la carte d'approbation ; `arguments` : arguments modifiés (approbation `editable`, `APPROVE` seulement). */
+export interface ToolApprovalChoice {
 	decision: ToolApprovalDecision;
+	arguments?: Record<string, unknown>;
+}
+
+/** Décision demandée depuis la carte d'approbation d'une étape. */
+export interface ToolApprovalRequest extends ToolApprovalChoice {
+	stepId: string;
 }
 
 export interface ToolApproval {
@@ -21,6 +26,8 @@ export interface ToolApproval {
 	expiresAt: string;
 	/** L'outil peut être autorisé pour toute la conversation (`APPROVE_FOR_CONVERSATION`). */
 	conversationGrantAllowed?: boolean;
+	/** Les arguments sont modifiables par l'utilisateur avant l'approbation (brouillon d'e-mail de `send_email`). */
+	editable?: boolean;
 	/** Décision choisie par l'utilisateur. */
 	decision?: ToolApprovalDecision;
 	/** Décision en cours d'envoi au backend. */
@@ -56,7 +63,8 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set([
 	'edit_document',
 	'create_presentation',
 	'read_presentation',
-	'edit_presentation'
+	'edit_presentation',
+	'send_email'
 ]);
 
 /** Clé de traduction du nom d'un outil ; libellé générique (avec `{{name}}`) pour un outil inconnu. */

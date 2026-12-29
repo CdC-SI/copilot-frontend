@@ -34,9 +34,12 @@ export class ConversationService {
 		return this.http.post<void>(this.config.backendApi(`/conversations/${conversationId}/generations/${messageId}/stop`), null);
 	}
 
-	/** Décision sur un appel d'outil soumis à approbation (204) ; 404 si la demande est expirée, annulée ou déjà tranchée. */
-	decideToolApproval(conversationId: string, approvalId: string, decision: ToolApprovalDecision): Observable<void> {
-		return this.http.post<void>(this.config.backendApi(`/conversations/${conversationId}/approvals/${approvalId}`), {decision});
+	/**
+	 * Décision sur un appel d'outil soumis à approbation (204) ; 404 si la demande est expirée, annulée ou déjà tranchée.
+	 * `args` : arguments modifiés par l'utilisateur (approbation `editable`, avec `APPROVE`).
+	 */
+	decideToolApproval(conversationId: string, approvalId: string, decision: ToolApprovalDecision, args?: Record<string, unknown>): Observable<void> {
+		return this.http.post<void>(this.config.backendApi(`/conversations/${conversationId}/approvals/${approvalId}`), {decision, ...(args && {arguments: args})});
 	}
 
 	deleteConversation(id: string) {

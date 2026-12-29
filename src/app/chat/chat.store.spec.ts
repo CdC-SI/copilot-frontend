@@ -220,9 +220,17 @@ describe('ChatStore', () => {
 
 			store.decideToolApproval(answer(), {stepId: 't1', decision: 'APPROVE'});
 
-			expect(conversationService.decideToolApproval).toHaveBeenCalledWith(store.currentConversation().conversationId, 'ap1', 'APPROVE');
+			expect(conversationService.decideToolApproval).toHaveBeenCalledWith(store.currentConversation().conversationId, 'ap1', 'APPROVE', undefined);
 			expect(answer().toolSteps[0].approval).toEqual(expect.objectContaining({decision: 'APPROVE', sending: false}));
 			expect(answer().toolSteps[0].status).toBe('awaiting_approval');
+		});
+
+		it('transmet les arguments modifiés par l’utilisateur (brouillon d’e-mail)', () => {
+			requestApproval();
+
+			store.decideToolApproval(answer(), {stepId: 't1', decision: 'APPROVE', arguments: {subject: 'Objet'}});
+
+			expect(conversationService.decideToolApproval).toHaveBeenCalledWith(store.currentConversation().conversationId, 'ap1', 'APPROVE', {subject: 'Objet'});
 		});
 
 		it('marque la demande comme indisponible si le backend ne la connaît plus (404)', () => {

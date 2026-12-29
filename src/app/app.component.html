@@ -5,6 +5,12 @@
 			@if (isRegistered()) {
 				<zco-task-inbox />
 			}
+			@if (canUseMail()) {
+				@let mailLabel = "mail.address.open" | translate;
+				<button type="button" class="mail-address-button" [matTooltip]="mailLabel" [attr.aria-label]="mailLabel" (click)="openMailDialog()">
+					<mat-icon svgIcon="mail" />
+				</button>
+			}
 			{{ getDisplayName() }}
 			@if (displayIconStatus()) {
 				@let iconStatus = getIconStatus();

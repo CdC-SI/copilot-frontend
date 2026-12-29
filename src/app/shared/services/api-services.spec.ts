@@ -21,6 +21,7 @@ import {SourceService} from './source.service';
 import {SummaryService} from './summary.service';
 import {TaskService} from './task.service';
 import {UploadService} from './upload.service';
+import {UserMailService} from './user-mail.service';
 import {UserService} from './user.service';
 import {VisionService} from './vision.service';
 import {WorkspaceService} from './workspace.service';
@@ -88,6 +89,13 @@ describe('Services d’API', () => {
 			method: 'POST',
 			url: '/conversations/c1/approvals/a1',
 			check: r => expect(r.body).toEqual({decision: 'APPROVE'})
+		},
+		{
+			name: 'conversation: envoi d’un brouillon modifié',
+			call: () => svc(ConversationService).decideToolApproval('c1', 'a1', 'APPROVE', {subject: 'Objet'}),
+			method: 'POST',
+			url: '/conversations/c1/approvals/a1',
+			check: r => expect(r.body).toEqual({decision: 'APPROVE', arguments: {subject: 'Objet'}})
 		},
 		{name: 'conversation: suppression', call: () => svc(ConversationService).deleteConversation('c1'), method: 'DELETE', url: '/conversations/c1'},
 		{
@@ -340,7 +348,23 @@ describe('Services d’API', () => {
 		{name: 'tâches: détail', call: () => svc(TaskService).get('t 1'), method: 'GET', url: '/tasks/t%201'},
 		{name: 'tâches: annulation', call: () => svc(TaskService).cancel('t 1'), method: 'POST', url: '/tasks/t%201/cancel'},
 		{name: 'tâches: relance', call: () => svc(TaskService).retry('t1'), method: 'POST', url: '/tasks/t1/retry'},
-		{name: 'tâches: vue', call: () => svc(TaskService).markSeen('t1'), method: 'POST', url: '/tasks/t1/seen'}
+		{name: 'tâches: vue', call: () => svc(TaskService).markSeen('t1'), method: 'POST', url: '/tasks/t1/seen'},
+		// Mon adresse e-mail (F25a)
+		{name: 'adresse e-mail: état', call: () => svc(UserMailService).status(), method: 'GET', url: '/users/me/email'},
+		{
+			name: 'adresse e-mail: demande de code',
+			call: () => svc(UserMailService).requestCode('a@zas.admin.ch'),
+			method: 'POST',
+			url: '/users/me/email',
+			check: r => expect(r.body).toEqual({email: 'a@zas.admin.ch'})
+		},
+		{
+			name: 'adresse e-mail: validation',
+			call: () => svc(UserMailService).verify('123456'),
+			method: 'POST',
+			url: '/users/me/email/verify',
+			check: r => expect(r.body).toEqual({code: '123456'})
+		}
 	];
 
 	it.each(cases)('$name → $method $url', ({call, method, url, check}) => {
@@ -387,6 +411,20 @@ describe('Services d’API', () => {
 		http.expectOne(`${TEST_API}/translation/source-languages`).flush([]);
 
 		expect(deactivate).toHaveBeenCalledTimes(1);
+	});
+
+	it('gère l’adresse e-mail sans notification générique (erreurs affichées par le dialogue)', () => {
+		const deactivate = jest.spyOn(TestBed.inject(ObHttpApiInterceptorEvents), 'deactivateNotificationOnNextAPICalls');
+		const mail = svc(UserMailService);
+
+		mail.status().subscribe();
+		http.expectOne(`${TEST_API}/users/me/email`).flush({});
+		mail.requestCode('a@zas.admin.ch').subscribe();
+		http.expectOne(`${TEST_API}/users/me/email`).flush({});
+		mail.verify('123456').subscribe();
+		http.expectOne(`${TEST_API}/users/me/email/verify`).flush({});
+
+		expect(deactivate).toHaveBeenCalledTimes(3);
 	});
 
 	it('diffuse les lancements de tâches', () => {

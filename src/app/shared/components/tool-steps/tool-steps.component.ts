@@ -4,7 +4,7 @@ import {MatIcon} from '@angular/material/icon';
 import {MatProgressSpinner} from '@angular/material/progress-spinner';
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
-import {ToolApprovalRequest, ToolStep, formatToolArguments, isToolStepPending, toolLabelKey} from '../../model/tool-step';
+import {ToolApprovalChoice, ToolApprovalRequest, ToolStep, formatToolArguments, isToolStepPending, toolLabelKey} from '../../model/tool-step';
 import {ToolApprovalCardComponent} from './tool-approval-card/tool-approval-card.component';
 
 type StepTone = 'success' | 'info' | 'warning' | 'muted';
@@ -44,6 +44,10 @@ export class ToolStepsComponent {
 	/** Choix explicite de l'utilisateur ; à défaut, la liste suit la génération. */
 	private readonly expandedByUser = signal<boolean | null>(null);
 	private readonly locale = inject(LOCALE_ID);
+
+	decide(step: ToolStep, choice: ToolApprovalChoice): void {
+		this.approvalDecided.emit({stepId: step.id, ...choice});
+	}
 
 	toggle(): void {
 		this.expandedByUser.set(!this.expanded());

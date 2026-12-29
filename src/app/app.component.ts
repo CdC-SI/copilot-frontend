@@ -13,7 +13,7 @@ import {
 } from '@oblique/oblique';
 import {SettingsService} from './shared/services/settings.service';
 import {SettingsType} from './shared/model/settings';
-import {IUser, UserStatus} from './shared/model/user';
+import {IUser, MAIL_FEATURE, UserStatus} from './shared/model/user';
 import {SignUpComponent} from './shared/components/sign-up/sign-up.component';
 import {AuthenticationServiceV2} from './shared/services/auth.service';
 import {LegalDocumentDialogComponent} from './shared/components/legal-document-dialog/legal-document-dialog.component';
@@ -23,6 +23,7 @@ import {CdkScrollable} from '@angular/cdk/scrolling';
 import {MatButton} from '@angular/material/button';
 import {TranslatePipe} from '@ngx-translate/core';
 import {TaskInboxComponent} from './shared/components/task-inbox/task-inbox.component';
+import {UserMailDialogComponent} from './shared/components/user-mail-dialog/user-mail-dialog.component';
 
 @Component({
 	selector: 'zco-root',
@@ -128,6 +129,15 @@ export class AppComponent implements OnInit, DoCheck {
 	/** « Mes tâches » (F8) : réservé aux utilisateurs actifs (`/api/tasks` exige le rôle USER). */
 	isRegistered() {
 		return this.authService.isRegistered();
+	}
+
+	/** « Mon adresse e-mail » (F25a) : utilisateurs actifs auxquels l'envoi d'e-mails est offert. */
+	canUseMail() {
+		return this.isRegistered() && !!this.authService.$authenticatedUser.getValue()?.features?.includes(MAIL_FEATURE);
+	}
+
+	openMailDialog(): void {
+		this.dialog.open(UserMailDialogComponent);
 	}
 
 	displayIconStatus() {

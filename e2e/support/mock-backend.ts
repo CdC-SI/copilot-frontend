@@ -87,7 +87,7 @@ export class MockBackend {
 	/** Reprises reçues, avec l'en-tête `Last-Event-ID` éventuel. */
 	readonly resumeRequests: {conversationId: string; generationId: string; lastEventId?: string}[] = [];
 	/** Décisions d'approbation d'outil reçues (`POST /conversations/{id}/approvals/{approvalId}`). */
-	readonly approvalDecisions: {conversationId: string; approvalId: string; decision: ToolApprovalDecision}[] = [];
+	readonly approvalDecisions: {conversationId: string; approvalId: string; decision: ToolApprovalDecision; arguments?: Record<string, unknown>}[] = [];
 	/** Statut HTTP de la réponse aux décisions d'approbation : 204, ou 404 (demande expirée ou déjà tranchée). */
 	approvalStatus = 204;
 	/** Réponses aux prochains envois de pièces jointes, consommées dans l'ordre. */
@@ -333,8 +333,8 @@ export class MockBackend {
 
 	private async approval(route: Route): Promise<void> {
 		const [, conversationId, approvalId] = /\/conversations\/([^/]+)\/approvals\/([^/?]+)/.exec(route.request().url()) ?? [];
-		const {decision} = route.request().postDataJSON() as {decision: ToolApprovalDecision};
-		this.approvalDecisions.push({conversationId, approvalId, decision});
+		const {decision, arguments: args} = route.request().postDataJSON() as {decision: ToolApprovalDecision; arguments?: Record<string, unknown>};
+		this.approvalDecisions.push({conversationId, approvalId, decision, ...(args && {arguments: args})});
 		return this.approvalStatus < 300
 			? route.fulfill({status: this.approvalStatus})
 			: route.fulfill({status: this.approvalStatus, json: {MESSAGE: 'NOT_FOUND'}});
