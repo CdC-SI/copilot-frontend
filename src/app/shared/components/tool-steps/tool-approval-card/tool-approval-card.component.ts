@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, DestroyRef, NgZone, computed, effect, inject, input, output, signal, untracked, viewChild} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {MatButton} from '@angular/material/button';
 import {MatDialog} from '@angular/material/dialog';
 import {MatIcon} from '@angular/material/icon';
@@ -83,6 +84,7 @@ export class ToolApprovalCardComponent {
 		effect(() => {
 			if (this.editable() && untracked(() => this.state()) === 'pending') untracked(() => this.loadAddress());
 		});
+		this.userMail.statusChanges.pipe(takeUntilDestroyed()).subscribe(status => this.addressVerified.set(status?.verified === true));
 	}
 
 	decide(decision: ToolApprovalDecision): void {
@@ -105,12 +107,9 @@ export class ToolApprovalCardComponent {
 		if (editor.openable()) this.decided.emit({decision: 'DRAFT', arguments: {...editor.value()}});
 	}
 
-	/** « Mon adresse e-mail » : l'envoi depuis ZIA est proposé dès l'adresse validée. */
+	/** « Mon adresse e-mail » : l'envoi depuis ZIA est proposé dès l'adresse validée (`statusChanges`). */
 	validateAddress(): void {
-		this.dialog
-			.open(UserMailDialogComponent)
-			.afterClosed()
-			.subscribe(() => this.loadAddress());
+		this.dialog.open(UserMailDialogComponent);
 	}
 
 	private loadAddress(): void {

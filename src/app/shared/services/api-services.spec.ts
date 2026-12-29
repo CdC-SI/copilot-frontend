@@ -427,6 +427,21 @@ describe('Services d’API', () => {
 		expect(deactivate).toHaveBeenCalledTimes(3);
 	});
 
+	it('diffuse le statut de l’adresse après une demande de code ou une validation (cartes de mail)', () => {
+		const mail = svc(UserMailService);
+		const changes = jest.fn();
+		mail.statusChanges.subscribe(changes);
+
+		mail.status().subscribe();
+		http.expectOne(`${TEST_API}/users/me/email`).flush({verified: false});
+		mail.requestCode('a@zas.admin.ch').subscribe();
+		http.expectOne(`${TEST_API}/users/me/email`).flush({verified: false, pending: true});
+		mail.verify('123456').subscribe();
+		http.expectOne(`${TEST_API}/users/me/email/verify`).flush({verified: true});
+
+		expect(changes.mock.calls).toEqual([[{verified: false, pending: true}], [{verified: true}]]);
+	});
+
 	it('diffuse les lancements de tâches', () => {
 		const tasks = svc(TaskService);
 		const received = jest.fn();

@@ -7,16 +7,17 @@ import {SEND_EMAIL_TOOL} from '../../../model/mail-draft';
 import {ToolApproval, ToolApprovalDecision, ToolStep, ToolStepStatus} from '../../../model/tool-step';
 import {MailDraftsService} from '../../../services/mail-drafts.service';
 import {UserMailService} from '../../../services/user-mail.service';
+import {UserEmailStatus} from '../../../model/user-email';
 import {ToolApprovalCardComponent} from './tool-approval-card.component';
 
 /** Adresse de l'utilisateur (validée ou non) et dialogue « Mon adresse e-mail », simulés. */
 const mailProviders = (verified = true) => {
-	const userMail = {status: jest.fn(() => of({email: 'anne.dupont@zas.admin.ch', verified, pending: false}))};
-	const closed = new Subject<void>();
-	const dialog = {open: jest.fn(() => ({afterClosed: () => closed}))};
+	const statusChanges = new Subject<UserEmailStatus>();
+	const userMail = {status: jest.fn(() => of({email: 'anne.dupont@zas.admin.ch', verified, pending: false})), statusChanges};
+	const dialog = {open: jest.fn()};
 	return {
 		userMail,
-		closed,
+		statusChanges,
 		dialog,
 		providers: [
 			{provide: UserMailService, useValue: userMail},
@@ -307,7 +308,7 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail modifiable)', () => {
 });
 
 describe('ToolApprovalCardComponent (brouillon d’e-mail, adresse non validée)', () => {
-	it('propose de valider l’adresse au lieu d’Envoyer, puis Envoyer une fois l’adresse validée', () => {
+	it('propose de valider l’adresse au lieu d’Envoyer, puis Envoyer une fois l’adresse validée (carte ou en-tête)', () => {
 		const mail = mailProviders(false);
 		TestBed.configureTestingModule({imports: [ToolApprovalCardComponent], providers: [provideTranslateService(), provideTestIcons(), ...mail.providers]});
 		const fixture = TestBed.createComponent(ToolApprovalCardComponent);
@@ -333,8 +334,7 @@ describe('ToolApprovalCardComponent (brouillon d’e-mail, adresse non validée)
 
 		buttons()[1].click();
 		expect(mail.dialog.open).toHaveBeenCalled();
-		mail.userMail.status.mockReturnValue(of({email: 'anne.dupont@zas.admin.ch', verified: true, pending: false}));
-		mail.closed.next();
+		mail.statusChanges.next({email: 'anne.dupont@zas.admin.ch', verified: true, pending: false});
 		fixture.detectChanges();
 
 		expect(buttons()[1].textContent.trim()).toBe('chat.tools.mail.send');
