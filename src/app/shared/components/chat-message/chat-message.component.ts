@@ -330,9 +330,10 @@ export class ChatMessageComponent implements OnChanges {
 
 	startEdit(): void {
 		if (!this.replayable) return;
-		// Déjà ouvert (raccourci répété) : la saisie en cours est gardée, l'éditeur reprend seulement le focus.
+		// Déjà ouvert (raccourci répété) : la saisie en cours est gardée, l'éditeur reprend seulement le focus, après
+		// le rendu (panneau en surcouche refermé).
 		if (this.editing) {
-			this.editInput?.nativeElement.focus();
+			setTimeout(() => this.editInput?.nativeElement.focus());
 			return;
 		}
 		this.editedQuestion = this.message.message ?? '';

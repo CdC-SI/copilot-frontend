@@ -187,6 +187,26 @@ describe('ChatComponent', () => {
 			expect(content.view()).toBeNull();
 		});
 
+		it('laisse le focus au document en cours d’édition si son panneau en surcouche ne peut pas se fermer', () => {
+			const focus = jest.fn();
+			const edits = jest.fn();
+			chatStore.focusRequests.subscribe(focus);
+			chatStore.editRequests.subscribe(edits);
+			narrowScreen.next({matches: true, breakpoints: {}});
+			artifacts.isOpen.set(true);
+			artifacts.draft.set({});
+			const editor = document.body.appendChild(document.createElement('textarea'));
+			editor.focus();
+
+			expect(press('Escape', {shiftKey: true}).defaultPrevented).toBe(false);
+			expect(press('Backspace', {ctrlKey: true, shiftKey: true}).defaultPrevented).toBe(false);
+
+			expect(document.activeElement).toBe(editor);
+			expect(focus).not.toHaveBeenCalled();
+			expect(edits).not.toHaveBeenCalled();
+			editor.remove();
+		});
+
 		it('Ctrl+/ ouvre la liste des raccourcis, Maj admise', () => {
 			press('/', {ctrlKey: true});
 			press('/', {metaKey: true, shiftKey: true});

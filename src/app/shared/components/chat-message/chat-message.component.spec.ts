@@ -49,6 +49,20 @@ describe('ChatMessageComponent (modification de la question)', () => {
 		expect(component.editedQuestion).toBe('Question retouchée');
 	});
 
+	it('redonne le focus à l’éditeur déjà ouvert après le rendu', () => {
+		jest.useFakeTimers();
+		const focus = jest.fn();
+		component.editing = true;
+		component.editInput = {nativeElement: {focus}} as never;
+
+		component.startEdit();
+		expect(focus).not.toHaveBeenCalled();
+		jest.runOnlyPendingTimers();
+
+		expect(focus).toHaveBeenCalled();
+		jest.useRealTimers();
+	});
+
 	it('impose une largeur minimale pour une question courte', () => {
 		component = createComponent(40);
 		component.message = {clientId: 'c1', message: 'Oui', source: ChatMessageSource.USER, timestamp: new Date()};

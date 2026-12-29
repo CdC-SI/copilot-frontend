@@ -180,6 +180,7 @@ export class ChatStore {
 	deleteConversation(conversation: ChatTitle): void {
 		this.generation.cancelConversation(conversation.conversationId);
 		if (this.conversations.remove(conversation.conversationId)) {
+			this.history.reset();
 			this.manager.initNewChat();
 			this.suggestionService.clearSpecificSuggestions();
 			this.scrollRequests.next('reset');

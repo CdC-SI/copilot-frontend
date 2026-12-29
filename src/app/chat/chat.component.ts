@@ -167,13 +167,14 @@ export class ChatComponent {
 		if (event.defaultPrevented || event.altKey || this.dialog.openDialogs.length > 0) return;
 		const command = event.ctrlKey || event.metaKey;
 		if (!command && event.shiftKey && event.key === 'Escape') {
-			this.showChat();
+			// Panneau en surcouche retenu par un brouillon : le focus reste dans le panneau.
+			if (!this.showChat()) return;
 			(this.document.activeElement as HTMLElement | null)?.blur();
 			this.store.focusRequests.next();
 		} else if (command && event.shiftKey && event.key.toLowerCase() === 'o') {
 			this.store.newChat();
 		} else if (command && event.shiftKey && event.key === 'Backspace') {
-			this.showChat();
+			if (!this.showChat()) return;
 			this.store.editRequests.next();
 		} else if (command && event.key === '/') {
 			this.dialog.open(KeyboardShortcutsDialogComponent, {autoFocus: 'dialog'});
@@ -220,9 +221,11 @@ export class ChatComponent {
 	}
 
 	/** Rend le fil visible : panneau en surcouche fermé, volet chat du mode Dossier affiché sur écran étroit. */
-	private showChat(): void {
+	/** @returns `false` si le panneau en surcouche n'a pas pu se fermer (brouillon de document) : le fil reste inerte. */
+	private showChat(): boolean {
 		if (this.panelOverlay()) this.content.close();
 		if (this.dossier.active()) this.dossier.pane.set('chat');
+		return !this.panelOverlay();
 	}
 
 	private showDialog() {

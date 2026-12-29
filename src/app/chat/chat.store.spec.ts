@@ -382,6 +382,17 @@ describe('ChatStore', () => {
 			expect(store.recallQuestion('next')).toBe(false);
 		});
 
+		it('oublie le parcours (et son brouillon) quand la conversation courante est supprimée', () => {
+			completeTurn();
+			store.searchCtrl.setValue('brouillon');
+			store.recallQuestion('previous');
+
+			store.deleteConversation(store.currentConversation());
+
+			expect(store.recallQuestion('next')).toBe(false);
+			expect(store.searchCtrl.value).not.toBe('brouillon');
+		});
+
 		it('passe en mode commande sur « / » et en délègue les options', () => {
 			store.setCommandMode('/res');
 			expect(store.commandMode()).toBe(true);
