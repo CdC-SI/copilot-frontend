@@ -3,6 +3,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {TemplateRef} from '@angular/core';
 import {of} from 'rxjs';
 import {provideTranslateStub} from '../../../testing/angular';
+import {aHistoryMessage} from '../../../testing/fixtures';
 import {IQuestion} from '../../shared/model/answer';
 import {ChatMessage, ChatMessageSource} from '../../shared/model/chat-message';
 import {UserStatus} from '../../shared/model/user';
@@ -10,6 +11,7 @@ import {AuthenticationServiceV2} from '../../shared/services/auth.service';
 import {Command, CommandService} from '../../shared/services/command.service';
 import {FaqItemsService} from '../../shared/services/faq-items.service';
 import {ChatAutocompleteService} from './chat-autocomplete.service';
+import {ChatConversationManagerService} from './chat-conversation-manager.service';
 import {ChatSuggestionService} from './chat-suggestion.service';
 import {UserAuthDialogService} from './user-auth-dialog.service';
 
@@ -159,5 +161,17 @@ describe('UserAuthDialogService', () => {
 		auth.isRegistered.mockReturnValue(true);
 
 		expect(service.isRegistered()).toBe(true);
+	});
+});
+
+describe('ChatConversationManagerService', () => {
+	it('reprend les traductions d’une réponse enregistrée', () => {
+		const translations = [{sourceText: 'Hallo', translatedText: 'Bonjour', metadata: {sourceLanguage: 'Allemand', targetLanguage: 'fr'}}];
+		const service = TestBed.inject(ChatConversationManagerService);
+
+		const message = service.historyMessageToChatMessage(aHistoryMessage({role: 'LLM', message: 'Bonjour', translations}));
+
+		expect(message.source).toBe(ChatMessageSource.LLM);
+		expect(message.translations).toEqual(translations);
 	});
 });

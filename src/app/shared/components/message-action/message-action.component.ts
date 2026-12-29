@@ -8,7 +8,7 @@ import {MatDialog, MatDialogActions, MatDialogClose, MatDialogContent, MatDialog
 import {ObButtonDirective, ObIconButtonDirective, ObNotificationService} from '@oblique/oblique';
 import {ChatMessage} from '../../model/chat-message';
 import {FaqItemsService} from '../../services/faq-items.service';
-import {ANSWER_FEEDBACK_CATEGORIES, Feedback, FeedbackCategory} from '../../model/feedback';
+import {ANSWER_FEEDBACK_CATEGORIES, FEEDBACK_TEXT_MAX_LENGTH, Feedback, FeedbackCategory, FeedbackPassage} from '../../model/feedback';
 import {AuthenticationServiceV2} from '../../services/auth.service';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
@@ -48,8 +48,16 @@ export class MessageActionComponent {
 	@Input() previousMessage: ChatMessage;
 	/** Dernière réponse de la conversation : l'action Régénérer est proposée. */
 	@Input() regenerable = false;
+	/** Réponse contenant une traduction de zia-translation retrouvée dans le texte : les pouces notent la traduction. */
+	@Input() correctable = false;
+	/** Mode correction actif sur la traduction : 👎 le termine. */
+	@Input() correcting = false;
 	@Output() readonly feedback: EventEmitter<Feedback> = new EventEmitter<Feedback>();
 	@Output() readonly regenerate = new EventEmitter<void>();
+	/** 👎 sur une traduction : entrée ou sortie du mode correction. */
+	@Output() readonly correct = new EventEmitter<void>();
+	/** « Sélectionner un passage » : la fenêtre se ferme le temps de surligner, puis `passagePicked` la rouvre. */
+	@Output() readonly selectPassage = new EventEmitter<void>();
 
 	@ViewChild('addFaqItemDialog') addFaqItemDialog: TemplateRef<any>;
 	@ViewChild('feedbackDialog') feedbackDialog: TemplateRef<any>;
@@ -58,7 +66,11 @@ export class MessageActionComponent {
 	feedbackFrmCtrl = new FormControl<string>(null, [Validators.required]);
 	categoryFrmCtrl = new FormControl<FeedbackCategory>(null);
 	isNegativeFeedback = false;
+	/** Passage choisi pour le feedback en cours ; aucun : la réponse entière. */
+	readonly passage = signal<FeedbackPassage | null>(null);
 	readonly answerFeedbackCategories = ANSWER_FEEDBACK_CATEGORIES;
+	/** Limite du commentaire (backend). */
+	readonly maxCommentLength = FEEDBACK_TEXT_MAX_LENGTH;
 	/** Lecture à voix haute en cours pour ce message. */
 	readonly beingSpoken = signal(false);
 	private readonly speechService = inject(SpeechService);
@@ -96,13 +108,28 @@ export class MessageActionComponent {
 
 	openFeedbackDialog(positive: boolean) {
 		this.feedbackFrmCtrl.reset();
+		this.passage.set(null);
 		this.isNegativeFeedback = !positive;
 		this.categoryFrmCtrl.setValue(positive ? null : 'WRONG_ANSWER');
-		this.feedBackTitle = positive ? 'feedback.positive' : 'feedback.negative';
-		this.dialog
-			.open(this.feedbackDialog, {width: '500px'})
-			.afterClosed()
-			.subscribe(result => result && this.giveFeedback(this.feedbackFrmCtrl.value, positive));
+		this.feedBackTitle = this.correctable ? 'translation-feedback.positive' : positive ? 'feedback.positive' : 'feedback.negative';
+		this.showFeedbackDialog();
+	}
+
+	get thumbsDownLabel(): string {
+		if (!this.correctable) return 'bad.answer';
+		return this.correcting ? 'translation-feedback.done' : 'translation-feedback.report';
+	}
+
+	/** 👎 : sur une traduction, le mode correction ; sinon la fenêtre de feedback. */
+	thumbsDown(): void {
+		if (this.correctable) this.correct.emit();
+		else this.openFeedbackDialog(false);
+	}
+
+	/** Passage surligné (ou abandon : `null`) : la fenêtre de feedback rouvre, saisie conservée. */
+	passagePicked(passage: FeedbackPassage | null): void {
+		if (passage) this.passage.set(passage);
+		this.showFeedbackDialog();
 	}
 
 	openFaqItemDialog() {
@@ -147,6 +174,16 @@ export class MessageActionComponent {
 		return citationsToText(this.message.message, this.message.sources, t('chat.answer.copy.sources'), t('sourceList.meta.page'));
 	}
 
+	private showFeedbackDialog(): void {
+		this.dialog
+			.open(this.feedbackDialog, {width: '500px'})
+			.afterClosed()
+			.subscribe(result => {
+				if (result === 'passage') this.selectPassage.emit();
+				else if (result) this.giveFeedback(this.feedbackFrmCtrl.value, !this.isNegativeFeedback);
+			});
+	}
+
 	private giveFeedback(comment: string, isPositive: boolean) {
 		this.feedback.emit({
 			messageId: this.message.id,
@@ -154,7 +191,8 @@ export class MessageActionComponent {
 			answer: this.message.message,
 			isPositive,
 			comment,
-			category: isPositive ? undefined : (this.categoryFrmCtrl.value ?? undefined)
+			category: isPositive ? undefined : (this.categoryFrmCtrl.value ?? undefined),
+			...this.passage()
 		});
 	}
 }

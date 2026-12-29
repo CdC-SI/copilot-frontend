@@ -1,4 +1,5 @@
 import {UploadErrorCode} from './upload-error';
+import {TranslationMeta} from './translation-feedback';
 
 export interface ChatTitle {
 	title: string;
@@ -39,6 +40,8 @@ export interface ChatHistoryMessage {
 	workspace?: string;
 	/** Réponse partielle enregistrée après l'arrêt de la génération. */
 	interrupted?: boolean;
+	/** Traductions de zia-translation contenues dans la réponse (`translate_text`) : elles peuvent être corrigées. */
+	translations?: TranslationMeta[];
 }
 
 export interface MessageSource {

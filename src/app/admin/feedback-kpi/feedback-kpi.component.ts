@@ -4,6 +4,7 @@ import {
 	FEEDBACK_STATUSES,
 	FeedbackCategory,
 	FeedbackStatus,
+	FeedbackType,
 	IDocumentFeedbackDetail,
 	IFeedbackStats,
 	IMessageFeedback,
@@ -25,7 +26,7 @@ import {
 import {MatPaginator} from '@angular/material/paginator';
 import {MatSort, MatSortHeader} from '@angular/material/sort';
 import {MatDialog} from '@angular/material/dialog';
-import {BehaviorSubject, Subject, combineLatest} from 'rxjs';
+import {BehaviorSubject, Subject, Subscription, combineLatest, of} from 'rxjs';
 import {takeUntil} from 'rxjs/operators';
 import {FeedbackDetailDialogComponent} from './feedback-detail-dialog/feedback-detail-dialog.component';
 import {ChartConfiguration, Chart as ChartJS, registerables} from 'chart.js';
@@ -43,6 +44,7 @@ import {MatTooltip} from '@angular/material/tooltip';
 import {MatIcon} from '@angular/material/icon';
 import {FeedbackStatusSelectComponent} from './feedback-status-select/feedback-status-select.component';
 import {DatePipe, PercentPipe} from '@angular/common';
+import {TRANSLATION_ERROR_TYPES} from '../../shared/model/translation-feedback';
 
 ChartJS.register(...registerables);
 
@@ -93,6 +95,8 @@ const ALL_CATEGORIES: FeedbackCategory[] = ['WRONG_SOURCE', 'WRONG_ANSWER', 'INC
 })
 export class FeedbackKpiComponent implements OnInit, OnDestroy {
 	range: TimeRange = '30d';
+	/** Réponses du chat ou traductions de zia-translation : toute la page suit ce choix. */
+	type: FeedbackType = 'ANSWER';
 
 	// Status/category filters, shared by both tables
 	readonly statusTabs: StatusTab[] = ['ALL', ...FEEDBACK_STATUSES];
@@ -121,7 +125,11 @@ export class FeedbackKpiComponent implements OnInit, OnDestroy {
 
 	// Tables
 	latestData = new MatTableDataSource<IMessageFeedback>();
-	latestDisplayedColumns = ['timestamp', 'score', 'category', 'question', 'comment', 'status', 'actions'];
+	get latestDisplayedColumns(): string[] {
+		return this.type === 'ANSWER'
+			? ['timestamp', 'score', 'category', 'question', 'comment', 'status', 'actions']
+			: ['timestamp', 'score', 'errorType', 'segment', 'correction', 'comment', 'status', 'actions'];
+	}
 
 	sourcesData = new MatTableDataSource<IDocumentFeedbackDetail>();
 	sourcesDisplayedColumns = ['documentTitle', 'neg', 'pos', 'statuses', 'actions'];
@@ -133,6 +141,7 @@ export class FeedbackKpiComponent implements OnInit, OnDestroy {
 
 	private readonly destroy$ = new Subject<void>();
 	private readonly rangeSubject$ = new BehaviorSubject<TimeRange>('30d');
+	private fetch?: Subscription;
 
 	// Unfiltered data for the selected range, used to compute filters/breakdowns client-side
 	private rawMessages: IMessageFeedback[] = [];
@@ -158,6 +167,13 @@ export class FeedbackKpiComponent implements OnInit, OnDestroy {
 		if (this.range !== r) {
 			this.rangeSubject$.next(r);
 		}
+	}
+
+	onTypeChange(type: FeedbackType): void {
+		if (this.type === type) return;
+		this.type = type;
+		this.categoryFilter = 'ALL';
+		this.reload();
 	}
 
 	onStatusTabChange(status: StatusTab): void {
@@ -206,11 +222,14 @@ export class FeedbackKpiComponent implements OnInit, OnDestroy {
 	}
 
 	private fetchData(range: TimeRange): void {
-		const stats$ = this.feedback.stats(range);
-		const messages$ = this.feedback.listMessageFeedback(range);
-		const sources$ = this.feedback.listSourceFeedback(range);
+		const stats$ = this.feedback.stats(range, this.type);
+		const messages$ = this.feedback.listMessageFeedback(range, true, undefined, undefined, this.type);
+		// Les feedbacks de source portent sur les réponses.
+		const sources$ = this.type === 'ANSWER' ? this.feedback.listSourceFeedback(range) : of<ISourceFeedback[]>([]);
 
-		combineLatest([stats$, messages$, sources$])
+		// Une réponse tardive de la sélection précédente ne doit pas remplacer la sélection courante.
+		this.fetch?.unsubscribe();
+		this.fetch = combineLatest([stats$, messages$, sources$])
 			.pipe(takeUntil(this.destroy$))
 			.subscribe(([stats, messages, sources]) => this.updateView(stats, messages, sources));
 	}
@@ -249,6 +268,13 @@ export class FeedbackKpiComponent implements OnInit, OnDestroy {
 			datasets: [{data: statusData}]
 		};
 
+		if (this.type === 'TRANSLATION') {
+			this.categoryDoughnutData = {
+				labels: TRANSLATION_ERROR_TYPES.map(e => this.translate.instant(`translation-feedback.type.${e}`)),
+				datasets: [{data: TRANSLATION_ERROR_TYPES.map(e => this.rawMessages.filter(m => m.errorType === e).length)}]
+			};
+			return;
+		}
 		const categoryData = ALL_CATEGORIES.map(
 			c => this.rawMessages.filter(m => m.category === c).length + this.rawSources.filter(sr => sr.category === c).length
 		);

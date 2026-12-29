@@ -75,9 +75,12 @@ export class ChatStreamProcessorService {
 		}
 	}
 
-	/** Étapes d'outils : une étape par `id`, remplacée (jamais modifiée) à chaque événement. */
+	/** Étapes d'outils : une étape par `id`, remplacée (jamais modifiée) à chaque événement ; traductions de `translate_text`. */
 	private processToolEvent(event: ChatStreamEvent, message: ChatMessage): boolean {
 		switch (event.type) {
+			case 'translation':
+				message.translations = [...(message.translations ?? []), event.data];
+				return true;
 			case 'tool_call':
 				this.updateStep(message, event.data.id, step => ({...step, name: event.data.name, arguments: event.data.arguments ?? {}, status: 'running'}));
 				return true;

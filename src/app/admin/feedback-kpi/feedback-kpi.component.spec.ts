@@ -8,7 +8,7 @@ import {MatSelectHarness} from '@angular/material/select/testing';
 import {By} from '@angular/platform-browser';
 import {provideTranslateService} from '@ngx-translate/core';
 import {BaseChartDirective} from 'ng2-charts';
-import {of, throwError} from 'rxjs';
+import {Subject, of, throwError} from 'rxjs';
 import {NotificationMock, notificationMock, provideNotificationMock} from '../../../testing/angular';
 import {FeedbackStatus, IFeedbackStats, IMessageFeedback, ISourceFeedback} from '../../shared/model/feedback';
 import {FeedbackService} from '../../shared/services/feedback.service';
@@ -34,7 +34,8 @@ const stats: IFeedbackStats = {
 		{date: '2026-01-14', positive: 3, negative: 1},
 		{date: '2026-01-15', positive: 4, negative: 2}
 	],
-	byDocument: []
+	byDocument: [],
+	byStatus: []
 };
 
 describe('FeedbackKpiComponent', () => {
@@ -94,8 +95,8 @@ describe('FeedbackKpiComponent', () => {
 	});
 
 	it('charge les statistiques de la période et alimente les graphiques', () => {
-		expect(feedbackService.stats).toHaveBeenCalledWith('30d');
-		expect(feedbackService.listMessageFeedback).toHaveBeenCalledWith('30d');
+		expect(feedbackService.stats).toHaveBeenCalledWith('30d', 'ANSWER');
+		expect(feedbackService.listMessageFeedback).toHaveBeenCalledWith('30d', true, undefined, undefined, 'ANSWER');
 		expect(feedbackService.listSourceFeedback).toHaveBeenCalledWith('30d');
 		expect(Array.from(element().querySelectorAll('.totals .value')).map(value => value.textContent?.trim())).toEqual(['10', '7', '3']);
 		expect(element().querySelector('.rate')?.textContent).toContain('70%');
@@ -126,7 +127,7 @@ describe('FeedbackKpiComponent', () => {
 
 	it('filtre par statut', async () => {
 		const loader = TestbedHarnessEnvironment.loader(fixture);
-		const tabs = (await loader.getAllHarnesses(MatButtonToggleGroupHarness))[1];
+		const tabs = (await loader.getAllHarnesses(MatButtonToggleGroupHarness))[2];
 
 		await (await tabs.getToggles({text: /feedback.tab.obsolete/}))[0].check();
 		expect(rows(1)).toHaveLength(0);
@@ -161,12 +162,47 @@ describe('FeedbackKpiComponent', () => {
 		const range = (await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonToggleGroupHarness))[0];
 
 		await (await range.getToggles({text: '7j'}))[0].check();
-		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d');
+		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d', 'ANSWER');
 
 		component.onRangeChange('7d');
 		component.reload();
 		expect(feedbackService.stats).toHaveBeenCalledTimes(3);
-		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d');
+		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d', 'ANSWER');
+	});
+
+	it('bascule sur les traductions : types d’erreur, passage et correction, sans les sources', async () => {
+		const translations = [
+			aMessageFeedback({id: 21, feedbackType: 'TRANSLATION', category: undefined, errorType: 'TERMINOLOGY', segment: 'impuissance', correction: 'impotent'}),
+			aMessageFeedback({id: 22, feedbackType: 'TRANSLATION', category: undefined, errorType: 'TERMINOLOGY', segment: 'versée'})
+		];
+		feedbackService.listMessageFeedback.mockReturnValue(of(translations));
+		const type = (await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonToggleGroupHarness))[1];
+
+		await (await type.getToggles({text: /admin.feedback.type.TRANSLATION/}))[0].check();
+		refresh(fixture);
+
+		expect(feedbackService.stats).toHaveBeenLastCalledWith('30d', 'TRANSLATION');
+		expect(feedbackService.listMessageFeedback).toHaveBeenLastCalledWith('30d', true, undefined, undefined, 'TRANSLATION');
+		expect(feedbackService.listSourceFeedback).toHaveBeenCalledTimes(1);
+		expect(tables()).toHaveLength(1);
+		expect(element().querySelector('.category-filter')).toBeNull();
+		expect(cells(rows(0)[0]).slice(2, 5)).toEqual(['translation-feedback.type.TERMINOLOGY', 'impuissance', 'impotent']);
+		expect(component.categoryDoughnutData?.datasets[0].data).toEqual([2, 0, 0, 0, 0, 0, 0, 0]);
+	});
+
+	it('ignore la réponse tardive d’une sélection remplacée', () => {
+		const late = new Subject<IFeedbackStats>();
+		feedbackService.stats.mockReturnValueOnce(late);
+		component.reload();
+
+		const translations = [aMessageFeedback({id: 21, feedbackType: 'TRANSLATION', category: undefined, segment: 'impuissance'})];
+		feedbackService.stats.mockReturnValueOnce(of({...stats, total: 1}));
+		feedbackService.listMessageFeedback.mockReturnValueOnce(of(translations));
+		component.onTypeChange('TRANSLATION');
+		late.next(stats);
+
+		expect(component.stats?.total).toBe(1);
+		expect(component.latestData.data).toEqual(translations);
 	});
 
 	it('change le statut d’un feedback depuis le tableau', () => {

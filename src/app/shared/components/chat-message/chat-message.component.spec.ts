@@ -3,9 +3,19 @@ import {ChatMessageComponent} from './chat-message.component';
 import {ChatMessage, ChatMessageSource} from '../../model/chat-message';
 import {MessageSource} from '../../model/chat-history';
 import {SourceViewerStore} from '../source-viewer/source-viewer.store';
+import {FeedbackService} from '../../services/feedback.service';
+import {NotificationMock, notificationMock, provideNotificationMock} from '../../../../testing/angular';
+import {rangeFromOffsets} from '../../utils/translation-range';
+import {Subject, of, throwError} from 'rxjs';
+
+/** Services de la correction des traductions, inutilisés par ces tests. */
+const correctionServices = [{provide: FeedbackService, useValue: {}}, provideNotificationMock()];
 
 const createComponent = (offsetWidth: number): ChatMessageComponent =>
-	runInInjectionContext(Injector.create({providers: [{provide: ElementRef, useValue: {nativeElement: {offsetWidth}}}]}), () => new ChatMessageComponent());
+	runInInjectionContext(
+		Injector.create({providers: [...correctionServices, {provide: ElementRef, useValue: {nativeElement: {offsetWidth}}}]}),
+		() => new ChatMessageComponent()
+	);
 
 describe('ChatMessageComponent (modification de la question)', () => {
 	let component: ChatMessageComponent;
@@ -114,7 +124,7 @@ describe('ChatMessageComponent (citations)', () => {
 		const card = {scrollIntoView: jest.fn(), focus: jest.fn()};
 		const querySelector = jest.fn().mockReturnValue(card);
 		const component = runInInjectionContext(
-			Injector.create({providers: [{provide: ElementRef, useValue: {nativeElement: {querySelector}}}]}),
+			Injector.create({providers: [...correctionServices, {provide: ElementRef, useValue: {nativeElement: {querySelector}}}]}),
 			() => new ChatMessageComponent()
 		);
 
@@ -137,6 +147,7 @@ describe('ChatMessageComponent (citations)', () => {
 		const component = runInInjectionContext(
 			Injector.create({
 				providers: [
+					...correctionServices,
 					{provide: ElementRef, useValue: {nativeElement: {querySelector: () => card}}},
 					{provide: SourceViewerStore, useValue: viewer}
 				]
@@ -164,6 +175,7 @@ describe('ChatMessageComponent (citations)', () => {
 		const component = runInInjectionContext(
 			Injector.create({
 				providers: [
+					...correctionServices,
 					{provide: ElementRef, useValue: {nativeElement: {querySelector: () => card}}},
 					{provide: SourceViewerStore, useValue: viewer}
 				]
@@ -190,7 +202,7 @@ describe('ChatMessageComponent (citations)', () => {
 			if (focusable) HTMLElement.prototype.focus.call(card);
 		});
 		const component = runInInjectionContext(
-			Injector.create({providers: [{provide: ElementRef, useValue: {nativeElement: {querySelector: () => card}}}]}),
+			Injector.create({providers: [...correctionServices, {provide: ElementRef, useValue: {nativeElement: {querySelector: () => card}}}]}),
 			() => new ChatMessageComponent()
 		);
 
@@ -213,6 +225,7 @@ describe('ChatMessageComponent (citations)', () => {
 		const component = runInInjectionContext(
 			Injector.create({
 				providers: [
+					...correctionServices,
 					{provide: ElementRef, useValue: {nativeElement: {querySelector: (): null => null}}},
 					{provide: SourceViewerStore, useValue: viewer}
 				]
@@ -230,5 +243,373 @@ describe('ChatMessageComponent (citations)', () => {
 
 		expect(viewer.position()).toEqual({current: 1, total: 2});
 		expect(viewer.hasNext()).toBe(true);
+	});
+});
+
+describe('ChatMessageComponent (correction d’une traduction)', () => {
+	const translatedText = 'L’indemnité d’impuissance est versée dès le 1er mai. Elle est versée chaque mois.';
+	let component: ChatMessageComponent;
+	let injector: ReturnType<typeof Injector.create>;
+	let feedbackService: {sendTranslationFeedback: jest.Mock};
+	let notif: NotificationMock;
+	let body: HTMLElement;
+	let container: HTMLElement;
+
+	const selectText = (text: string, from: Node = container): void => {
+		const start = from.textContent.indexOf(text);
+		const selection = document.getSelection();
+		selection.removeAllRanges();
+		selection.addRange(rangeFromOffsets(from, start, start + text.length));
+		component.onMouseUp();
+	};
+
+	beforeEach(() => {
+		feedbackService = {sendTranslationFeedback: jest.fn(() => of(undefined))};
+		notif = notificationMock();
+		injector = Injector.create({
+			providers: [{provide: ElementRef, useValue: {nativeElement: {}}}, {provide: FeedbackService, useValue: feedbackService}, provideNotificationMock(notif)]
+		});
+		component = runInInjectionContext(injector, () => new ChatMessageComponent());
+		component.conversationId = 'c1';
+		component.message = {
+			clientId: 'a',
+			id: 'm1',
+			message: `Voici la traduction :\n\n${translatedText}`,
+			source: ChatMessageSource.LLM,
+			timestamp: new Date(),
+			isCompleted: true,
+			lang: 'fr',
+			translations: [{sourceText: 'Die Hilflosenentschädigung …', translatedText, metadata: {sourceLanguage: 'Allemand', targetLanguage: 'fr'}}]
+		};
+		body = document.createElement('div');
+		container = document.createElement('div');
+		container.innerHTML = `<p>Voici la traduction :</p><p>${translatedText}</p>`;
+		body.appendChild(container);
+		document.body.appendChild(body);
+		component.answer = new ElementRef(container);
+		component.answerBody = new ElementRef(body);
+		Range.prototype.getBoundingClientRect ??= () => new DOMRect(0, 0, 0, 0);
+	});
+
+	afterEach(() => {
+		document.getSelection().removeAllRanges();
+		body.remove();
+	});
+
+	it('propose la correction seulement si une traduction est retrouvée dans la réponse affichée', () => {
+		component.answerRendered();
+		expect(component.correctable()).toBe(true);
+
+		component.message = {...component.message, translations: [{sourceText: 'x', translatedText: 'Texte reformulé par l’agent'}]};
+		component.answerRendered();
+		expect(component.correctable()).toBe(false);
+
+		component.message = {...component.message, translations: undefined};
+		component.answerRendered();
+		expect(component.correctable()).toBe(false);
+	});
+
+	it('ouvre la correction sur un passage de la traduction, avec sa phrase, seulement en mode correction', () => {
+		component.answerRendered();
+		selectText('impuissance');
+		expect(component.correctionTarget()).toBeNull();
+
+		component.toggleCorrection();
+		selectText('impuissance');
+
+		expect(component.correctionTarget()).toEqual(
+			expect.objectContaining({
+				segment: 'impuissance',
+				context: {sentence: 'L’indemnité d’impuissance est versée dès le 1er mai.', segmentOffset: 14, translationIndex: 0}
+			})
+		);
+
+		component.toggleCorrection();
+		expect(component.correcting()).toBe(false);
+		expect(component.correctionTarget()).toBeNull();
+	});
+
+	it('signale un passage hors de la traduction et ignore un simple clic', () => {
+		component.answerRendered();
+		component.toggleCorrection();
+
+		selectText('Voici');
+		expect(component.correctionTarget()).toBeNull();
+		expect(component.notice()).toBe('outside');
+
+		document.getSelection().collapse(container, 0);
+		component.onMouseUp();
+		expect(component.correctionTarget()).toBeNull();
+	});
+
+	it('accepte une espace seule (omission), y compris au clavier au relâchement de Maj', () => {
+		component.answerRendered();
+		component.toggleCorrection();
+		const start = container.textContent.indexOf(' chaque');
+		document.getSelection().addRange(rangeFromOffsets(container, start, start + 1));
+
+		component.onShiftUp();
+
+		expect(component.correctionTarget()?.segment).toBe(' ');
+		expect(component.correctionTarget()?.context.segmentOffset).toBe(15);
+	});
+
+	it('envoie la correction avec son contexte, la liste sous la réponse et ferme la fenêtre', () => {
+		component.answerRendered();
+		component.toggleCorrection();
+		selectText('Elle est versée');
+
+		component.sendCorrection({errorType: 'STYLE', correction: 'Elle est payée', comment: undefined});
+
+		expect(feedbackService.sendTranslationFeedback).toHaveBeenCalledWith({
+			conversationId: 'c1',
+			messageId: 'm1',
+			translationIndex: 0,
+			isPositive: false,
+			errorType: 'STYLE',
+			segment: 'Elle est versée',
+			segmentOffset: 0,
+			correction: 'Elle est payée',
+			comment: undefined,
+			sentence: 'Elle est versée chaque mois.'
+		});
+		expect(notif.success).toHaveBeenCalledWith('translation-feedback.sent');
+		expect(component.sentCorrections()).toEqual([{segment: 'Elle est versée', correction: 'Elle est payée', errorType: 'STYLE'}]);
+		expect(component.correctionTarget()).toBeNull();
+	});
+
+	it('un envoi terminé garde la fenêtre d’un autre passage choisi entre-temps', () => {
+		const response = new Subject<void>();
+		feedbackService.sendTranslationFeedback.mockReturnValue(response);
+		component.answerRendered();
+		component.toggleCorrection();
+		selectText('1er mai');
+		component.sendCorrection({errorType: 'NUMBERS_NAMES', correction: '1er mars'});
+
+		selectText('chaque mois');
+		response.next();
+
+		expect(component.sentCorrections()).toEqual([{segment: '1er mai', correction: '1er mars', errorType: 'NUMBERS_NAMES'}]);
+		expect(component.correctionTarget()?.segment).toBe('chaque mois');
+	});
+
+	it('ignore une réponse arrivée après la destruction du message', () => {
+		const response = new Subject<void>();
+		feedbackService.sendTranslationFeedback.mockReturnValue(response);
+		component.answerRendered();
+		component.toggleCorrection();
+		selectText('1er mai');
+		component.sendCorrection({errorType: 'NUMBERS_NAMES', correction: '1er mars'});
+
+		injector.destroy();
+		response.next();
+
+		expect(response.observed).toBe(false);
+		expect(component.sentCorrections()).toEqual([]);
+		expect(notif.success).not.toHaveBeenCalled();
+	});
+
+	it('refuse un passage trop long', () => {
+		container.insertAdjacentHTML('beforeend', `<p>${'x'.repeat(2001)}</p>`);
+		component.message = {...component.message, translations: undefined};
+		component.answerRendered();
+		component.startPassagePick();
+
+		selectText('x'.repeat(2001));
+
+		expect(component.notice()).toBe('too-long');
+		expect(component.pickingPassage()).toBe(true);
+	});
+
+	describe('au clavier', () => {
+		let input: HTMLInputElement;
+
+		beforeEach(() => {
+			jest.useFakeTimers();
+			input = body.appendChild(document.createElement('input'));
+			component.passageInput = new ElementRef(input);
+			component.answerRendered();
+		});
+
+		afterEach(() => jest.useRealTimers());
+
+		it('le passage saisi ouvre la correction, et le focus revient à la saisie à sa fermeture', () => {
+			component.toggleCorrection();
+			jest.runAllTimers();
+			expect(document.activeElement).toBe(input);
+
+			component.typedPassage = 'Elle  est versée';
+			input.blur();
+			component.chooseTypedPassage();
+
+			expect(component.typedPassage).toBe('');
+			expect(component.correctionTarget()).toEqual(
+				expect.objectContaining({segment: 'Elle est versée', context: {sentence: 'Elle est versée chaque mois.', segmentOffset: 0, translationIndex: 0}})
+			);
+			component.closeCorrection();
+			jest.runAllTimers();
+			expect(component.correctionTarget()).toBeNull();
+			expect(document.activeElement).toBe(input);
+		});
+
+		it('cherche le passage saisi dans la traduction seulement, et signale un passage introuvable', () => {
+			component.toggleCorrection();
+			component.typedPassage = 'Voici';
+			component.chooseTypedPassage();
+
+			expect(component.notice()).toBe('not-found');
+			expect(component.correctionTarget()).toBeNull();
+			expect(component.typedPassage).toBe('Voici');
+			jest.runAllTimers();
+			expect(component.notice()).toBeNull();
+
+			component.typedPassage = '  ';
+			component.chooseTypedPassage();
+			expect(component.notice()).toBeNull();
+		});
+	});
+
+	it('garde la fenêtre ouverte si l’envoi échoue', () => {
+		feedbackService.sendTranslationFeedback.mockReturnValue(throwError(() => new Error('500')));
+		component.answerRendered();
+		component.toggleCorrection();
+		selectText('1er mai');
+
+		component.sendCorrection({errorType: 'NUMBERS_NAMES', correction: '1er mars'});
+
+		expect(notif.error).toHaveBeenCalledWith('feedback.error');
+		expect(component.correctionTarget()?.segment).toBe('1er mai');
+		expect(component.sendingCorrection()).toBe(false);
+	});
+
+	it('surligne la traduction en mode correction et les passages corrigés, puis les retire', () => {
+		const registry = new Map<string, Set<Range>>();
+		const globals = globalThis as {Highlight?: unknown; CSS?: unknown};
+		const jsdomCss = globals.CSS;
+		globals.Highlight = class extends Set<Range> {
+			priority = 0;
+		};
+		globals.CSS = {highlights: registry};
+		try {
+			component.answerRendered();
+			component.toggleCorrection();
+			expect([...registry.get('zco-translation-scope')].map(r => r.toString())).toEqual([translatedText]);
+
+			selectText('impuissance');
+			component.sendCorrection({errorType: 'TERMINOLOGY', correction: 'allocation pour impotent'});
+			expect([...registry.get('zco-translation-sent')].map(r => r.toString())).toEqual(['impuissance']);
+
+			component.toggleCorrection();
+			expect(registry.get('zco-translation-scope').size).toBe(0);
+			expect(registry.get('zco-translation-sent').size).toBe(1);
+
+			injector.destroy();
+			expect(registry.get('zco-translation-sent').size).toBe(0);
+		} finally {
+			delete globals.Highlight;
+			globals.CSS = jsdomCss;
+		}
+	});
+	describe('fenêtre 👍/👎 et passage', () => {
+		let actions: {passagePicked: jest.Mock};
+		let emitted: unknown[];
+
+		beforeEach(() => {
+			actions = {passagePicked: jest.fn()};
+			component.actions = actions as never;
+			emitted = [];
+			component.feedback.subscribe(f => emitted.push(f));
+		});
+
+		it('sur une réponse sans traduction, rend le passage surligné n’importe où dans la réponse et remonte l’avis', () => {
+			component.message = {...component.message, translations: undefined};
+			component.answerRendered();
+			component.startPassagePick();
+
+			selectText('Voici');
+
+			expect(component.pickingPassage()).toBe(false);
+			expect(actions.passagePicked).toHaveBeenCalledWith(expect.objectContaining({segment: 'Voici', segmentOffset: 0}));
+			component.sendFeedback({messageId: 'm1', isPositive: false, segment: 'Voici'});
+			expect(emitted).toEqual([{messageId: 'm1', isPositive: false, segment: 'Voici'}]);
+			expect(feedbackService.sendTranslationFeedback).not.toHaveBeenCalled();
+		});
+
+		it('sur une traduction, le passage doit être dans la traduction, et l’avis part en feedback de traduction', () => {
+			component.answerRendered();
+			component.startPassagePick();
+
+			selectText('Voici');
+			expect(actions.passagePicked).not.toHaveBeenCalled();
+			expect(component.notice()).toBe('outside');
+
+			component.typedPassage = 'chaque mois';
+			component.chooseTypedPassage();
+			const passage = actions.passagePicked.mock.calls[0][0];
+			expect(passage).toEqual({
+				segment: 'chaque mois',
+				segmentOffset: 16,
+				sentence: 'Elle est versée chaque mois.',
+				translationIndex: 0
+			});
+
+			component.sendFeedback({messageId: 'm1', isPositive: true, comment: 'Clair', question: 'q', answer: 'a', ...passage});
+			expect(feedbackService.sendTranslationFeedback).toHaveBeenCalledWith({
+				conversationId: 'c1',
+				messageId: 'm1',
+				isPositive: true,
+				comment: 'Clair',
+				...passage
+			});
+			expect(notif.success).toHaveBeenCalledWith('feedback.success');
+			expect(emitted).toEqual([]);
+		});
+
+		describe('avec plusieurs traductions', () => {
+			beforeEach(() => {
+				// La deuxième est reformulée par l'agent : introuvable, elle compte dans le rang des suivantes.
+				const others = ['Traduction introuvable', 'Seconde traduction.'].map(text => ({sourceText: 'x', translatedText: text}));
+				component.message = {...component.message, translations: [...component.message.translations, ...others]};
+				container.insertAdjacentHTML('beforeend', '<p>Seconde traduction.</p>');
+				component.answerRendered();
+			});
+
+			const sentIndexes = () => feedbackService.sendTranslationFeedback.mock.calls.map(([feedback]) => feedback.translationIndex);
+
+			it('la correction porte sur la traduction du passage', () => {
+				component.toggleCorrection();
+				selectText('Seconde');
+				component.sendCorrection({errorType: 'STYLE', correction: 'Deuxième'});
+
+				expect(sentIndexes()).toEqual([2]);
+			});
+
+			it('l’avis avec passage porte sur la traduction du passage', () => {
+				component.startPassagePick();
+				selectText('Seconde');
+				component.sendFeedback({messageId: 'm1', isPositive: true, ...actions.passagePicked.mock.calls[0][0]});
+
+				expect(sentIndexes()).toEqual([2]);
+			});
+
+			it('l’avis sans passage porte sur chaque traduction affichée, avec une seule notification', () => {
+				component.sendFeedback({messageId: 'm1', isPositive: true, comment: 'Clair'});
+
+				expect(sentIndexes()).toEqual([0, 2]);
+				expect(notif.success).toHaveBeenCalledTimes(1);
+			});
+		});
+
+		it('Échap abandonne le choix : la fenêtre rouvre sans passage', () => {
+			component.answerRendered();
+			component.onEscape();
+			expect(actions.passagePicked).not.toHaveBeenCalled();
+
+			component.startPassagePick();
+			component.onEscape();
+
+			expect(actions.passagePicked).toHaveBeenCalledWith(null);
+			expect(component.pickingPassage()).toBe(false);
+		});
 	});
 });

@@ -46,7 +46,7 @@ describe('MessageActionComponent', () => {
 	/** Bouton d'action, par son nom accessible (clé de traduction : aucune traduction chargée). */
 	const button = (label: string): HTMLButtonElement => fixture.nativeElement.querySelector(`button[aria-label="${label}"]`);
 
-	const render = (inputs: Partial<{regenerable: boolean}> = {}): void => {
+	const render = (inputs: Partial<{regenerable: boolean; correctable: boolean; correcting: boolean}> = {}): void => {
 		fixture = TestBed.createComponent(MessageActionComponent);
 		component = fixture.componentInstance;
 		fixture.componentRef.setInput('message', answer);
@@ -85,6 +85,26 @@ describe('MessageActionComponent', () => {
 	afterEach(() => {
 		delete (globalThis as {speechSynthesis?: unknown}).speechSynthesis;
 		delete (globalThis as {SpeechSynthesisUtterance?: unknown}).SpeechSynthesisUtterance;
+	});
+
+	it('sur une traduction, 👎 entre et sort du mode correction et 👍 ouvre la fenêtre de la traduction', () => {
+		render({correctable: true});
+		const toggled = jest.fn();
+		component.correct.subscribe(toggled);
+		expect(fixture.nativeElement.querySelector('button.translation-rate')).toBeNull();
+
+		button('translation-feedback.report').click();
+		expect(toggled).toHaveBeenCalledTimes(1);
+		expect(dialog.open).not.toHaveBeenCalled();
+
+		fixture.componentRef.setInput('correcting', true);
+		fixture.detectChanges();
+		expect(button('translation-feedback.done').classList).toContain('correcting');
+
+		dialogResult = undefined;
+		button('translation-feedback.good').click();
+		expect(component.feedBackTitle).toBe('translation-feedback.positive');
+		expect(dialog.open).toHaveBeenCalledTimes(1);
 	});
 
 	it('propose l’édition de la FAQ aux experts et Régénérer sur la dernière réponse', () => {
@@ -174,6 +194,34 @@ describe('MessageActionComponent', () => {
 			component.openFeedbackDialog(false);
 
 			expect(feedbacks[0].category).toBeUndefined();
+		});
+
+		it('« Sélectionner un passage » ferme la fenêtre, puis le passage choisi part avec l’avis', () => {
+			const passage = {segment: '65 ans', segmentOffset: 26, sentence: answer.message};
+			const select = jest.fn();
+			component.selectPassage.subscribe(select);
+			dialogResult = 'passage';
+
+			component.openFeedbackDialog(false);
+			expect(select).toHaveBeenCalledTimes(1);
+			expect(feedbacks).toEqual([]);
+
+			component.feedbackFrmCtrl.setValue('Âge faux');
+			dialogResult = true;
+			component.passagePicked(passage);
+
+			expect(dialog.open).toHaveBeenCalledTimes(2);
+			expect(feedbacks[0]).toEqual(expect.objectContaining({isPositive: false, comment: 'Âge faux', ...passage}));
+		});
+
+		it('un choix abandonné rouvre la fenêtre sans passage', () => {
+			component.openFeedbackDialog(true);
+			feedbacks.length = 0;
+
+			component.passagePicked(null);
+
+			expect(feedbacks).toEqual([expect.objectContaining({isPositive: true})]);
+			expect(feedbacks[0].segment).toBeUndefined();
 		});
 
 		it('rien n’est émis si le dialogue est annulé', () => {

@@ -14,8 +14,8 @@
 	mat-icon-button
 	type="button"
 	class="message-action"
-	[matTooltip]="'good.answer' | translate"
-	[attr.aria-label]="'good.answer' | translate"
+	[matTooltip]="(correctable ? 'translation-feedback.good' : 'good.answer') | translate"
+	[attr.aria-label]="(correctable ? 'translation-feedback.good' : 'good.answer') | translate"
 	(click)="openFeedbackDialog(true)"
 >
 	<mat-icon svgIcon="thumbs_up"></mat-icon>
@@ -24,9 +24,10 @@
 	mat-icon-button
 	type="button"
 	class="message-action"
-	[matTooltip]="'bad.answer' | translate"
-	[attr.aria-label]="'bad.answer' | translate"
-	(click)="openFeedbackDialog(false)"
+	[class.correcting]="correctable && correcting"
+	[matTooltip]="thumbsDownLabel | translate"
+	[attr.aria-label]="thumbsDownLabel | translate"
+	(click)="thumbsDown()"
 >
 	<mat-icon svgIcon="thumbs_down"></mat-icon>
 </button>
@@ -93,7 +94,19 @@
 				}
 			</mat-radio-group>
 		}
-		<textarea [formControl]="feedbackFrmCtrl" placeholder="{{ 'feedback.comment.placeholder' | translate }}"></textarea>
+		@if (passage(); as chosen) {
+			<p class="feedback-passage">
+				<q>{{ chosen.segment }}</q>
+				<button mat-button type="button" [mat-dialog-close]="'passage'">{{ "feedback.passage.change" | translate }}</button>
+				<button mat-button type="button" (click)="passage.set(null)">{{ "feedback.passage.remove" | translate }}</button>
+			</p>
+		} @else {
+			<button mat-button type="button" class="feedback-passage" [mat-dialog-close]="'passage'">
+				<mat-icon svgIcon="pencil"></mat-icon>
+				{{ "feedback.passage.select" | translate }}
+			</button>
+		}
+		<textarea [formControl]="feedbackFrmCtrl" [maxlength]="maxCommentLength" placeholder="{{ 'feedback.comment.placeholder' | translate }}"></textarea>
 	</div>
 	<div mat-dialog-actions>
 		<button class="red-button" mat-button [obButton]="'secondary'" matDialogClose>

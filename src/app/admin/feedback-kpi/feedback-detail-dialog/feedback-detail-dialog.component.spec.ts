@@ -82,6 +82,34 @@ describe('FeedbackDetailDialogComponent', () => {
 		expect(element().querySelector('.source-list')).toBeNull();
 	});
 
+	it('affiche une erreur de traduction : type, correction, passage, langues, modèle, texte source et traduction', () => {
+		setup(
+			aMessageFeedback({
+				feedbackType: 'TRANSLATION',
+				category: undefined,
+				errorType: 'TERMINOLOGY',
+				correction: 'impotent',
+				segment: 'impuissance',
+				sentence: 'L’indemnité d’impuissance est versée.',
+				sourceLanguage: 'Allemand',
+				targetLanguage: 'fr',
+				model: 'qwen',
+				promptVersion: '3',
+				question: 'Die Hilflosenentschädigung wird ausgerichtet.',
+				answer: 'L’indemnité d’impuissance est versée.'
+			})
+		);
+
+		expect(text()).toContain('translation-feedback.type.TERMINOLOGY');
+		expect(text()).toContain('impotent');
+		expect(element().querySelector('q')?.textContent).toBe('impuissance');
+		expect(text()).toContain('Allemand → fr');
+		expect(text()).toContain('qwen (admin.feedback.promptVersion 3)');
+		expect(text()).toContain('admin.feedback.sourceText');
+		expect(text()).toContain('Die Hilflosenentschädigung wird ausgerichtet.');
+		expect(text()).not.toContain('question');
+	});
+
 	it('met à jour le statut', () => {
 		const data = aMessageFeedback();
 		setup(data);

@@ -60,7 +60,7 @@
 }
 @if (message.source !== ChatMessageSource.USER) {
 	<div>
-		<div class="flex-column">
+		<div #answerBody class="flex-column answer-body">
 			@if (isGenerating) {
 				<div class="turn-controls">
 					<button
@@ -78,14 +78,61 @@
 			@if (message.toolSteps?.length) {
 				<zco-tool-steps [steps]="message.toolSteps" [generating]="isGenerating" (approvalDecided)="toolApproval.emit($event)" />
 			}
+			@if (correcting() || pickingPassage()) {
+				<p class="correction-banner" role="status">{{ bannerKey | translate: { max: maxPassageLength } }}</p>
+				<form class="passage-entry" (ngSubmit)="chooseTypedPassage()">
+					<label [for]="'passage-entry-' + message.clientId">{{ "feedback.passage.keyboard" | translate }}</label>
+					<input
+						#passageInput
+						type="text"
+						name="typedPassage"
+						[id]="'passage-entry-' + message.clientId"
+						[maxlength]="maxPassageLength"
+						[(ngModel)]="typedPassage"
+					/>
+					<button
+						type="submit"
+						class="action-icon"
+						[disabled]="!typedPassage.trim()"
+						[attr.aria-label]="'feedback.passage.keyboard.submit' | translate"
+						[matTooltip]="'feedback.passage.keyboard.submit' | translate"
+					>
+						<mat-icon svgIcon="checkmark"></mat-icon>
+					</button>
+				</form>
+			}
 			<markdown
+				#answer
 				class="markdown-content"
 				[class.status-label]="showsProgressStatus"
 				[class.streaming]="isGenerating && !message.status && !!message.message"
 				[data]="message.message"
 				[zcoCitations]="message.sources"
 				(citationSelected)="showCitedSource($event)"
+				(ready)="answerRendered()"
 			></markdown>
+			@if (correctionTarget(); as target) {
+				<zco-translation-correction
+					[style.top.px]="target.top"
+					[style.left.px]="target.left"
+					[segment]="target.segment"
+					[submitting]="sendingCorrection()"
+					(submitted)="sendCorrection($event)"
+					(cancelled)="closeCorrection()"
+				/>
+			}
+			@if (sentCorrections().length) {
+				<div class="corrections-sent">
+					<span>{{ "translation-feedback.sent.list" | translate }}</span>
+					<ul>
+						@for (sent of sentCorrections(); track $index) {
+							<li>
+								<q>{{ sent.segment }}</q> → <q>{{ sent.correction ?? "" }}</q> ({{ "translation-feedback.type." + sent.errorType | translate }})
+							</li>
+						}
+					</ul>
+				</div>
+			}
 			@if (hasMultipleSources) {
 				<mat-expansion-panel
 					class="sources-panel"
@@ -129,8 +176,12 @@
 				[message]="message"
 				[previousMessage]="previousMessage"
 				[regenerable]="replayable"
+				[correctable]="correctable()"
+				[correcting]="correcting()"
 				(feedback)="sendFeedback($event)"
 				(regenerate)="regenerate.emit()"
+				(correct)="toggleCorrection()"
+				(selectPassage)="startPassagePick()"
 			></zco-message-action>
 		</div>
 	</div>

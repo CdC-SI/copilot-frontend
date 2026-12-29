@@ -19,6 +19,11 @@
 	</div>
 
 	<div class="filters-bar">
+		<mat-button-toggle-group class="type-tabs" [value]="type" (change)="onTypeChange($event.value)">
+			<mat-button-toggle value="ANSWER">{{ "admin.feedback.type.ANSWER" | translate }}</mat-button-toggle>
+			<mat-button-toggle value="TRANSLATION">{{ "admin.feedback.type.TRANSLATION" | translate }}</mat-button-toggle>
+		</mat-button-toggle-group>
+
 		<mat-button-toggle-group class="status-tabs" [value]="statusFilter" (change)="onStatusTabChange($event.value)">
 			@for (tab of statusTabs; track tab) {
 				<mat-button-toggle [value]="tab">
@@ -28,17 +33,19 @@
 			}
 		</mat-button-toggle-group>
 
-		<mat-form-field appearance="outline" class="category-filter">
-			<mat-label>{{ "admin.feedback.filter.category" | translate }}</mat-label>
-			<mat-select [value]="categoryFilter" (selectionChange)="onCategoryFilterChange($event.value)">
-				<mat-option value="ALL">{{ "admin.feedback.filter.all" | translate }}</mat-option>
-				@for (cat of categoryOptions; track cat) {
-					<mat-option [value]="cat">
-						{{ "feedback.category." + cat | translate }}
-					</mat-option>
-				}
-			</mat-select>
-		</mat-form-field>
+		@if (type === "ANSWER") {
+			<mat-form-field appearance="outline" class="category-filter">
+				<mat-label>{{ "admin.feedback.filter.category" | translate }}</mat-label>
+				<mat-select [value]="categoryFilter" (selectionChange)="onCategoryFilterChange($event.value)">
+					<mat-option value="ALL">{{ "admin.feedback.filter.all" | translate }}</mat-option>
+					@for (cat of categoryOptions; track cat) {
+						<mat-option [value]="cat">
+							{{ "feedback.category." + cat | translate }}
+						</mat-option>
+					}
+				</mat-select>
+			</mat-form-field>
+		}
 	</div>
 
 	<div class="grid">
@@ -85,7 +92,7 @@
 
 		<!-- Category breakdown -->
 		<mat-card class="ob-card chart-card">
-			<mat-card-title>{{ "admin.feedback.byCategory" | translate }}</mat-card-title>
+			<mat-card-title>{{ (type === "ANSWER" ? "admin.feedback.byCategory" : "admin.feedback.byErrorType") | translate }}</mat-card-title>
 			<mat-card-content>
 				<div class="chart">
 					<canvas baseChart [data]="categoryDoughnutData" [type]="'doughnut'" [options]="doughnutOpts"></canvas>
@@ -103,66 +110,68 @@
 			</mat-card-content>
 		</mat-card>
 
-		<!-- Top sources table -->
-		<mat-card class="ob-card table-card">
-			<mat-card-title>{{ "admin.feedback.sources" | translate }}</mat-card-title>
-			<mat-card-content>
-				<table mat-table matSort #topSourcesSort="matSort" [matSortActive]="'pos'" [matSortDirection]="'desc'" [dataSource]="sourcesData" class="ob-table">
-					<ng-container matColumnDef="documentTitle">
-						<th mat-header-cell *matHeaderCellDef>{{ "document.title" | translate }}</th>
-						<td mat-cell *matCellDef="let r">
-							@if (r.documentUrl) {
-								<span>{{ r.documentUrl }}</span>
-							} @else {
-								{{ r.documentTitle }}
-							}
-						</td>
-					</ng-container>
-					<ng-container matColumnDef="neg">
-						<th mat-header-cell *matHeaderCellDef mat-sort-header>👎</th>
-						<td mat-cell *matCellDef="let r">{{ r.neg || 0 }}</td>
-					</ng-container>
-					<ng-container matColumnDef="pos">
-						<th mat-header-cell *matHeaderCellDef mat-sort-header>👍</th>
-						<td mat-cell *matCellDef="let r">{{ r.pos || 0 }}</td>
-					</ng-container>
-					<ng-container matColumnDef="statuses">
-						<th mat-header-cell *matHeaderCellDef>{{ "status" | translate }}</th>
-						<td mat-cell *matCellDef="let r">
-							@if (r.statusCounts.NEW) {
-								<span class="status-chip status-new">{{ "feedback.status.NEW" | translate }} {{ r.statusCounts.NEW }}</span>
-							}
-							@if (r.statusCounts.TREATED) {
-								<span class="status-chip status-treated"> {{ "feedback.status.TREATED" | translate }} {{ r.statusCounts.TREATED }} </span>
-							}
-							@if (r.statusCounts.OBSOLETE) {
-								<span class="status-chip status-obsolete"> {{ "feedback.status.OBSOLETE" | translate }} {{ r.statusCounts.OBSOLETE }} </span>
-							}
-						</td>
-					</ng-container>
-					<ng-container matColumnDef="actions">
-						<th mat-header-cell *matHeaderCellDef></th>
-						<td mat-cell *matCellDef="let r">
-							<button
-								mat-icon-button
-								[obButton]="'secondary'"
-								[attr.aria-label]="'details' | translate"
-								[matTooltip]="'details' | translate"
-								(click)="openSourceDetail(r)"
-							>
-								<mat-icon svgIcon="plus"></mat-icon>
-							</button>
-						</td>
-					</ng-container>
-					<tr mat-header-row *matHeaderRowDef="sourcesDisplayedColumns"></tr>
-					<tr mat-row *matRowDef="let row; columns: sourcesDisplayedColumns"></tr>
-				</table>
-				@if (!sourcesData.data.length) {
-					<div class="empty-state">{{ "admin.feedback.empty" | translate }}</div>
-				}
-				<mat-paginator #topSourcesPaginator [pageSizeOptions]="[5, 10, 25]" [pageSize]="5"></mat-paginator>
-			</mat-card-content>
-		</mat-card>
+		<!-- Top sources table (answers only) -->
+		@if (type === "ANSWER") {
+			<mat-card class="ob-card table-card">
+				<mat-card-title>{{ "admin.feedback.sources" | translate }}</mat-card-title>
+				<mat-card-content>
+					<table mat-table matSort #topSourcesSort="matSort" [matSortActive]="'pos'" [matSortDirection]="'desc'" [dataSource]="sourcesData" class="ob-table">
+						<ng-container matColumnDef="documentTitle">
+							<th mat-header-cell *matHeaderCellDef>{{ "document.title" | translate }}</th>
+							<td mat-cell *matCellDef="let r">
+								@if (r.documentUrl) {
+									<span>{{ r.documentUrl }}</span>
+								} @else {
+									{{ r.documentTitle }}
+								}
+							</td>
+						</ng-container>
+						<ng-container matColumnDef="neg">
+							<th mat-header-cell *matHeaderCellDef mat-sort-header>👎</th>
+							<td mat-cell *matCellDef="let r">{{ r.neg || 0 }}</td>
+						</ng-container>
+						<ng-container matColumnDef="pos">
+							<th mat-header-cell *matHeaderCellDef mat-sort-header>👍</th>
+							<td mat-cell *matCellDef="let r">{{ r.pos || 0 }}</td>
+						</ng-container>
+						<ng-container matColumnDef="statuses">
+							<th mat-header-cell *matHeaderCellDef>{{ "status" | translate }}</th>
+							<td mat-cell *matCellDef="let r">
+								@if (r.statusCounts.NEW) {
+									<span class="status-chip status-new">{{ "feedback.status.NEW" | translate }} {{ r.statusCounts.NEW }}</span>
+								}
+								@if (r.statusCounts.TREATED) {
+									<span class="status-chip status-treated"> {{ "feedback.status.TREATED" | translate }} {{ r.statusCounts.TREATED }} </span>
+								}
+								@if (r.statusCounts.OBSOLETE) {
+									<span class="status-chip status-obsolete"> {{ "feedback.status.OBSOLETE" | translate }} {{ r.statusCounts.OBSOLETE }} </span>
+								}
+							</td>
+						</ng-container>
+						<ng-container matColumnDef="actions">
+							<th mat-header-cell *matHeaderCellDef></th>
+							<td mat-cell *matCellDef="let r">
+								<button
+									mat-icon-button
+									[obButton]="'secondary'"
+									[attr.aria-label]="'details' | translate"
+									[matTooltip]="'details' | translate"
+									(click)="openSourceDetail(r)"
+								>
+									<mat-icon svgIcon="plus"></mat-icon>
+								</button>
+							</td>
+						</ng-container>
+						<tr mat-header-row *matHeaderRowDef="sourcesDisplayedColumns"></tr>
+						<tr mat-row *matRowDef="let row; columns: sourcesDisplayedColumns"></tr>
+					</table>
+					@if (!sourcesData.data.length) {
+						<div class="empty-state">{{ "admin.feedback.empty" | translate }}</div>
+					}
+					<mat-paginator #topSourcesPaginator [pageSizeOptions]="[5, 10, 25]" [pageSize]="5"></mat-paginator>
+				</mat-card-content>
+			</mat-card>
+		}
 
 		<!-- Latest feedback table -->
 		<mat-card class="ob-card table-card wide">
@@ -186,6 +195,22 @@
 								<span class="category-chip">{{ "feedback.category." + r.category | translate }}</span>
 							}
 						</td>
+					</ng-container>
+					<ng-container matColumnDef="errorType">
+						<th mat-header-cell *matHeaderCellDef>{{ "translation-feedback.box.type" | translate }}</th>
+						<td mat-cell *matCellDef="let r">
+							@if (r.errorType) {
+								<span class="category-chip">{{ "translation-feedback.type." + r.errorType | translate }}</span>
+							}
+						</td>
+					</ng-container>
+					<ng-container matColumnDef="segment">
+						<th mat-header-cell *matHeaderCellDef>{{ "admin.feedback.segment" | translate }}</th>
+						<td mat-cell *matCellDef="let r">{{ r.segment }}</td>
+					</ng-container>
+					<ng-container matColumnDef="correction">
+						<th mat-header-cell *matHeaderCellDef>{{ "translation-feedback.box.correction" | translate }}</th>
+						<td mat-cell *matCellDef="let r">{{ r.correction }}</td>
 					</ng-container>
 					<ng-container matColumnDef="question">
 						<th mat-header-cell *matHeaderCellDef>{{ "question" | translate }}</th>
