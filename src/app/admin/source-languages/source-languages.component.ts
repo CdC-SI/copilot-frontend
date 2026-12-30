@@ -20,14 +20,19 @@ import {
 import {MatTooltip} from '@angular/material/tooltip';
 import {TranslatePipe} from '@ngx-translate/core';
 import {ObButtonDirective, ObNotificationService} from '@oblique/oblique';
+import {Observable, catchError, forkJoin, map, of} from 'rxjs';
 import {ConfirmDialogComponent} from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import {SourceLanguage} from '../../shared/model/source-language';
 import {LanguageNamePipe} from '../../shared/pipes/language-name.pipe';
 import {SourceLanguageService} from '../../shared/services/source-language.service';
-import {injectCurrentLang} from '../../shared/utils/language-name';
+import {downloadBlob} from '../../shared/utils/file-download.utils';
+import {ISO_639_1_CODES, injectCurrentLang} from '../../shared/utils/language-name';
 import {SourceLanguageEditDialogComponent, SourceLanguageEditDialogData} from './source-language-edit-dialog/source-language-edit-dialog.component';
 
-/** Langues sources de traduction validées (F29) : liste, ajout, modification et suppression. */
+/** Nom du fichier d'export, relu par l'import (reprise de la liste dans un autre environnement). */
+export const SOURCE_LANGUAGES_FILE = 'zia-langues-sources.json';
+
+/** Langues sources de traduction validées (F29) : liste, ajout, modification, suppression, export et import JSON. */
 @Component({
 	selector: 'zco-source-languages',
 	templateUrl: './source-languages.component.html',
@@ -121,4 +126,74 @@ export class SourceLanguagesComponent implements OnInit {
 				});
 			});
 	}
+
+	exportLanguages(): void {
+		const content = this.languages.map(({code, validatedOn, remark}) => ({code, validatedOn, remark: remark ?? null}));
+		downloadBlob(new Blob([JSON.stringify(content, null, 2)], {type: 'application/json'}), SOURCE_LANGUAGES_FILE);
+	}
+
+	/** Import d'un export : ajoute les langues absentes, met à jour celles qui diffèrent ; aucune langue n'est retirée. */
+	async importLanguages(event: Event): Promise<void> {
+		const input = event.target as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		const imported = parseSourceLanguages(await file.text());
+		if (!imported) {
+			this.notif.error('admin.sourceLanguages.import.invalid');
+			return;
+		}
+		const existing = new Map(this.languages.map(language => [language.code, language]));
+		const calls: Observable<boolean>[] = imported
+			.filter(language => !sameLanguage(language, existing.get(language.code)))
+			.map(language =>
+				(existing.has(language.code)
+					? this.sourceLanguageService.update(language.code, {validatedOn: language.validatedOn, remark: language.remark})
+					: this.sourceLanguageService.create(language)
+				).pipe(
+					map(() => true),
+					catchError(() => of(false))
+				)
+			);
+		if (!calls.length) {
+			this.notif.info('admin.sourceLanguages.import.unchanged');
+			return;
+		}
+		forkJoin(calls).subscribe(results => {
+			const failed = results.filter(ok => !ok).length;
+			if (failed) this.notif.error({message: 'admin.sourceLanguages.import.error', messageParams: {failed, count: results.length}});
+			else this.notif.success({message: 'admin.sourceLanguages.import.success', messageParams: {count: results.length}});
+			this.reload();
+		});
+	}
+}
+
+/** Langues d'un fichier d'export, ou `null` si le contenu n'en est pas un (JSON, code ISO 639-1, date, remarque, doublon). */
+function parseSourceLanguages(text: string): SourceLanguage[] | null {
+	let content: unknown;
+	try {
+		content = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (!Array.isArray(content)) return null;
+	const languages = content.map(toSourceLanguage).filter((language): language is SourceLanguage => !!language);
+	const valid = languages.length === content.length && new Set(languages.map(({code}) => code)).size === languages.length;
+	return valid ? languages : null;
+}
+
+function toSourceLanguage(item: unknown): SourceLanguage | null {
+	if (!item || typeof item !== 'object') return null;
+	const {code, validatedOn, remark} = item as Record<string, unknown>;
+	const validRemark = remark === undefined || remark === null || (typeof remark === 'string' && remark.length <= 500);
+	if (typeof code !== 'string' || !ISO_639_1_CODES.includes(code) || !isIsoDate(validatedOn) || !validRemark) return null;
+	return {code, validatedOn, remark: typeof remark === 'string' ? remark.trim() || null : null};
+}
+
+function isIsoDate(value: unknown): value is string {
+	return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+function sameLanguage(language: SourceLanguage, current?: SourceLanguage): boolean {
+	return !!current && current.validatedOn === language.validatedOn && (current.remark ?? null) === language.remark;
 }

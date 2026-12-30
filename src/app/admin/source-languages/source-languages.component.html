@@ -1,5 +1,14 @@
 <div class="source-languages-root">
 	<div class="actions-bar">
+		<button mat-button type="button" [obButton]="'secondary'" [disabled]="!languages.length" (click)="exportLanguages()">
+			<mat-icon svgIcon="download"></mat-icon>
+			{{ "admin.sourceLanguages.export.cta" | translate }}
+		</button>
+		<button mat-button type="button" [obButton]="'secondary'" (click)="importInput.click()">
+			<mat-icon svgIcon="upload"></mat-icon>
+			{{ "admin.sourceLanguages.import.cta" | translate }}
+		</button>
+		<input #importInput type="file" accept=".json,application/json" hidden (change)="importLanguages($event)" />
 		<button mat-button [obButton]="'primary'" (click)="openDialog()">
 			<mat-icon svgIcon="plus"></mat-icon>
 			{{ "admin.sourceLanguages.create.cta" | translate }}
