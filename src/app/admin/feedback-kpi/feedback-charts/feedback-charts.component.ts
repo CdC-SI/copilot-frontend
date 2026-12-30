@@ -9,6 +9,12 @@ import {documentLabel, isPositive, isSourceFeedback} from '../feedback-entries';
 
 ChartJS.register(...registerables);
 
+/** Jour (`yyyy-MM-dd`) d'un horodatage dans le fuseau du navigateur, celui des dates de la liste. */
+function localDay(timestamp: string): string {
+	const date = new Date(timestamp);
+	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 /** Nombre de libellés au plus dans la répartition des retours négatifs. */
 const TOP = 8;
 
@@ -55,8 +61,8 @@ export class FeedbackChartsComponent {
 	readonly timeline = computed<ChartConfiguration<'bar'>['data']>(() => {
 		this.lang();
 		const days = new Map<string, {positive: number; negative: number}>();
-		for (const entry of [...this.entries()].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
-			const day = entry.timestamp.slice(0, 10);
+		for (const entry of [...this.entries()].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())) {
+			const day = localDay(entry.timestamp);
 			const counts = days.get(day) ?? {positive: 0, negative: 0};
 			counts[isPositive(entry) ? 'positive' : 'negative']++;
 			days.set(day, counts);
@@ -74,15 +80,18 @@ export class FeedbackChartsComponent {
 	/** Retours négatifs par catégorie, type d'erreur ou document selon la vue (les plus fréquents). */
 	readonly breakdown = computed<ChartConfiguration<'bar'>['data']>(() => {
 		this.lang();
-		const counts = new Map<string, number>();
+		// Regroupés par clé (document : identifiant, deux documents pouvant porter le même titre), affichés par libellé.
+		const counts = new Map<string, {label: string; count: number}>();
 		for (const entry of this.entries().filter(e => !isPositive(e))) {
-			const label = this.breakdownLabel(entry);
-			counts.set(label, (counts.get(label) ?? 0) + 1);
+			const key = isSourceFeedback(entry) ? entry.documentId : this.breakdownLabel(entry);
+			const group = counts.get(key) ?? {label: this.breakdownLabel(entry), count: 0};
+			group.count++;
+			counts.set(key, group);
 		}
-		const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, TOP);
+		const top = [...counts.values()].sort((a, b) => b.count - a.count).slice(0, TOP);
 		return {
-			labels: top.map(([label]) => label),
-			datasets: [{label: this.translate.instant('admin.feedback.negative'), data: top.map(([, count]) => count), backgroundColor: '#ef5350'}]
+			labels: top.map(group => group.label),
+			datasets: [{label: this.translate.instant('admin.feedback.negative'), data: top.map(group => group.count), backgroundColor: '#ef5350'}]
 		};
 	});
 

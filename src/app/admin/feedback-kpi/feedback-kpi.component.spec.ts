@@ -301,6 +301,42 @@ describe('FeedbackKpiComponent', () => {
 		expect(component.selected()).toBeNull();
 	});
 
+	it('n’annule pas un changement plus récent quand une requête antérieure échoue', () => {
+		const first = new Subject<void>();
+		feedbackService.updateStatuses.mockReturnValueOnce(first);
+		component.setStatusFilter('ALL');
+
+		component.changeStatus([answers[0]], 'TREATED');
+		component.changeStatus([component.rows().find(entry => entry.id === 1)], 'OBSOLETE');
+		first.error(new Error('500'));
+
+		expect(component.rows().find(entry => entry.id === 1).status).toBe('OBSOLETE');
+		expect(notifications.error).toHaveBeenCalledWith('admin.feedback.status.error');
+	});
+
+	it('ne rouvre pas le détail d’une autre vue au retour d’un échec', () => {
+		const pending = new Subject<void>();
+		feedbackService.updateStatuses.mockReturnValue(pending);
+		list().opened.emit(answers[1]);
+		component.changeStatus([answers[1], answers[0]], 'TREATED');
+		component.setView('SOURCES');
+
+		pending.error(new Error('500'));
+
+		expect(component.selectedId()).toBeNull();
+	});
+
+	it('envoie les changements de statut par lots de 500 et n’annule que le lot en échec', () => {
+		answers = Array.from({length: 501}, (_, i) => aMessageFeedback({id: i + 1}));
+		component.reload();
+		feedbackService.updateStatuses.mockReturnValueOnce(of(undefined)).mockReturnValueOnce(throwError(() => new Error('400')));
+
+		component.changeStatus(component.rows(), 'TREATED');
+
+		expect(feedbackService.updateStatuses.mock.calls.map(([, ids]) => ids.length)).toEqual([500, 1]);
+		expect(ids(component.rows())).toEqual([501]);
+	});
+
 	it('recharge la période et les compteurs à la demande', () => {
 		component.reload();
 

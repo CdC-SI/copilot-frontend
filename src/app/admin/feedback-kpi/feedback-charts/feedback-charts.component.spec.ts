@@ -85,6 +85,21 @@ describe('FeedbackChartsComponent', () => {
 		expect(element().textContent).toContain('admin.feedback.chart.byDocument');
 	});
 
+	it('regroupe par jour dans le fuseau du navigateur', () => {
+		render('ANSWERS', [
+			aMessageFeedback({id: 1, timestamp: new Date(2026, 0, 15, 23, 30).toISOString()}),
+			aMessageFeedback({id: 2, timestamp: new Date(2026, 0, 15, 0, 30).toISOString()})
+		]);
+
+		expect((charts()[0].data() as {labels: string[]}).labels).toEqual(['15.01.2026']);
+	});
+
+	it('distingue deux documents de même titre', () => {
+		render('SOURCES', [aSourceFeedback({id: 1, documentId: 'doc-1'}), aSourceFeedback({id: 2, documentId: 'doc-2'})]);
+
+		expect(charts()[1].data()).toEqual({labels: ['directive-avs.pdf', 'directive-avs.pdf'], datasets: [expect.objectContaining({data: [1, 1]})]});
+	});
+
 	it('signale l’absence de retour négatif', () => {
 		render('SOURCES', [aSourceFeedback({feedbackType: 'POSITIVE', status: 'TREATED'})]);
 
