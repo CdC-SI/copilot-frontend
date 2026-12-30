@@ -22,6 +22,8 @@ import {ChatAttachmentsStore} from './chat-attachments.store';
 import {ChatConversationsStore} from './chat-conversations.store';
 import {ChatGenerationStore, StreamingCallbacks, StreamingTarget} from './chat-generation.store';
 import {ChatScrollRequest, ChatTurn, StreamOptions} from './chat.models';
+import {QuestionHistory} from './question-history';
+import {HistoryDirection} from '../shared/components/autocomplete-input/autocomplete-input.component';
 import {AutocompleteType, ChatAutocompleteService, ChatConversationManagerService, ChatSuggestionService, LANGUAGE_MAP} from './services';
 
 /**
@@ -58,8 +60,11 @@ export class ChatStore {
 	readonly scrollRequests = new Subject<ChatScrollRequest>();
 	/** Demandes de focus sur la saisie (nouvelle conversation, conversation ouverte, exemple choisi). */
 	readonly focusRequests = new Subject<void>();
+	/** Demandes de modification de la dernière question (raccourci clavier, F32). */
+	readonly editRequests = new Subject<void>();
 	readonly userFirstName = computed(() => this.user()?.firstName?.trim() || null);
 	private readonly isCommandMode = signal(false);
+	private readonly history = new QuestionHistory();
 	private readonly form = signal<{def: FormDef; group: FormGroup} | undefined>(undefined);
 	private readonly searchValue = toSignal(this.searchCtrl.valueChanges, {initialValue: this.searchCtrl.value});
 	private readonly authService = inject(AuthenticationServiceV2);
@@ -126,7 +131,21 @@ export class ChatStore {
 		this.clearSearch();
 	}
 
+	/** ↑ / ↓ dans la saisie : rappelle les questions de la conversation (F32) ; `false` si rien ne change. */
+	recallQuestion(direction: HistoryDirection, atEdge = true): boolean {
+		const questions = this.messages()
+			.filter(message => message.source === ChatMessageSource.USER && !!message.message)
+			.map(message => message.message)
+			.reverse();
+		const current: unknown = this.searchCtrl.value;
+		const text = this.history.navigate(direction, questions, typeof current === 'string' ? current : '', atEdge);
+		if (text === null) return false;
+		this.searchCtrl.setValue(text);
+		return true;
+	}
+
 	newChat(): void {
+		this.history.reset();
 		this.generation.cancelPending();
 		this.conversations.startNew();
 		this.attachmentsStore.reset();
@@ -137,6 +156,7 @@ export class ChatStore {
 	}
 
 	selectConversation(chatTitle: ChatTitle): void {
+		this.history.reset();
 		this.conversations.markSelected(chatTitle.conversationId);
 		this.generation.cancelPending();
 		this.attachmentsStore.suspend();
@@ -159,6 +179,7 @@ export class ChatStore {
 	deleteConversation(conversation: ChatTitle): void {
 		this.generation.cancelConversation(conversation.conversationId);
 		if (this.conversations.remove(conversation.conversationId)) {
+			this.history.reset();
 			this.manager.initNewChat();
 			this.suggestionService.clearSpecificSuggestions();
 			this.scrollRequests.next('reset');
@@ -276,6 +297,7 @@ export class ChatStore {
 
 	private ask(text: string, workspace?: string): void {
 		if (this.attachmentsStore.isUploading()) return;
+		this.history.reset();
 		const conversationId = this.conversations.ensureCurrent(text);
 		this.conversations.listProvisional(text);
 		const question = this.manager.addMessage(conversationId, ChatMessageSource.USER, text);

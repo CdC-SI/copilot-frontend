@@ -1,4 +1,4 @@
-import {ElementRef, Injector, SimpleChange, runInInjectionContext} from '@angular/core';
+import {ChangeDetectorRef, ElementRef, Injector, SimpleChange, runInInjectionContext} from '@angular/core';
 import {ChatMessageComponent} from './chat-message.component';
 import {ChatMessage, ChatMessageSource} from '../../model/chat-message';
 import {MessageSource} from '../../model/chat-history';
@@ -8,8 +8,10 @@ import {NotificationMock, notificationMock, provideNotificationMock} from '../..
 import {rangeFromOffsets} from '../../utils/translation-range';
 import {Subject, of, throwError} from 'rxjs';
 
+/** Détection des changements, réclamée quand l'édition s'ouvre hors du gabarit (raccourci clavier). */
+const changeDetector = {provide: ChangeDetectorRef, useValue: {markForCheck: jest.fn()}};
 /** Services de la correction des traductions, inutilisés par ces tests. */
-const correctionServices = [{provide: FeedbackService, useValue: {}}, provideNotificationMock()];
+const correctionServices = [{provide: FeedbackService, useValue: {}}, provideNotificationMock(), changeDetector];
 
 const createComponent = (offsetWidth: number): ChatMessageComponent =>
 	runInInjectionContext(
@@ -32,8 +34,33 @@ describe('ChatMessageComponent (modification de la question)', () => {
 	it('pré-remplit le formulaire avec la question, à la largeur de la bulle', () => {
 		component.startEdit();
 		expect(component.editing).toBe(true);
+		expect(changeDetector.useValue.markForCheck).toHaveBeenCalled();
 		expect(component.editedQuestion).toBe('Question initiale');
 		expect(component.editWidth).toBe(320);
+	});
+
+	it('garde la saisie en cours si la modification est redemandée', () => {
+		component.startEdit();
+		component.editedQuestion = 'Question retouchée';
+
+		component.startEdit();
+
+		expect(component.editing).toBe(true);
+		expect(component.editedQuestion).toBe('Question retouchée');
+	});
+
+	it('redonne le focus à l’éditeur déjà ouvert après le rendu', () => {
+		jest.useFakeTimers();
+		const focus = jest.fn();
+		component.editing = true;
+		component.editInput = {nativeElement: {focus}} as never;
+
+		component.startEdit();
+		expect(focus).not.toHaveBeenCalled();
+		jest.runOnlyPendingTimers();
+
+		expect(focus).toHaveBeenCalled();
+		jest.useRealTimers();
 	});
 
 	it('impose une largeur minimale pour une question courte', () => {
@@ -267,7 +294,12 @@ describe('ChatMessageComponent (correction d’une traduction)', () => {
 		feedbackService = {sendTranslationFeedback: jest.fn(() => of(undefined))};
 		notif = notificationMock();
 		injector = Injector.create({
-			providers: [{provide: ElementRef, useValue: {nativeElement: {}}}, {provide: FeedbackService, useValue: feedbackService}, provideNotificationMock(notif)]
+			providers: [
+				{provide: ElementRef, useValue: {nativeElement: {}}},
+				{provide: FeedbackService, useValue: feedbackService},
+				provideNotificationMock(notif),
+				changeDetector
+			]
 		});
 		component = runInInjectionContext(injector, () => new ChatMessageComponent());
 		component.conversationId = 'c1';

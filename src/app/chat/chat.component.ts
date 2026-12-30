@@ -40,6 +40,7 @@ import {ArtifactsStore} from './artifacts/artifacts.store';
 import {ArtifactsPanelComponent} from './artifacts/artifacts-panel.component';
 import {ContentPanelStore} from './content-panel/content-panel.store';
 import {ContentPanelComponent} from './content-panel/content-panel.component';
+import {KeyboardShortcutsDialogComponent} from '../shared/components/keyboard-shortcuts/keyboard-shortcuts-dialog.component';
 
 const VIEWER_OVERLAY_QUERY = '(max-width: 1100px)';
 const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
@@ -47,7 +48,7 @@ const DOSSIER_CHAT_WIDTH_KEY = 'zco.dossier.chatWidth';
 
 /**
  * Page de chat : mise en page (fil et panneau « Contenu » : liste, sources, pièces jointes et documents ; en mode Dossier, poste de travail de l'assuré avec le chat
- * en colonne secondaire), dépôt/collage de pièces jointes, raccourci Échap et dialogues d'inscription.
+ * en colonne secondaire), dépôt/collage de pièces jointes, raccourcis clavier et dialogues d'inscription.
  */
 @Component({
 	selector: 'zco-chat',
@@ -107,6 +108,7 @@ export class ChatComponent {
 	);
 	private readonly authDialogService = inject(UserAuthDialogService);
 	private readonly dialog = inject(MatDialog);
+	private readonly document = inject(DOCUMENT);
 	private readonly conversationId = computed(() => this.store.currentConversation()?.conversationId ?? null);
 	private readonly layout = viewChild(ObColumnLayoutComponent);
 
@@ -156,12 +158,38 @@ export class ChatComponent {
 	}
 
 	/**
+	 * Raccourcis globaux (F32, liste dans `KEYBOARD_SHORTCUTS`), hors boîte de dialogue ; Ctrl ou ⌘ :
+	 * Maj+Échap : focus sur la saisie ; Ctrl+Maj+O : nouvelle conversation ; Ctrl+Maj+Retour arrière : modifier la
+	 * dernière question ; Ctrl+/ (Maj admise pour les claviers où « / » en requiert) : liste des raccourcis.
+	 */
+	@HostListener('document:keydown', ['$event'])
+	onShortcut(event: KeyboardEvent): void {
+		if (event.defaultPrevented || event.altKey || this.dialog.openDialogs.length > 0) return;
+		const command = event.ctrlKey || event.metaKey;
+		if (!command && event.shiftKey && event.key === 'Escape') {
+			// Panneau en surcouche retenu par un brouillon : le focus reste dans le panneau.
+			if (!this.showChat()) return;
+			(this.document.activeElement as HTMLElement | null)?.blur();
+			this.store.focusRequests.next();
+		} else if (command && event.shiftKey && event.key.toLowerCase() === 'o') {
+			this.store.newChat();
+		} else if (command && event.shiftKey && event.key === 'Backspace') {
+			if (!this.showChat()) return;
+			this.store.editRequests.next();
+		} else if (command && event.key === '/') {
+			this.dialog.open(KeyboardShortcutsDialogComponent, {autoFocus: 'dialog'});
+		} else {
+			return;
+		}
+		event.preventDefault();
+	}
+
+	/**
 	 * « Demander à ZIA » sur un passage : la question est préparée et rendue visible (panneau en surcouche fermé, volet
 	 * chat du mode Dossier affiché sur écran étroit).
 	 */
 	askZia(prompt: string): void {
-		if (this.panelOverlay()) this.content.close();
-		if (this.dossier.active()) this.dossier.pane.set('chat');
+		this.showChat();
 		this.store.prefill(prompt);
 	}
 
@@ -190,6 +218,14 @@ export class ChatComponent {
 		if (files.length > 0) {
 			this.store.addAttachments(files);
 		}
+	}
+
+	/** Rend le fil visible : panneau en surcouche fermé, volet chat du mode Dossier affiché sur écran étroit. */
+	/** @returns `false` si le panneau en surcouche n'a pas pu se fermer (brouillon de document) : le fil reste inerte. */
+	private showChat(): boolean {
+		if (this.panelOverlay()) this.content.close();
+		if (this.dossier.active()) this.dossier.pane.set('chat');
+		return !this.panelOverlay();
 	}
 
 	private showDialog() {

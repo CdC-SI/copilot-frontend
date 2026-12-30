@@ -37,6 +37,14 @@ describe('TipsComponent', () => {
 		]);
 	});
 
+	it('documente les raccourcis clavier', async () => {
+		await setup(of([]));
+
+		const shortcuts: HTMLElement = fixture.nativeElement.querySelector('zco-keyboard-shortcuts');
+		expect(shortcuts.closest('section').querySelector('h3').textContent.trim()).toBe('shortcuts.title');
+		expect(shortcuts.querySelectorAll('.shortcut').length).toBeGreaterThan(0);
+	});
+
 	it.each([
 		['vide', of([])],
 		['indisponible', throwError(() => new Error('500'))]

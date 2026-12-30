@@ -12,6 +12,7 @@ import {DossierStore} from './dossier/dossier.store';
 import {ArtifactsStore} from './artifacts/artifacts.store';
 import {ChatAttachmentsStore} from './chat-attachments.store';
 import {ContentPanelStore} from './content-panel/content-panel.store';
+import {KeyboardShortcutsDialogComponent} from '../shared/components/keyboard-shortcuts/keyboard-shortcuts-dialog.component';
 
 /** Logique de la page (raccourcis, dépôt de fichiers), sans rendu du gabarit. */
 describe('ChatComponent', () => {
@@ -26,7 +27,7 @@ describe('ChatComponent', () => {
 		close: jest.Mock;
 	};
 	let content: ContentPanelStore;
-	let dialog: {openDialogs: unknown[]};
+	let dialog: {openDialogs: unknown[]; open: jest.Mock};
 	let narrowScreen: BehaviorSubject<BreakpointState>;
 	let chatStore: {
 		currentConversation: ReturnType<typeof signal<{conversationId: string} | null>>;
@@ -36,6 +37,8 @@ describe('ChatComponent', () => {
 		addAttachments: jest.Mock;
 		prefill: jest.Mock;
 		focusRequests: Subject<void>;
+		editRequests: Subject<void>;
+		newChat: jest.Mock;
 	};
 
 	const files = (...names: string[]): File[] => names.map(name => new File(['x'], name));
@@ -49,11 +52,13 @@ describe('ChatComponent', () => {
 			stopGeneration: jest.fn(),
 			addAttachments: jest.fn(),
 			prefill: jest.fn(),
-			focusRequests: new Subject<void>()
+			focusRequests: new Subject<void>(),
+			editRequests: new Subject<void>(),
+			newChat: jest.fn()
 		};
 		dossier = {active: signal(false), pane: signal('documents'), viewerOpened: jest.fn(), viewerClosed: jest.fn()};
 		artifacts = {artifacts: signal([]), isOpen: signal(false), draft: signal(null), load: jest.fn(), close: jest.fn(() => artifacts.isOpen.set(false))};
-		dialog = {openDialogs: []};
+		dialog = {openDialogs: [], open: jest.fn()};
 		narrowScreen = new BehaviorSubject<BreakpointState>({matches: false, breakpoints: {}});
 		TestBed.configureTestingModule({
 			providers: [
@@ -137,6 +142,91 @@ describe('ChatComponent', () => {
 
 			expect(viewer.isOpen()).toBe(true);
 			expect(chatStore.stopGeneration).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('raccourcis clavier', () => {
+		const press = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+			const event = new KeyboardEvent('keydown', {key, cancelable: true, ...init});
+			component.onShortcut(event);
+			return event;
+		};
+
+		it('Ctrl+Maj+O (ou ⌘+Maj+O) ouvre une nouvelle conversation', () => {
+			expect(press('O', {ctrlKey: true, shiftKey: true}).defaultPrevented).toBe(true);
+			press('o', {metaKey: true, shiftKey: true});
+			press('o', {ctrlKey: true});
+
+			expect(chatStore.newChat).toHaveBeenCalledTimes(2);
+		});
+
+		it('Maj+Échap rend le fil visible et le focus à la saisie, même depuis un autre champ', () => {
+			const focus = jest.fn();
+			chatStore.focusRequests.subscribe(focus);
+			const other = document.body.appendChild(document.createElement('input'));
+			other.focus();
+			dossier.active.set(true);
+
+			expect(press('Escape', {shiftKey: true}).defaultPrevented).toBe(true);
+
+			expect(document.activeElement).not.toBe(other);
+			expect(dossier.pane()).toBe('chat');
+			expect(focus).toHaveBeenCalledTimes(1);
+			other.remove();
+		});
+
+		it('Ctrl+Maj+Retour arrière demande la modification de la dernière question, panneau en surcouche fermé', () => {
+			const edits = jest.fn();
+			chatStore.editRequests.subscribe(edits);
+			narrowScreen.next({matches: true, breakpoints: {}});
+			content.openList();
+
+			press('Backspace', {ctrlKey: true, shiftKey: true});
+
+			expect(edits).toHaveBeenCalledTimes(1);
+			expect(content.view()).toBeNull();
+		});
+
+		it('laisse le focus au document en cours d’édition si son panneau en surcouche ne peut pas se fermer', () => {
+			const focus = jest.fn();
+			const edits = jest.fn();
+			chatStore.focusRequests.subscribe(focus);
+			chatStore.editRequests.subscribe(edits);
+			narrowScreen.next({matches: true, breakpoints: {}});
+			artifacts.isOpen.set(true);
+			artifacts.draft.set({});
+			const editor = document.body.appendChild(document.createElement('textarea'));
+			editor.focus();
+
+			expect(press('Escape', {shiftKey: true}).defaultPrevented).toBe(false);
+			expect(press('Backspace', {ctrlKey: true, shiftKey: true}).defaultPrevented).toBe(false);
+
+			expect(document.activeElement).toBe(editor);
+			expect(focus).not.toHaveBeenCalled();
+			expect(edits).not.toHaveBeenCalled();
+			editor.remove();
+		});
+
+		it('Ctrl+/ ouvre la liste des raccourcis, Maj admise', () => {
+			press('/', {ctrlKey: true});
+			press('/', {metaKey: true, shiftKey: true});
+
+			expect(dialog.open).toHaveBeenCalledTimes(2);
+			expect(dialog.open).toHaveBeenCalledWith(KeyboardShortcutsDialogComponent, expect.anything());
+		});
+
+		it('ignore les autres touches, Alt, un événement déjà traité ou une boîte de dialogue ouverte', () => {
+			expect(press('o', {ctrlKey: true, shiftKey: true, altKey: true}).defaultPrevented).toBe(false);
+			expect(press('Escape').defaultPrevented).toBe(false);
+			expect(press('a', {ctrlKey: true}).defaultPrevented).toBe(false);
+			const handled = new KeyboardEvent('keydown', {key: '/', ctrlKey: true, cancelable: true});
+			handled.preventDefault();
+			component.onShortcut(handled);
+			dialog.openDialogs = [{}];
+			press('/', {ctrlKey: true});
+
+			expect(dialog.open).not.toHaveBeenCalled();
+			expect(chatStore.newChat).not.toHaveBeenCalled();
 		});
 	});
 

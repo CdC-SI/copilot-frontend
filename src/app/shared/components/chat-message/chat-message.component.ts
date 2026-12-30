@@ -1,5 +1,6 @@
 import {
 	ChangeDetectionStrategy,
+	ChangeDetectorRef,
 	Component,
 	DestroyRef,
 	ElementRef,
@@ -154,6 +155,7 @@ export class ChatMessageComponent implements OnChanges {
 	private highlighted: {name: string; range: Range}[] = [];
 	private noticeTimer?: ReturnType<typeof setTimeout>;
 	private readonly destroyRef = inject(DestroyRef);
+	private readonly cdr = inject(ChangeDetectorRef);
 
 	constructor() {
 		this.destroyRef.onDestroy(() => {
@@ -328,9 +330,17 @@ export class ChatMessageComponent implements OnChanges {
 
 	startEdit(): void {
 		if (!this.replayable) return;
+		// Déjà ouvert (raccourci répété) : la saisie en cours est gardée, l'éditeur reprend seulement le focus, après
+		// le rendu (panneau en surcouche refermé).
+		if (this.editing) {
+			setTimeout(() => this.editInput?.nativeElement.focus());
+			return;
+		}
 		this.editedQuestion = this.message.message ?? '';
 		this.editWidth = Math.max(this.host.nativeElement.offsetWidth, MIN_EDIT_WIDTH_PX);
 		this.editing = true;
+		// Aussi appelée hors du gabarit (raccourci clavier, F32).
+		this.cdr.markForCheck();
 		setTimeout(() => this.editInput?.nativeElement.focus());
 	}
 

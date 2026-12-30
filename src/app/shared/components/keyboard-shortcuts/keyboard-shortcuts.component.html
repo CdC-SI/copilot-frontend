@@ -1,0 +1,21 @@
+<dl class="shortcuts">
+	@for (shortcut of shortcuts; track shortcut.labelKey) {
+		<div class="shortcut">
+			<dt class="shortcut-keys">
+				@for (combo of shortcut.combos; track $index) {
+					@if (!$first) {
+						<span class="shortcut-separator">/</span>
+					}
+					@for (key of combo; track $index) {
+						@if (!$first) {
+							<span class="shortcut-separator">+</span>
+						}
+						<kbd>{{ isNamed(key) ? ("shortcuts.key." + key | translate) : key }}</kbd>
+					}
+				}
+			</dt>
+			<dd class="shortcut-label">{{ shortcut.labelKey | translate }}</dd>
+		</div>
+	}
+</dl>
+<p class="shortcuts-note">{{ "shortcuts.mac" | translate }}</p>

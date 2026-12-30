@@ -46,6 +46,7 @@
 				(inputChange)="store.setCommandMode($event)"
 				(attachmentsSelected)="store.addAttachments($event)"
 				(submitMessage)="send()"
+				(historyKey)="recall($event)"
 			/>
 			@if (store.isGenerating()) {
 				<button

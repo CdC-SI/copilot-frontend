@@ -1,4 +1,4 @@
-import {Component, input, output, signal} from '@angular/core';
+import {Component, forwardRef, input, output, signal} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 import {FormControl} from '@angular/forms';
@@ -13,8 +13,13 @@ import {DossierOpenerComponent} from '../dossier/dossier-opener/dossier-opener.c
 import {DossierStore} from '../dossier/dossier.store';
 import {ChatTimelineComponent} from './chat-timeline.component';
 
-@Component({selector: 'zco-chat-message', template: '{{ message().message }}'})
+@Component({
+	selector: 'zco-chat-message',
+	template: '{{ message().message }}',
+	providers: [{provide: ChatMessageComponent, useExisting: forwardRef(() => ChatMessageStubComponent)}]
+})
 class ChatMessageStubComponent {
+	readonly startEdit = jest.fn();
 	readonly conversationId = input<string | null>();
 	readonly message = input.required<ChatMessage>();
 	readonly previousMessage = input<ChatMessage | null>();
@@ -62,6 +67,7 @@ describe('ChatTimelineComponent', () => {
 		currentConversation: signal<{conversationId: string} | null>({conversationId: 'c1'}),
 		scrollRequests: new Subject<ChatScrollRequest>(),
 		focusRequests: new Subject<void>(),
+		editRequests: new Subject<void>(),
 		searchCtrl: new FormControl(''),
 		closeForm: jest.fn(),
 		sendFeedback: jest.fn(),
@@ -243,6 +249,19 @@ describe('ChatTimelineComponent', () => {
 			expect(store.editLastQuestion).toHaveBeenCalledWith('Nouvelle question');
 			expect(store.stopGeneration).toHaveBeenCalled();
 			expect(store.decideToolApproval).toHaveBeenCalledWith(expect.objectContaining({clientId: 'a1'}), true);
+		});
+
+		it('ouvre l’édition de la dernière question sur demande, si elle est rejouable', () => {
+			const stubs = (): ChatMessageStubComponent[] =>
+				fixture.debugElement.queryAll(d => d.componentInstance instanceof ChatMessageStubComponent).map(d => d.componentInstance as ChatMessageStubComponent);
+			store.editRequests.next();
+			expect(stubs()[0].startEdit).not.toHaveBeenCalled();
+
+			store.isReplayable.mockReturnValue(true);
+			store.editRequests.next();
+
+			expect(stubs()[0].startEdit).toHaveBeenCalledTimes(1);
+			expect(stubs()[1].startEdit).not.toHaveBeenCalled();
 		});
 
 		it('passe une conversation absente comme null', () => {
