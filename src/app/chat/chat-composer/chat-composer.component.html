@@ -1,0 +1,83 @@
+@if (store.activeForm(); as activeForm) {
+	<zco-dynamic-form
+		class="form-container"
+		[def]="activeForm.def"
+		[form]="activeForm.group"
+		(submitted)="store.submitForm()"
+		(closeForm)="store.closeForm()"
+	></zco-dynamic-form>
+}
+@if (detectedNavs(); as navs) {
+	<div class="dossier-detected">
+		<button type="button" class="dossier-detected-chip" [disabled]="dossier.opening() || store.isUploading()" (click)="attach(navs)">
+			<mat-icon svgIcon="folder_open" aria-hidden="true"></mat-icon>
+			<span>{{ "dossier.detected" | translate: { navs: navs } }}</span>
+		</button>
+		@if (dossier.openError(); as error) {
+			<span class="dossier-detected-error" role="alert">{{ "dossier.save." + error | translate }}</span>
+		}
+	</div>
+}
+@if (content && content.count() > 0) {
+	<!-- Masqué (pas retiré) panneau ouvert : il reçoit le focus à la fermeture. -->
+	<div class="dossier-detected" [hidden]="content.view() !== null">
+		<button type="button" class="dossier-detected-chip content-chip" aria-controls="content-panel" (click)="content.openList()">
+			<mat-icon svgIcon="file_text" aria-hidden="true"></mat-icon>
+			<span>{{ "contentPanel.open" | translate: { count: content.count() } }}</span>
+		</button>
+	</div>
+}
+@if (store.isRegistered() && !store.activeForm()) {
+	<zco-action-suggestions [suggestions]="store.suggestions()" (actionSelected)="store.handleSuggestionAction($event)"> </zco-action-suggestions>
+}
+@if (!store.activeForm()) {
+	<form class="composer" ngForm>
+		<zco-chat-attachments></zco-chat-attachments>
+		<div class="composer-row">
+			<ut-autocomplete-input
+				[required]="false"
+				[i18nLabel]="'chat.composer.placeholder'"
+				[optionLabelFn]="searchOptionLabelFn"
+				[inputLabelFn]="searchOptionLabelFn"
+				[optionService]="store.optionService()"
+				[minLength]="0"
+				[formControl]="store.searchCtrl"
+				(optionSelected)="store.selectOption($event)"
+				(inputChange)="store.setCommandMode($event)"
+				(attachmentsSelected)="store.addAttachments($event)"
+				(submitMessage)="send()"
+				(historyKey)="recall($event)"
+			/>
+			@if (store.isGenerating()) {
+				<button
+					type="button"
+					class="composer-action"
+					mat-icon-button
+					[obButton]="'primary'"
+					(click)="store.stopGeneration()"
+					[disabled]="store.isStopping()"
+					[attr.aria-label]="(store.isStopping() ? 'chat.generation.stopping' : 'chat.generation.stop') | translate"
+					[matTooltip]="(store.isStopping() ? 'chat.generation.stopping' : 'chat.generation.stop.shortcut') | translate"
+				>
+					<mat-icon svgIcon="stop-gesture"></mat-icon>
+				</button>
+			} @else {
+				<button
+					type="submit"
+					class="composer-action"
+					mat-icon-button
+					[obButton]="'primary'"
+					(click)="send()"
+					[disabled]="!store.canSend() || dossier.opening()"
+					[attr.aria-label]="'chat.composer.send' | translate"
+					[matTooltip]="'chat.composer.send' | translate"
+				>
+					<mat-icon svgIcon="send"></mat-icon>
+				</button>
+			}
+		</div>
+	</form>
+} @else {
+	<zco-chat-attachments></zco-chat-attachments>
+}
+<p class="ai-disclaimer">{{ "chat.ai-disclaimer" | translate }}</p>

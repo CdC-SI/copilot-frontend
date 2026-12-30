@@ -1,269 +1,329 @@
-import {Component, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
+import {takeUntilDestroyed, toObservable, toSignal} from '@angular/core/rxjs-interop';
+import {MatButton} from '@angular/material/button';
+import {MatButtonToggle, MatButtonToggleGroup} from '@angular/material/button-toggle';
+import {MatOption} from '@angular/material/core';
+import {MatFormField, MatLabel} from '@angular/material/form-field';
+import {MatSelect} from '@angular/material/select';
+import {Sort} from '@angular/material/sort';
+import {TranslatePipe} from '@ngx-translate/core';
+import {ObButtonDirective, ObNotificationService} from '@oblique/oblique';
+import {BehaviorSubject, EMPTY, combineLatest, forkJoin} from 'rxjs';
+import {catchError, map, switchMap} from 'rxjs/operators';
+import {FEEDBACK_VIEWS, FeedbackEntry, FeedbackStatus, FeedbackView} from '../../shared/model/feedback';
 import {FeedbackService, TimeRange} from '../../shared/services/feedback.service';
+import {FeedbackChartsComponent} from './feedback-charts/feedback-charts.component';
+import {FeedbackDetailComponent} from './feedback-detail/feedback-detail.component';
 import {
-	FEEDBACK_STATUSES,
-	FeedbackCategory,
-	FeedbackStatus,
-	IDocumentFeedbackDetail,
-	IFeedbackStats,
-	IMessageFeedback,
-	ISourceFeedback
-} from '../../shared/model/feedback';
-import {MatTableDataSource} from '@angular/material/table';
-import {MatPaginator} from '@angular/material/paginator';
-import {MatSort} from '@angular/material/sort';
-import {MatDialog} from '@angular/material/dialog';
-import {BehaviorSubject, Subject, combineLatest} from 'rxjs';
-import {takeUntil} from 'rxjs/operators';
-import {FeedbackDetailDialogComponent} from './feedback-detail-dialog/feedback-detail-dialog.component';
-import {ChartConfiguration, Chart as ChartJS, registerables} from 'chart.js';
-import {DocumentFeedbackDetailDialogComponent} from './document-feedback-detail-dialog/document-feedback-detail-dialog.component';
-import {ObNotificationService} from '@oblique/oblique';
-import {TranslateService} from '@ngx-translate/core';
+	FeedbackData,
+	FeedbackFilters,
+	FilterKey,
+	NEW_COUNT_KEYS,
+	StatusFilter,
+	documentLabel,
+	isSourceFeedback,
+	languages,
+	matchesFilters,
+	sortValue,
+	viewEntries
+} from './feedback-entries';
+import {FeedbackListComponent} from './feedback-list/feedback-list.component';
 
-ChartJS.register(...registerables);
+/** Filtre proposé par une vue, avec les valeurs présentes dans ses feedbacks. */
+export interface FilterField {
+	key: FilterKey;
+	label: string;
+	options: {value: string; label: string}[];
+}
 
-export type StatusTab = 'ALL' | FeedbackStatus;
-export type CategoryFilter = 'ALL' | FeedbackCategory;
+const DEFAULT_SORT: Sort = {active: 'timestamp', direction: 'desc'};
 
-const ALL_CATEGORIES: FeedbackCategory[] = ['WRONG_SOURCE', 'WRONG_ANSWER', 'INCOMPLETE_ANSWER'];
+/** Changements de statut en cours d'un feedback. */
+interface PendingStatus {
+	/** Dernier statut confirmé par le backend. */
+	confirmed: FeedbackStatus;
+	/** Version du dernier changement demandé. */
+	version: number;
+	/** Requêtes en cours. */
+	inFlight: number;
+	/** Le dernier changement a échoué : son statut confirmé est affiché. */
+	reverted: boolean;
+}
 
+/** Identifiants par requête de changement de statut, au plus (limite du backend). */
+const STATUS_BATCH = 500;
+
+/**
+ * Administration des feedbacks : une vue par type (réponses, passages, traductions, sources) avec son nombre d'avis à
+ * traiter, graphiques de la période, liste filtrable et panneau de détail pour enchaîner le traitement.
+ */
 @Component({
 	selector: 'zco-feedback-kpi',
 	templateUrl: './feedback-kpi.component.html',
-	styleUrl: './feedback-kpi.component.scss'
+	styleUrl: './feedback-kpi.component.scss',
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	imports: [
+		MatButtonToggleGroup,
+		MatButtonToggle,
+		MatFormField,
+		MatLabel,
+		MatSelect,
+		MatOption,
+		MatButton,
+		ObButtonDirective,
+		FeedbackChartsComponent,
+		FeedbackListComponent,
+		FeedbackDetailComponent,
+		TranslatePipe
+	]
 })
-export class FeedbackKpiComponent implements OnInit, OnDestroy {
-	range: TimeRange = '30d';
+export class FeedbackKpiComponent {
+	readonly ranges: TimeRange[] = ['7d', '30d', '90d', 'all'];
+	readonly views = FEEDBACK_VIEWS;
+	readonly statusFilters: StatusFilter[] = ['NEW', 'TREATED', 'OBSOLETE', 'ALL'];
 
-	// Status/category filters, shared by both tables
-	readonly statusTabs: StatusTab[] = ['ALL', ...FEEDBACK_STATUSES];
-	readonly categoryOptions: FeedbackCategory[] = ALL_CATEGORIES;
-	statusFilter: StatusTab = 'NEW';
-	categoryFilter: CategoryFilter = 'ALL';
-	statusCounts: Record<StatusTab, number> = {ALL: 0, NEW: 0, TREATED: 0, OBSOLETE: 0};
+	readonly range = signal<TimeRange>('30d');
+	readonly view = signal<FeedbackView>('ANSWERS');
+	readonly filters = signal<FeedbackFilters>({status: 'NEW'});
+	readonly sort = signal<Sort>(DEFAULT_SORT);
+	readonly selectedId = signal<number | null>(null);
+	readonly loading = signal(true);
 
-	// KPI cards
-	stats?: IFeedbackStats;
+	/** Feedbacks de la vue sur la période, tous statuts. */
+	readonly entries = computed(() => viewEntries(this.data(), this.view()));
 
-	// Charts
-	doughnutData?: ChartConfiguration<'doughnut'>['data'];
-	doughnutOpts: ChartConfiguration<'doughnut'>['options'] = {responsive: true, maintainAspectRatio: false, plugins: {legend: {position: 'bottom'}}};
+	/** Feedbacks à traiter sur la période, par vue. */
+	readonly newByView = computed(
+		() =>
+			Object.fromEntries(FEEDBACK_VIEWS.map(view => [view, viewEntries(this.data(), view).filter(entry => entry.status === 'NEW').length])) as Record<
+				FeedbackView,
+				number
+			>
+	);
 
-	barData?: ChartConfiguration<'bar'>['data'];
-	barOpts: ChartConfiguration<'bar'>['options'] = {
-		responsive: true,
-		maintainAspectRatio: false,
-		scales: {x: {}, y: {stacked: true}},
-		plugins: {legend: {position: 'bottom'}}
-	};
+	/** Feedbacks à traiter de la vue antérieurs à la période (compteurs toutes dates du backend). */
+	readonly olderNew = computed(() => {
+		const counts = this.newCounts();
+		return counts ? Math.max(0, (counts[NEW_COUNT_KEYS[this.view()]] ?? 0) - this.newByView()[this.view()]) : 0;
+	});
 
-	statusDoughnutData?: ChartConfiguration<'doughnut'>['data'];
-	categoryDoughnutData?: ChartConfiguration<'doughnut'>['data'];
-
-	// Tables
-	latestData = new MatTableDataSource<IMessageFeedback>();
-	latestDisplayedColumns = ['timestamp', 'score', 'category', 'question', 'comment', 'status', 'actions'];
-
-	sourcesData = new MatTableDataSource<IDocumentFeedbackDetail>();
-	sourcesDisplayedColumns = ['documentTitle', 'neg', 'pos', 'statuses', 'actions'];
-
-	@ViewChild('latestPaginator') latestPaginator!: MatPaginator;
-	@ViewChild('latestSort') latestSort!: MatSort;
-	@ViewChild('topSourcesPaginator') sourcesPaginator!: MatPaginator;
-	@ViewChild('topSourcesSort') sourcesSort!: MatSort;
-
-	private readonly destroy$ = new Subject<void>();
-	private readonly rangeSubject$ = new BehaviorSubject<TimeRange>('30d');
-
-	// Unfiltered data for the selected range, used to compute filters/breakdowns client-side
-	private rawMessages: IMessageFeedback[] = [];
-	private rawSources: ISourceFeedback[] = [];
-
-	constructor(
-		private readonly feedback: FeedbackService,
-		private readonly dialog: MatDialog,
-		private readonly notif: ObNotificationService,
-		private readonly translate: TranslateService
-	) {}
-
-	ngOnInit(): void {
-		this.rangeSubject$.pipe(takeUntil(this.destroy$)).subscribe(range => {
-			this.range = range;
-			this.fetchData(range);
-		});
-	}
-
-	ngOnDestroy(): void {
-		this.destroy$.next();
-		this.destroy$.complete();
-	}
-
-	onRangeChange(r: TimeRange) {
-		if (this.range !== r) {
-			this.rangeSubject$.next(r);
+	readonly filterFields = computed<FilterField[]>(() => {
+		const entries = this.entries();
+		const options = (values: [string, string][]): FilterField['options'] =>
+			[...new Map(values.filter(([value]) => !!value)).entries()].map(([value, label]) => ({value, label})).sort((a, b) => a.label.localeCompare(b.label));
+		switch (this.view()) {
+			case 'ANSWERS':
+			case 'PASSAGES':
+				return [
+					{key: 'category', label: 'admin.feedback.filter.category', options: options(entries.map(e => [e.category, `feedback.category.${e.category}`]))}
+				];
+			case 'TRANSLATIONS':
+				return [
+					{
+						key: 'errorType',
+						label: 'admin.feedback.filter.errorType',
+						options: options(entries.map(e => ['errorType' in e ? e.errorType : undefined, `translation-feedback.type.${'errorType' in e ? e.errorType : ''}`]))
+					},
+					{key: 'language', label: 'admin.feedback.filter.language', options: options(entries.map(e => [languages(e), languages(e)]))}
+				];
+			default:
+				return [
+					{
+						key: 'documentId',
+						label: 'admin.feedback.filter.document',
+						options: options(entries.filter(isSourceFeedback).map(e => [e.documentId, documentLabel(e)]))
+					}
+				];
 		}
-	}
+	});
 
-	onStatusTabChange(status: StatusTab): void {
-		if (this.statusFilter === status) return;
-		this.statusFilter = status;
-		this.applyFilters();
-	}
+	readonly statusCounts = computed(() => {
+		const counts: Record<StatusFilter, number> = {ALL: 0, NEW: 0, TREATED: 0, OBSOLETE: 0};
+		for (const entry of this.filtered()) {
+			counts.ALL++;
+			counts[entry.status]++;
+		}
+		return counts;
+	});
 
-	onCategoryFilterChange(category: CategoryFilter): void {
-		if (this.categoryFilter === category) return;
-		this.categoryFilter = category;
-		this.applyFilters();
-	}
-
-	openDetail(row: IMessageFeedback) {
-		this.dialog
-			.open(FeedbackDetailDialogComponent, {width: '800px', autoFocus: false, panelClass: 'kpi-dialog', data: row})
-			.afterClosed()
-			.subscribe(() => this.applyFilters());
-	}
-
-	openSourceDetail(row: IDocumentFeedbackDetail) {
-		this.dialog
-			.open(DocumentFeedbackDetailDialogComponent, {width: '800px', autoFocus: false, panelClass: 'kpi-dialog', data: row})
-			.afterClosed()
-			.subscribe(() => this.applyFilters());
-	}
-
-	onMessageStatusChange(row: IMessageFeedback, status: FeedbackStatus): void {
-		const previous = row.status;
-		row.status = status; // optimistic update (row is the same object reference held in rawMessages)
-		this.feedback.updateMessageFeedbackStatus(row.id, status).subscribe({
-			next: updated => {
-				row.status = updated.status;
-				this.applyFilters();
-			},
-			error: () => {
-				row.status = previous;
-				this.notif.error('admin.feedback.status.error');
-			}
+	/** Lignes de la liste : filtrées, triées. */
+	readonly rows = computed(() => {
+		const {status} = this.filters();
+		const {active, direction} = this.sort();
+		const rows = this.filtered().filter(entry => status === 'ALL' || entry.status === status);
+		if (!direction) return rows;
+		const sign = direction === 'asc' ? 1 : -1;
+		return [...rows].sort((a, b) => {
+			const [x, y] = [sortValue(a, active), sortValue(b, active)];
+			return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sign;
 		});
+	});
+
+	readonly selectedIndex = computed(() => this.rows().findIndex(entry => entry.id === this.selectedId()));
+	readonly selected = computed(() => this.rows()[this.selectedIndex()] ?? null);
+
+	private readonly feedback = inject(FeedbackService);
+	private readonly notif = inject(ObNotificationService);
+	private readonly data = signal<FeedbackData>({answers: [], translations: [], sources: []});
+	private readonly newCounts = toSignal(this.feedback.newFeedbackCounts$, {initialValue: null});
+	private readonly reload$ = new BehaviorSubject<void>(undefined);
+	/** Feedbacks (`<cible>:<id>`) dont un changement de statut est en cours. */
+	private readonly pendingStatuses = new Map<string, PendingStatus>();
+	private statusVersion = 0;
+	private loadedRange: TimeRange = '30d';
+
+	private readonly filtered = computed(() => this.entries().filter(entry => matchesFilters(entry, this.filters())));
+
+	constructor() {
+		combineLatest([toObservable(this.range), this.reload$])
+			.pipe(
+				switchMap(([range]) => {
+					this.loading.set(true);
+					return forkJoin({
+						answers: this.feedback.listMessageFeedback(range, true, undefined, undefined, 'ANSWER'),
+						translations: this.feedback.listMessageFeedback(range, true, undefined, undefined, 'TRANSLATION'),
+						sources: this.feedback.listSourceFeedback(range)
+					}).pipe(
+						map(data => ({data, range})),
+						catchError(() => {
+							this.loading.set(false);
+							// Période rétablie : les données affichées restent celles de la dernière période chargée.
+							this.range.set(this.loadedRange);
+							this.notif.error('admin.feedback.load.error');
+							return EMPTY;
+						})
+					);
+				}),
+				takeUntilDestroyed()
+			)
+			.subscribe(({data, range}) => {
+				this.loadedRange = range;
+				this.data.set(data);
+				this.loading.set(false);
+			});
 	}
 
+	/** Recharge la période et les compteurs (ouverture du panneau d'administration). */
 	reload(): void {
-		this.rangeSubject$.next(this.range);
+		this.reload$.next();
+		this.feedback.refreshNewFeedbackCount();
 	}
 
-	private fetchData(range: TimeRange): void {
-		const stats$ = this.feedback.stats(range);
-		const messages$ = this.feedback.listMessageFeedback(range);
-		const sources$ = this.feedback.listSourceFeedback(range);
-
-		combineLatest([stats$, messages$, sources$])
-			.pipe(takeUntil(this.destroy$))
-			.subscribe(([stats, messages, sources]) => this.updateView(stats, messages, sources));
+	setRange(range: TimeRange): void {
+		this.range.set(range);
 	}
 
-	private updateView(stats: IFeedbackStats, msgs: IMessageFeedback[], srcs: ISourceFeedback[]): void {
-		this.stats = stats;
-		this.rawMessages = msgs;
-		this.rawSources = srcs;
-		this.updateCharts(stats);
-		this.applyFilters();
+	setView(view: FeedbackView): void {
+		if (view === this.view()) return;
+		this.view.set(view);
+		this.filters.update(({status}) => ({status}));
+		this.sort.set(DEFAULT_SORT);
+		this.selectedId.set(null);
 	}
 
-	private updateCharts(stats: IFeedbackStats): void {
-		this.doughnutData = {
-			labels: ['👍', '👎'],
-			datasets: [{data: [stats.positive, stats.negative]}]
-		};
-
-		const labels = stats.perDay.map(d => d.date);
-		const pos = stats.perDay.map(d => d.positive);
-		const neg = stats.perDay.map(d => d.negative);
-
-		this.barData = {
-			labels,
-			datasets: [
-				{label: '👍', data: pos, stack: 's'},
-				{label: '👎', data: neg, stack: 's'}
-			]
-		};
+	setStatusFilter(status: StatusFilter): void {
+		this.filters.update(filters => ({...filters, status}));
 	}
 
-	private updateBreakdownCharts(): void {
-		const statusData = FEEDBACK_STATUSES.map(s => this.rawMessages.filter(m => m.status === s).length + this.rawSources.filter(sr => sr.status === s).length);
-		this.statusDoughnutData = {
-			labels: FEEDBACK_STATUSES.map(s => this.translate.instant(`feedback.status.${s}`)),
-			datasets: [{data: statusData}]
-		};
-
-		const categoryData = ALL_CATEGORIES.map(
-			c => this.rawMessages.filter(m => m.category === c).length + this.rawSources.filter(sr => sr.category === c).length
-		);
-		this.categoryDoughnutData = {
-			labels: ALL_CATEGORIES.map(c => this.translate.instant(`feedback.category.${c}`)),
-			datasets: [{data: categoryData}]
-		};
+	setFilter(key: FilterKey, value: string | undefined): void {
+		this.filters.update(filters => ({...filters, [key]: value || undefined}));
 	}
 
-	private updateStatusCounts(): void {
-		const matchesCategory = (item: {category?: FeedbackCategory}) => this.categoryFilter === 'ALL' || item.category === this.categoryFilter;
-		const messages = this.rawMessages.filter(matchesCategory);
-		const counts: Record<StatusTab, number> = {ALL: messages.length, NEW: 0, TREATED: 0, OBSOLETE: 0};
-		for (const m of messages) counts[m.status]++;
-		this.statusCounts = counts;
+	open(entry: FeedbackEntry): void {
+		this.selectedId.set(entry.id);
 	}
 
-	private applyFilters(): void {
-		this.updateBreakdownCharts();
-		this.updateStatusCounts();
-
-		const matches = (item: {status: FeedbackStatus; category?: FeedbackCategory}) =>
-			(this.statusFilter === 'ALL' || item.status === this.statusFilter) && (this.categoryFilter === 'ALL' || item.category === this.categoryFilter);
-
-		this.updateLatestTable(this.rawMessages.filter(matches));
-		this.updateSourcesTable(this.rawSources);
+	close(): void {
+		this.selectedId.set(null);
 	}
 
-	private updateLatestTable(msgs: IMessageFeedback[]): void {
-		this.latestData.data = (msgs as any).toSorted ? (msgs as any).toSorted(this.sortByTimestampDesc) : [...msgs].sort(this.sortByTimestampDesc);
-
-		// brancher paginator/sort après rendu
-		queueMicrotask(() => {
-			if (this.latestPaginator) this.latestData.paginator = this.latestPaginator;
-			if (this.latestSort) this.latestData.sort = this.latestSort;
-		});
+	/** Feedback précédent (-1) ou suivant (+1) de la liste. */
+	step(delta: number): void {
+		const next = this.rows()[this.selectedIndex() + delta];
+		if (next) this.selectedId.set(next.id);
 	}
-	private readonly sortByTimestampDesc = (a: {timestamp: string}, b: {timestamp: string}) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
 
-	private updateSourcesTable(sources: ISourceFeedback[]): void {
-		// Only the category filter narrows down which feedback entries count in a document's badges;
-		// the status tab decides which documents are shown (must have at least one matching entry).
-		const categoryFiltered = sources.filter(s => this.categoryFilter === 'ALL' || s.category === this.categoryFilter);
-
-		const map = new Map<string, IDocumentFeedbackDetail>();
-
-		for (const s of categoryFiltered) {
-			const row = map.get(s.documentId) ?? {
-				documentId: s.documentId,
-				documentTitle: s.documentTitle || s.documentId,
-				documentUrl: s.documentUrl,
-				neg: 0,
-				pos: 0,
-				statusCounts: {NEW: 0, TREATED: 0, OBSOLETE: 0},
-				feedbacks: []
-			};
-			if (s.feedbackType === 'NEGATIVE') row.neg++;
-			else row.pos++;
-			row.statusCounts[s.status]++;
-			row.feedbacks.push(s);
-			map.set(s.documentId, row);
+	/**
+	 * Change le statut (mise à jour optimiste). Si le feedback ouvert quitte la liste (filtre de statut), le détail passe
+	 * au suivant : on enchaîne le traitement. Les identifiants partent par lots de `STATUS_BATCH` (limite du backend).
+	 * Un échec rétablit le dernier statut confirmé des feedbacks du lot, sauf ceux qu'un changement plus récent attend.
+	 */
+	changeStatus(entries: FeedbackEntry[], status: FeedbackStatus): void {
+		const changed = entries.filter(entry => entry.status !== status);
+		if (!changed.length) return;
+		const index = this.selectedIndex();
+		const following = index < 0 ? [] : [...this.rows().slice(index + 1), ...this.rows().slice(0, index).reverse()];
+		const view = this.view();
+		const origin = view === 'SOURCES' ? 'sources' : view === 'TRANSLATIONS' ? 'translations' : 'answers';
+		const target = origin === 'sources' ? 'sources' : 'messages';
+		const version = this.trackPending(target, changed);
+		const opened = this.selectedId();
+		const ids = changed.map(entry => entry.id);
+		this.setStatuses(origin, new Set(ids), () => status);
+		if (index >= 0 && this.selectedIndex() < 0) {
+			const remaining = new Set(this.rows().map(entry => entry.id));
+			this.selectedId.set(following.find(entry => remaining.has(entry.id))?.id ?? null);
 		}
+		const advanced = this.selectedId();
+		for (let start = 0; start < ids.length; start += STATUS_BATCH) {
+			const batch = ids.slice(start, start + STATUS_BATCH);
+			this.feedback.updateStatuses(target, batch, status).subscribe({
+				complete: () => this.confirmStatuses(origin, target, batch, status),
+				error: () => {
+					const reverted = this.revertStatuses(origin, target, batch, version);
+					// Détail rendu au feedback d'origine s'il a été rétabli, sauf si l'utilisateur a navigué ou changé de vue.
+					if (reverted.includes(opened) && this.view() === view && this.selectedId() === advanced) this.selectedId.set(opened);
+					this.notif.error('admin.feedback.status.error');
+				}
+			});
+		}
+	}
 
-		const rows = Array.from(map.values()).filter(row => this.statusFilter === 'ALL' || row.statusCounts[this.statusFilter as FeedbackStatus] > 0);
+	/** Enregistre le changement comme le plus récent attendu pour chaque feedback, et renvoie sa version. */
+	private trackPending(target: string, changed: FeedbackEntry[]): number {
+		const version = ++this.statusVersion;
+		for (const entry of changed) {
+			const key = `${target}:${entry.id}`;
+			const pending = this.pendingStatuses.get(key);
+			this.pendingStatuses.set(key, {confirmed: pending?.confirmed ?? entry.status, version, inFlight: (pending?.inFlight ?? 0) + 1, reverted: false});
+		}
+		return version;
+	}
 
-		this.sourcesData.data = rows;
-
-		queueMicrotask(() => {
-			if (this.sourcesPaginator) this.sourcesData.paginator = this.sourcesPaginator;
-			if (this.sourcesSort) this.sourcesData.sort = this.sourcesSort;
+	/** Statut confirmé par le backend ; affiché si le changement le plus récent a échoué entre-temps. */
+	private confirmStatuses(origin: keyof FeedbackData, target: string, batch: number[], status: FeedbackStatus): void {
+		const shown = batch.filter(id => {
+			const pending = this.settle(`${target}:${id}`);
+			pending.confirmed = status;
+			return pending.reverted;
 		});
+		this.setStatuses(origin, new Set(shown), () => status);
+	}
+
+	/** Rétablit le dernier statut confirmé des feedbacks du lot dont ce changement est le plus récent, et les renvoie. */
+	private revertStatuses(origin: keyof FeedbackData, target: string, batch: number[], version: number): number[] {
+		const confirmed = new Map<number, FeedbackStatus>();
+		for (const id of batch) {
+			const pending = this.settle(`${target}:${id}`);
+			if (pending.version !== version) continue;
+			pending.reverted = true;
+			confirmed.set(id, pending.confirmed);
+		}
+		this.setStatuses(origin, new Set(confirmed.keys()), id => confirmed.get(id));
+		return [...confirmed.keys()];
+	}
+
+	/** Requête terminée pour ce feedback : oublié quand plus aucune n'est en cours. */
+	private settle(key: string): PendingStatus {
+		const pending = this.pendingStatuses.get(key);
+		if (--pending.inFlight === 0) this.pendingStatuses.delete(key);
+		return pending;
+	}
+
+	private setStatuses(origin: keyof FeedbackData, ids: ReadonlySet<number>, status: (id: number) => FeedbackStatus): void {
+		this.data.update(data => ({
+			...data,
+			[origin]: (data[origin] as FeedbackEntry[]).map(entry => (ids.has(entry.id) ? {...entry, status: status(entry.id)} : entry))
+		}));
 	}
 }

@@ -1,0 +1,36 @@
+@use "@oblique/oblique/styles/scss/core/variables" as *;
+
+// Fenêtre posée sous le passage surligné (position calculée par la réponse) et gardée dans la largeur de la réponse.
+:host {
+	position: absolute;
+	z-index: 2;
+	width: min(320px, 100%);
+	box-sizing: border-box;
+	padding: 0.75rem;
+	background: white;
+	border: 1px solid $ob-gray-light;
+	border-radius: 4px;
+	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+
+form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+mat-form-field {
+	width: 100%;
+}
+
+.correction-segment {
+	margin: 0 0 0.5rem;
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+}
+
+.correction-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.5rem;
+}

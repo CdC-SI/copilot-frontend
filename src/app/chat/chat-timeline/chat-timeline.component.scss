@@ -1,0 +1,210 @@
+@use "@oblique/oblique/styles/scss/core/palette";
+
+// Les éléments du fil sont des éléments flex directs du conteneur du chat, comme avant le découpage.
+:host {
+	display: contents;
+
+	// Zone du fil : le bouton de défilement est positionné en bas de cette zone, juste au-dessus de la saisie.
+	.timeline {
+		position: relative;
+		flex: 1 1 0;
+		min-height: 0;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.scroll-to-bottom {
+		position: absolute;
+		bottom: 16px;
+		left: 50%;
+		margin-left: -18px;
+		z-index: 10;
+		background: rgba(255, 255, 255, 0.9);
+		border: 1px solid rgba(0, 0, 0, 0.1);
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		cursor: pointer;
+		transition:
+			box-shadow 0.2s ease,
+			transform 0.2s ease;
+
+		&:hover {
+			box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+			transform: translateY(2px);
+		}
+
+		mat-icon {
+			font-size: 20px;
+			width: 20px;
+			height: 20px;
+			color: palette.$ob-black;
+		}
+	}
+
+	.message-container {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		// Marges réduites dans la colonne du chat du mode Dossier (cf. chat.component.scss).
+		padding: 0 var(--zco-thread-gutter, 20%);
+		flex: 1 1 0;
+		min-height: 0;
+		width: 100%;
+		overflow-y: scroll;
+		scroll-behavior: smooth;
+		position: relative;
+		scrollbar-width: thin;
+		scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+	}
+
+	.message-spacer {
+		flex: 1;
+	}
+
+	.scroll-anchor {
+		height: 0;
+		flex-shrink: 0;
+	}
+
+	// Hauteur calculée (bottomSpacerHeight) : juste assez pour amener la dernière question en haut du fil.
+	.message-bottom-spacer {
+		flex-shrink: 0;
+	}
+
+	// État vide : accueil et exemples cliquables, centrés dans le fil (marges auto) ; s'il est plus haut que le fil,
+	// il reste dans le flux et défile au lieu d'être rogné.
+	.empty-state {
+		margin: auto 0;
+		flex-shrink: 0;
+		width: 100%;
+		max-width: 640px;
+		padding: 16px 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+	}
+
+	.empty-logo {
+		width: 56px;
+		margin-bottom: 16px;
+	}
+
+	.empty-greeting {
+		margin: 0;
+		font-size: 1.75rem;
+		font-weight: 600;
+		color: palette.$ob-secondary-800;
+	}
+
+	.empty-subtitle {
+		margin: 8px 0 24px;
+		font-size: 1.1rem;
+		color: palette.$ob-secondary-600;
+	}
+
+	.empty-examples {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.example-chip {
+		padding: 8px 14px;
+		border: 1px solid palette.$ob-secondary-100;
+		border-radius: 18px;
+		background: palette.$ob-white;
+		color: palette.$ob-secondary-800;
+		font: inherit;
+		font-size: 0.9rem;
+		cursor: pointer;
+		transition:
+			border-color 0.15s ease,
+			box-shadow 0.15s ease;
+
+		&:hover,
+		&:focus-visible {
+			border-color: palette.$ob-secondary-300;
+			box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+		}
+	}
+
+	// Ouverture d'un dossier depuis l'accueil, sous les exemples.
+	.empty-dossier {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: 20px;
+		padding: 6px 12px;
+		border: none;
+		border-radius: 18px;
+		background: none;
+		color: palette.$ob-blue-700;
+		font: inherit;
+		font-size: 0.9rem;
+		cursor: pointer;
+
+		mat-icon {
+			width: 18px;
+			height: 18px;
+			font-size: 18px;
+		}
+
+		&:hover,
+		&:focus-visible {
+			background: palette.$ob-secondary-100;
+		}
+	}
+
+	.empty-dossier-opener {
+		display: block;
+		width: min(100%, 320px);
+		margin-top: 20px;
+		text-align: start;
+	}
+
+	.ia-avatar {
+		width: 20px;
+		height: fit-content;
+	}
+
+	.message {
+		width: 100%;
+		display: grid;
+	}
+
+	.my-message {
+		position: relative;
+		border-radius: 1.5rem;
+		padding: 16px;
+		background: palette.$ob-white;
+		max-width: var(--zco-question-width, 48%);
+		justify-self: end;
+		margin: 16px 0;
+	}
+
+	// Actions de la question (modifier) : affichées sous la bulle au survol ou au focus.
+	.my-message:hover,
+	.my-message:focus-within {
+		::ng-deep .question-actions {
+			opacity: 1;
+		}
+	}
+
+	.ia-message {
+		display: flex;
+		width: 100%;
+		justify-self: start;
+		margin: 16px 0;
+	}
+}

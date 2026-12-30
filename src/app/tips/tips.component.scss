@@ -43,6 +43,22 @@
 		}
 	}
 
+	.help-section-intro {
+		margin: 0 0 12px;
+		line-height: 1.5;
+	}
+
+	.source-languages {
+		margin: 0;
+		padding-left: 20px;
+		line-height: 1.6;
+	}
+
+	.source-language-remark {
+		color: rgba(0, 0, 0, 0.6);
+		white-space: pre-line;
+	}
+
 	h4 {
 		margin: 0;
 		font-size: 0.95rem;

@@ -1,0 +1,102 @@
+@use "@oblique/oblique/styles/scss/core/palette";
+
+// Les éléments de saisie sont des éléments flex directs du conteneur du chat, comme avant le découpage.
+:host {
+	display: contents;
+
+	.form-container {
+		width: 90%;
+	}
+
+	// NAVS détecté dans la question : proposition d'épingler son dossier, au-dessus de la saisie.
+	.dossier-detected {
+		width: var(--zco-composer-width, 60%);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 6px;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	.dossier-detected-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 12px;
+		border: 1px solid palette.$ob-blue-100;
+		border-radius: 16px;
+		background: palette.$ob-white;
+		color: palette.$ob-blue-900;
+		font: inherit;
+		font-size: 0.85rem;
+		cursor: pointer;
+
+		mat-icon {
+			width: 18px;
+			height: 18px;
+			font-size: 18px;
+		}
+
+		&:hover:not(:disabled),
+		&:focus-visible {
+			border-color: palette.$ob-blue-700;
+		}
+
+		&:disabled {
+			cursor: progress;
+			opacity: 0.6;
+		}
+	}
+
+	.dossier-detected-error {
+		font-size: 0.8rem;
+		color: palette.$ob-red-700;
+	}
+
+	// Carte de saisie alignée sur la colonne des messages (60 % de la largeur, cf. .message-container).
+	.composer {
+		flex-shrink: 0;
+		width: var(--zco-composer-width, 60%);
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 6px 8px;
+		background-color: palette.$ob-white;
+		border: 1px solid palette.$ob-secondary-100;
+		border-radius: 24px;
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+		transition:
+			border-color 0.15s ease,
+			box-shadow 0.15s ease;
+
+		&:focus-within {
+			border-color: palette.$ob-secondary-300;
+			box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+		}
+	}
+
+	.composer-row {
+		display: flex;
+		align-items: flex-end;
+		gap: 4px;
+	}
+
+	.composer-action {
+		flex: none;
+		// Centré sur la ligne de 40px du champ (bouton de 36px).
+		margin: 0 2px 2px 0;
+		border-radius: 50%;
+	}
+
+	.ai-disclaimer {
+		text-align: center;
+		font-size: 0.8rem;
+		color: #666;
+		margin: 6px 0 12px;
+		letter-spacing: 0.2px;
+	}
+}

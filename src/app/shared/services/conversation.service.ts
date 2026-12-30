@@ -1,18 +1,17 @@
-import {Injectable} from '@angular/core';
+import {Injectable, inject} from '@angular/core';
 import {ConfigurationService} from '../../core/app-configuration/configuration.service';
 import {Observable} from 'rxjs';
 import {HttpClient, HttpEvent} from '@angular/common/http';
 import {AttachmentUploadResponse, ChatTitle, Conversation} from '../model/chat-history';
 import {ChatMessage} from '../model/chat-message';
+import {ToolApprovalDecision} from '../model/tool-step';
 
 @Injectable({
 	providedIn: 'root'
 })
 export class ConversationService {
-	constructor(
-		private readonly config: ConfigurationService,
-		private readonly http: HttpClient
-	) {}
+	private readonly config = inject(ConfigurationService);
+	private readonly http = inject(HttpClient);
 
 	getConversationTitles(): Observable<ChatTitle[]> {
 		return this.http.get<ChatTitle[]>(this.config.backendApi('/conversations/titles'));
@@ -30,11 +29,29 @@ export class ConversationService {
 		this.http.put(this.config.backendApi(`/conversations/${id}`), messages).subscribe();
 	}
 
+	/** Arrête une génération en cours (202) ; 404 si elle est inconnue ou déjà terminée. */
+	stopGeneration(conversationId: string, messageId: string): Observable<void> {
+		return this.http.post<void>(this.config.backendApi(`/conversations/${conversationId}/generations/${messageId}/stop`), null);
+	}
+
+	/**
+	 * Décision sur un appel d'outil soumis à approbation (204) ; 404 si la demande est expirée, annulée ou déjà tranchée.
+	 * `args` : arguments modifiés par l'utilisateur (approbation `editable`, avec `APPROVE`).
+	 */
+	decideToolApproval(conversationId: string, approvalId: string, decision: ToolApprovalDecision, args?: Record<string, unknown>): Observable<void> {
+		return this.http.post<void>(this.config.backendApi(`/conversations/${conversationId}/approvals/${approvalId}`), {decision, ...(args && {arguments: args})});
+	}
+
+	/** Brouillon d'e-mail au format `.eml`, à ouvrir dans Outlook (F25d). */
+	mailDraft(conversationId: string, draft: Record<string, unknown>): Observable<Blob> {
+		return this.http.post(this.config.backendApi(`/conversations/${conversationId}/mail/draft`), draft, {responseType: 'blob'});
+	}
+
 	deleteConversation(id: string) {
 		return this.http.delete<void>(this.config.backendApi(`/conversations/${id}`));
 	}
 
-	renameConversation(id: string, newTitle: string): Observable<any> {
+	renameConversation(id: string, newTitle: string): Observable<void> {
 		return this.http.put<void>(this.config.backendApi(`/conversations/titles/${id}`), {newTitle});
 	}
 

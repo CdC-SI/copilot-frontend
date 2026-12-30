@@ -1,42 +1,37 @@
-import {Injectable} from '@angular/core';
+import {Injectable, inject} from '@angular/core';
 import {ChatRequest} from '../model/rag';
 import {ConfigurationService} from '../../core/app-configuration/configuration.service';
-import {Observable} from 'rxjs';
-import {AuthenticationServiceV2} from './auth.service';
+import {Observable, filter, map} from 'rxjs';
+import {SseClientService} from './sse-client.service';
+import {ChatStreamEvent, toChatStreamEvent} from '../model/chat-stream-event';
+import {SseEvent} from '../utils/sse-parser';
 
 @Injectable({
 	providedIn: 'root'
 })
 export class RagService {
-	constructor(
-		private readonly config: ConfigurationService,
-		private readonly authService: AuthenticationServiceV2
-	) {}
+	private readonly config = inject(ConfigurationService);
+	private readonly sseClient = inject(SseClientService);
 
-	process(ragRequest: ChatRequest): Observable<string> {
-		const headers = new Headers({Accept: 'text/event-stream'});
-		const token = this.authService.jwtToken;
-		if (token) headers.append('Blue', `Bearer ${token}`);
+	/** Flux des événements typés de la réponse ; se désabonner annule la génération côté client. */
+	process(ragRequest: ChatRequest): Observable<ChatStreamEvent> {
+		return this.typed(this.sseClient.post(this.config.backendApi('/conversations'), this.buildFormDataFromChatRequest(ragRequest)));
+	}
 
-		const form = this.buildFormDataFromChatRequest(ragRequest);
+	/**
+	 * Reprise du flux d'une génération en cours (T6) après l'événement `lastEventId` (depuis le début s'il est absent).
+	 * Erreur 404 si la génération est terminée ou inconnue : relire alors la conversation.
+	 */
+	resume(conversationId: string, messageId: string, lastEventId?: string): Observable<ChatStreamEvent> {
+		const url = this.config.backendApi(`/conversations/${encodeURIComponent(conversationId)}/generations/${encodeURIComponent(messageId)}/events`);
+		return this.typed(this.sseClient.get(url, lastEventId === undefined ? {} : {'Last-Event-ID': lastEventId}));
+	}
 
-		return new Observable<string>(observer => {
-			fetch(this.config.backendApi('/conversations'), {
-				method: 'POST',
-				headers,
-				body: form
-			})
-				.then(response => {
-					const reader = response.body.getReader();
-					const decoder = new TextDecoder('utf-8');
-					const buffer = '';
-
-					this.readStream(reader, decoder, buffer, observer);
-				})
-				.catch(error => {
-					observer.error(error);
-				});
-		});
+	private typed(events: Observable<SseEvent>): Observable<ChatStreamEvent> {
+		return events.pipe(
+			map(toChatStreamEvent),
+			filter((event): event is ChatStreamEvent => event !== null)
+		);
 	}
 
 	private buildFormDataFromChatRequest(ragRequest: ChatRequest): FormData {
@@ -45,70 +40,18 @@ export class RagService {
 		// required
 		fd.append('query', ragRequest.query);
 
-		// files
-		(ragRequest.attachments ?? []).forEach(f => fd.append('attachments', f, f.name));
-
 		// optional
 		this.append(fd, 'language', ragRequest.language);
 		this.append(fd, 'conversationId', ragRequest.conversationId);
 		this.append(fd, 'workspace', ragRequest.workspace);
-		this.append(fd, 'ragEnabled', ragRequest.ragEnabled);
+		this.append(fd, 'replaceMessageId', ragRequest.replaceMessageId);
 
 		return fd;
 	}
 
-	private append(fd: FormData, key: string, value: any) {
+	private append(fd: FormData, key: string, value: string | undefined | null) {
 		if (value !== undefined && value !== null) {
 			fd.append(key, String(value));
 		}
-	}
-
-	private appendList(fd: FormData, key: string, list?: (string | number | boolean)[] | null) {
-		if (!list?.length) return;
-		for (const v of list) this.append(fd, key, v);
-	}
-
-	private readStream(reader: ReadableStreamDefaultReader<Uint8Array>, decoder: TextDecoder, buffer: string, observer: any) {
-		reader
-			.read()
-			.then(({done, value}) => {
-				if (done) {
-					observer.complete();
-					return;
-				}
-
-				buffer += decoder.decode(value, {stream: true});
-				buffer = this.processBuffer(buffer, observer);
-				this.readStream(reader, decoder, buffer, observer);
-			})
-			.catch(error => {
-				observer.error(error);
-			});
-	}
-
-	private processBuffer(buffer: string, observer: any) {
-		const events = buffer.split('\n\n');
-		buffer = events.pop()!; // Save incomplete event back to buffer
-		events.forEach(event => {
-			const parsedData = this.parseEvent(event);
-			if (parsedData) {
-				observer.next(parsedData);
-			}
-		});
-		return buffer;
-	}
-
-	private parseEvent(eventString: string) {
-		const lines = eventString.split('\n');
-		let data = '';
-		lines.forEach((line, index) => {
-			if (line.startsWith('data:')) {
-				data += `${line.substring(5)}`;
-			}
-			if (index < lines.length - 1) {
-				data += '\n';
-			}
-		});
-		return data;
 	}
 }

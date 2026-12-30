@@ -1,0 +1,220 @@
+@use "@oblique/oblique/styles/scss/core/palette";
+
+// Les pièces jointes sont un élément flex direct du conteneur du chat, comme avant le découpage.
+:host {
+	display: contents;
+
+	.attachments-container {
+		width: 100%;
+		max-width: 800px;
+	}
+
+	// Vignettes (comme les assistants grand public) : type de fichier, nom, extension et taille ou état.
+	.attachment-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin: 0;
+		padding: 4px 4px 0;
+		list-style: none;
+	}
+
+	.attachment-card {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: 240px;
+		max-width: 100%;
+		padding: 6px 8px;
+		border: 1px solid palette.$ob-secondary-100;
+		border-radius: 12px;
+		background-color: palette.$ob-white;
+		transition:
+			border-color 0.15s ease,
+			background-color 0.15s ease;
+
+		&.downloadable:hover {
+			border-color: palette.$ob-secondary-300;
+			background-color: palette.$ob-secondary-50;
+		}
+
+		&.failed {
+			border-color: palette.$ob-red-100;
+			background-color: palette.$ob-red-50;
+		}
+
+		&:hover .attachment-remove,
+		&:focus-within .attachment-remove,
+		&.busy .attachment-remove {
+			opacity: 1;
+		}
+	}
+
+	.attachment-body {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+		border-radius: 8px;
+		outline: none;
+
+		&[role="button"] {
+			cursor: pointer;
+		}
+
+		&:focus-visible {
+			box-shadow: 0 0 0 2px palette.$ob-blue-600;
+		}
+	}
+
+	.attachment-icon {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 8px;
+		color: palette.$ob-white;
+		background-color: palette.$ob-secondary-600;
+
+		mat-icon {
+			width: 20px;
+			height: 20px;
+			font-size: 20px;
+		}
+
+		&.kind-pdf,
+		&.kind-failed {
+			background-color: palette.$ob-red-600;
+		}
+
+		&.kind-word {
+			background-color: palette.$ob-blue-600;
+		}
+
+		&.kind-excel {
+			background-color: palette.$ob-green-600;
+		}
+
+		&.kind-powerpoint {
+			background-color: palette.$ob-orange-600;
+		}
+
+		&.kind-image {
+			background-color: palette.$ob-purple-700;
+		}
+	}
+
+	.attachment-card.busy .attachment-icon {
+		background-color: palette.$ob-secondary-50;
+	}
+
+	.attachment-content {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		line-height: 1.3;
+	}
+
+	.attachment-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: palette.$ob-secondary-700;
+	}
+
+	.attachment-meta {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.75rem;
+		color: palette.$ob-secondary-600;
+
+		&.failed-status {
+			color: palette.$ob-red-700;
+		}
+	}
+
+	.retry-button {
+		flex: none;
+		padding: 2px 6px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		font: inherit;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: palette.$ob-red-700;
+		cursor: pointer;
+
+		&:hover,
+		&:focus-visible {
+			background-color: palette.$ob-red-100;
+		}
+	}
+
+	// Supprimer ou annuler : pastille ronde dans le coin, visible au survol, au focus et pendant un envoi.
+	// Cible de 24 × 24 px (WCAG 2.2), cercle visible de 20 px (fond limité au contenu).
+	.attachment-remove {
+		position: absolute;
+		top: -9px;
+		right: -9px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		width: 24px;
+		height: 24px;
+		padding: 2px;
+		border: 0;
+		border-radius: 50%;
+		background-clip: content-box;
+		background-color: palette.$ob-secondary-700;
+		color: palette.$ob-white;
+		cursor: pointer;
+		opacity: 0;
+		transition: opacity 0.15s ease;
+
+		mat-icon {
+			width: 12px;
+			height: 12px;
+			font-size: 12px;
+		}
+
+		&:disabled {
+			cursor: progress;
+			background-color: palette.$ob-secondary-300;
+		}
+
+		@media (hover: none) {
+			opacity: 1;
+		}
+	}
+
+	.polling-timeout-banner {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 12px;
+		margin-top: 8px;
+		background-color: rgba(255, 193, 7, 0.1);
+		border: 1px solid rgba(255, 193, 7, 0.4);
+		border-radius: 4px;
+		font-size: 12px;
+		color: #856404;
+
+		button {
+			font-size: 12px;
+			min-width: unset;
+			height: 24px;
+			line-height: 24px;
+			padding: 0 8px;
+		}
+	}
+}

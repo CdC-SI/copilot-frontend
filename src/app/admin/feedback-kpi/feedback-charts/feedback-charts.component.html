@@ -1,0 +1,42 @@
+<div class="kpis">
+	<div class="kpi">
+		<span class="value">{{ kpis().total }}</span>
+		<span class="label">{{ "admin.feedback.total" | translate }}</span>
+	</div>
+	<div class="kpi pos">
+		<span class="value">👍 {{ kpis().positive }}</span>
+		<span class="label">{{ "admin.feedback.positive" | translate }}</span>
+	</div>
+	<div class="kpi neg">
+		<span class="value">👎 {{ kpis().negative }}</span>
+		<span class="label">{{ "admin.feedback.negative" | translate }}</span>
+	</div>
+	<div class="kpi">
+		<span class="value">{{ kpis().satisfaction === null ? "–" : (kpis().satisfaction | number: "1.0-0") + " %" }}</span>
+		<span class="label">{{ "admin.feedback.satisfaction" | translate }}</span>
+	</div>
+	<div class="kpi to-treat" [class.highlight]="kpis().toTreat">
+		<span class="value">{{ kpis().toTreat }}</span>
+		<span class="label">{{ "admin.feedback.tab.new" | translate }}</span>
+	</div>
+</div>
+@if (kpis().total) {
+	<div class="charts">
+		<figure class="chart">
+			<figcaption>{{ "admin.feedback.timeline" | translate }}</figcaption>
+			<div class="canvas">
+				<canvas baseChart type="bar" [data]="timeline()" [options]="timelineOptions"></canvas>
+			</div>
+		</figure>
+		<figure class="chart">
+			<figcaption>{{ breakdownTitle() | translate }}</figcaption>
+			@if (kpis().negative) {
+				<div class="canvas">
+					<canvas baseChart type="bar" [data]="breakdown()" [options]="breakdownOptions"></canvas>
+				</div>
+			} @else {
+				<p class="empty">{{ "admin.feedback.chart.noNegative" | translate }}</p>
+			}
+		</figure>
+	</div>
+}

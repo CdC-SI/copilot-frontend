@@ -1,7 +1,7 @@
-import {Component, OnDestroy, OnInit} from '@angular/core';
-import {Observable, Subject, forkJoin, of, timer} from 'rxjs';
-import {catchError, finalize, map, switchMap, takeUntil, takeWhile} from 'rxjs/operators';
-import {ObEUploadEventType, ObIUploadEvent, ObNotificationService} from '@oblique/oblique';
+import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject} from '@angular/core';
+import {Observable, Subject, Subscription, forkJoin, of} from 'rxjs';
+import {catchError, finalize, map, takeUntil} from 'rxjs/operators';
+import {ObButtonDirective, ObEUploadEventType, ObFileUploadComponent, ObIUploadEvent, ObIconButtonDirective, ObNotificationService} from '@oblique/oblique';
 import {MatDialog} from '@angular/material/dialog';
 import {IDocument} from '../shared/model/document';
 import {IPersonalDocument} from '../shared/model/personal-document';
@@ -12,6 +12,19 @@ import {RequestSourceDialogComponent} from './request-source-dialog/request-sour
 import {AuthenticationServiceV2} from '../shared/services/auth.service';
 import {UserStatus} from '../shared/model/user';
 import {uploadErrorKey, uploadErrorNotification} from '../shared/utils/upload-error.utils';
+import {pollUntil} from '../shared/utils/poll-until';
+import {MatTab, MatTabGroup} from '@angular/material/tabs';
+import {MatIcon} from '@angular/material/icon';
+import {MatButton, MatIconButton} from '@angular/material/button';
+import {MatProgressSpinner} from '@angular/material/progress-spinner';
+import {MatCard, MatCardActions, MatCardAvatar, MatCardContent, MatCardHeader, MatCardSubtitle, MatCardTitle} from '@angular/material/card';
+import {MatChip} from '@angular/material/chips';
+import {MatTooltip} from '@angular/material/tooltip';
+import {OfficialSourcesBrowserComponent} from './official-sources-browser/official-sources-browser.component';
+import {DatePipe} from '@angular/common';
+import {TranslatePipe} from '@ngx-translate/core';
+import {SourceViewerStore} from '../shared/components/source-viewer/source-viewer.store';
+import {SourceViewerPanelComponent} from '../shared/components/source-viewer/source-viewer-panel.component';
 
 const BYTES_TO_KB = 1024;
 const AUTO_REFRESH_INTERVAL_MS = 30_000;
@@ -24,7 +37,33 @@ interface UploadResult {
 @Component({
 	selector: 'zco-corpus',
 	templateUrl: './corpus.component.html',
-	styleUrl: './corpus.component.scss'
+	styleUrl: './corpus.component.scss',
+	changeDetection: ChangeDetectionStrategy.Eager,
+	providers: [SourceViewerStore],
+	imports: [
+		MatTabGroup,
+		MatTab,
+		ObFileUploadComponent,
+		MatIcon,
+		MatIconButton,
+		ObIconButtonDirective,
+		ObButtonDirective,
+		MatButton,
+		MatProgressSpinner,
+		MatCard,
+		MatCardHeader,
+		MatCardAvatar,
+		MatCardTitle,
+		MatCardSubtitle,
+		MatChip,
+		MatCardContent,
+		MatCardActions,
+		MatTooltip,
+		OfficialSourcesBrowserComponent,
+		SourceViewerPanelComponent,
+		DatePipe,
+		TranslatePipe
+	]
 })
 export class CorpusComponent implements OnInit, OnDestroy {
 	documentsToUpload: IDocument[] = [];
@@ -37,16 +76,15 @@ export class CorpusComponent implements OnInit, OnDestroy {
 	showUploadInfo = false;
 
 	readonly SourceRequestStatus = SourceRequestStatus;
+	protected readonly viewer = inject(SourceViewerStore);
 
 	private readonly destroy$ = new Subject<void>();
-
-	constructor(
-		private readonly uploadService: UploadService,
-		private readonly notifService: ObNotificationService,
-		private readonly sourceRequestService: SourceRequestService,
-		private readonly dialog: MatDialog,
-		private readonly authService: AuthenticationServiceV2
-	) {}
+	private autoRefresh?: Subscription;
+	private readonly uploadService = inject(UploadService);
+	private readonly notifService = inject(ObNotificationService);
+	private readonly sourceRequestService = inject(SourceRequestService);
+	private readonly dialog = inject(MatDialog);
+	private readonly authService = inject(AuthenticationServiceV2);
 
 	ngOnInit(): void {
 		/*
@@ -107,6 +145,15 @@ export class CorpusComponent implements OnInit, OnDestroy {
 			});
 	}
 
+	/** Les PDF personnels s'ouvrent dans le panneau des sources (visionneuse) ; les autres formats se téléchargent. */
+	canOpenDocument(doc: IPersonalDocument): boolean {
+		return doc.title.toLowerCase().endsWith('.pdf');
+	}
+
+	openDocument(doc: IPersonalDocument): void {
+		this.viewer.openFile(doc.title, () => this.uploadService.downloadSourceDocument(doc.title));
+	}
+
 	downloadDocument(doc: IPersonalDocument): void {
 		this.uploadService
 			.downloadSourceDocument(doc.title)
@@ -123,6 +170,7 @@ export class CorpusComponent implements OnInit, OnDestroy {
 			.pipe(takeUntil(this.destroy$))
 			.subscribe({
 				next: () => {
+					this.closeViewerOn(doc);
 					this.notifService.success('personal.documents.delete.success');
 					this.loadUserDocuments();
 				},
@@ -294,6 +342,12 @@ export class CorpusComponent implements OnInit, OnDestroy {
 		this.notifService.error(uploadErrorNotification(result.error, 'personal.documents.upload.error', result.doc.fileName));
 	}
 
+	/** Ferme le panneau s'il affiche le document (supprimé). */
+	private closeViewerOn(doc: IPersonalDocument): void {
+		const target = this.viewer.target();
+		if (target?.kind === 'file' && target.title === doc.title) this.viewer.close();
+	}
+
 	private saveFile(blob: Blob, filename: string): void {
 		const url = globalThis.URL.createObjectURL(blob);
 		const link = document.createElement('a');
@@ -317,12 +371,14 @@ export class CorpusComponent implements OnInit, OnDestroy {
 	}
 
 	private startAutoRefresh(): void {
-		timer(AUTO_REFRESH_INTERVAL_MS, AUTO_REFRESH_INTERVAL_MS)
-			.pipe(
-				takeUntil(this.destroy$),
-				takeWhile(() => this.hasPendingDocuments()),
-				switchMap(() => this.uploadService.getUserDocuments())
-			)
+		this.autoRefresh?.unsubscribe();
+		this.autoRefresh = pollUntil(() => this.uploadService.getUserDocuments(), {
+			intervalMs: AUTO_REFRESH_INTERVAL_MS,
+			initialDelayMs: AUTO_REFRESH_INTERVAL_MS,
+			continueWhile: () => this.hasPendingDocuments(),
+			isDone: docs => !docs.some(doc => doc.status === 'PENDING')
+		})
+			.pipe(takeUntil(this.destroy$))
 			.subscribe({
 				next: (docs: IPersonalDocument[]) => {
 					this.userDocuments = docs;

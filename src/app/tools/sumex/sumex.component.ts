@@ -1,23 +1,63 @@
-import {Component, OnInit} from '@angular/core';
-import {FormArray, FormBuilder, FormControl, FormGroup, Validators} from '@angular/forms';
-import {ObEUploadEventType, ObIUploadEvent, ObNotificationService} from '@oblique/oblique';
+import {ChangeDetectionStrategy, Component, OnInit, inject} from '@angular/core';
+import {FormArray, FormBuilder, FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators} from '@angular/forms';
+import {
+	ObButtonDirective,
+	ObColumnLayoutComponent,
+	ObEUploadEventType,
+	ObErrorMessagesDirective,
+	ObFileUploadComponent,
+	ObIUploadEvent,
+	ObIconButtonDirective,
+	ObMatErrorDirective,
+	ObNotificationService
+} from '@oblique/oblique';
 import {VisionService} from '../../shared/services/vision.service';
+import {MedicalService, SumexInvoice} from '../../shared/model/vision';
+import {MatCard, MatCardContent, MatCardHeader, MatCardTitle} from '@angular/material/card';
+import {MatButton, MatIconButton} from '@angular/material/button';
+import {MatIcon} from '@angular/material/icon';
+import {FilePreviewComponent} from '../../shared/components/file-preview/file-preview.component';
+import {MatTab, MatTabGroup} from '@angular/material/tabs';
+import {MatError, MatFormField, MatLabel} from '@angular/material/form-field';
+import {MatInput} from '@angular/material/input';
 
 @Component({
 	selector: 'zco-sumex',
 	templateUrl: './sumex.component.html',
-	styleUrl: './sumex.component.scss'
+	styleUrl: './sumex.component.scss',
+	changeDetection: ChangeDetectionStrategy.Eager,
+	imports: [
+		ObColumnLayoutComponent,
+		MatCard,
+		MatCardHeader,
+		MatCardTitle,
+		MatIconButton,
+		ObIconButtonDirective,
+		ObButtonDirective,
+		MatIcon,
+		MatCardContent,
+		ObFileUploadComponent,
+		FilePreviewComponent,
+		FormsModule,
+		ReactiveFormsModule,
+		MatTabGroup,
+		MatTab,
+		MatFormField,
+		ObErrorMessagesDirective,
+		MatLabel,
+		MatInput,
+		MatError,
+		ObMatErrorDirective,
+		MatButton
+	]
 })
 export class SumexComponent implements OnInit {
-	invoiceForm: FormGroup = new FormGroup<any>({});
-	documentFrmGrp: FormGroup = new FormGroup<any>({});
+	invoiceForm: FormGroup = new FormGroup({});
+	documentFrmGrp: FormGroup = new FormGroup({});
 	isLoading = false;
-
-	constructor(
-		private readonly fb: FormBuilder,
-		private readonly visionService: VisionService,
-		private readonly notifService: ObNotificationService
-	) {}
+	private readonly fb = inject(FormBuilder);
+	private readonly visionService = inject(VisionService);
+	private readonly notifService = inject(ObNotificationService);
 
 	ngOnInit(): void {
 		this.buildInvoiceForm();
@@ -95,8 +135,8 @@ export class SumexComponent implements OnInit {
 		return this.invoiceForm.get('medicalServices') as FormArray;
 	}
 
-	createMedicalService(data?: any): FormGroup {
-		const a = this.fb.group({
+	createMedicalService(data?: MedicalService): FormGroup {
+		const a: FormGroup = this.fb.group({
 			date: [''],
 			description: [''],
 			tariff: [''],
@@ -110,7 +150,7 @@ export class SumexComponent implements OnInit {
 		return a;
 	}
 
-	ajouterPosition(data?: any): void {
+	ajouterPosition(data?: MedicalService): void {
 		this.medicalServices.push(this.createMedicalService(data));
 	}
 
@@ -118,20 +158,15 @@ export class SumexComponent implements OnInit {
 		this.medicalServices.removeAt(index);
 	}
 
-	trackByIndex(index: number): number {
-		return index;
-	}
-
 	extractData() {
 		this.isLoading = true;
 		this.invoiceForm.disable({onlySelf: false});
 		this.visionService.sumex(this.documentCtrl.value.file).subscribe({
-			next: result => {
+			next: (result: SumexInvoice) => {
 				this.invoiceForm.patchValue(result);
 				this.invoiceForm.markAsTouched({onlySelf: false});
 				this.invoiceForm.markAllAsTouched();
-				// @ts-ignore
-				result.medicalServices.forEach(a => {
+				(result.medicalServices ?? []).forEach(a => {
 					this.ajouterPosition(a);
 				});
 				this.isLoading = false;
@@ -151,7 +186,7 @@ export class SumexComponent implements OnInit {
 	}
 
 	submitInvoice() {
-		this.visionService.submitInvoice(this.invoiceForm.getRawValue()).subscribe({
+		this.visionService.submitInvoice(this.invoiceForm.getRawValue() as SumexInvoice).subscribe({
 			next: response => {
 				this.notifService.success('La facture a été soumise avec succès.');
 				const blob = response.body;
@@ -160,7 +195,7 @@ export class SumexComponent implements OnInit {
 				let filename = 'sumex-invoice.xml';
 				if (contentDisposition) {
 					const matches = /filename\*?=(?:UTF-8'')?("?)([^";]+)\1/.exec(contentDisposition);
-					if (matches && matches[2]) {
+					if (matches?.[2]) {
 						filename = decodeURIComponent(matches[2]);
 					}
 				}

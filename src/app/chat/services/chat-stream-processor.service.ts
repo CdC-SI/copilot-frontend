@@ -1,181 +1,142 @@
 import {Injectable} from '@angular/core';
-import {
-	AGENT_TAG_REGEX,
-	ANCHOR_TAG_REGEX,
-	ATTACHMENT_TAG_REGEX,
-	II_TARIFFS_ANSWER_TAG_REGEX,
-	II_TARIFFS_TAG_REGEX,
-	INTENT_TAG_REGEX,
-	MESSAGE_ID_REGEX,
-	OCR_TAG_REGEX,
-	OFF_TOPIC_REGEX,
-	RETRIEVING_TAG_REGEX,
-	ROUTING_TAG_REGEX,
-	SOURCE_TAG_REGEX,
-	SUGGESTION_TAG_REGEX,
-	TAGS_TAG_REGEX,
-	TOOL_TAG_REGEX,
-	TOPIC_CHECK_REGEX,
-	WORKSPACE_TAG_REGEX
-} from '../../shared/utils/zco-utils';
 import {ChatMessage} from '../../shared/model/chat-message';
-import {MessageSource} from '../../shared/model/chat-history';
+import {ChatStreamEvent} from '../../shared/model/chat-stream-event';
+import {ToolStep, cancelPendingToolSteps} from '../../shared/model/tool-step';
+import {upsertSource} from '../../shared/utils/citations';
 
-interface ProcessingState {
-	isRetrieving?: boolean;
-	isValidating?: boolean;
-	isRouting?: boolean;
-	isAgent?: boolean;
-	isToolUse?: boolean;
-	isProcessingIntent?: boolean;
-	isProcessingSources?: boolean;
-	isProcessingTags?: boolean;
+export interface StreamProcessingResult {
+	/** Nouvelle version du message, après application des événements (le message reçu n'est pas modifié). */
+	message: ChatMessage;
+	/** `done` reçu : la réponse est terminée et enregistrée côté backend. */
+	completed: boolean;
+	/** `error` reçu : la génération a échoué, rien n'a été enregistré. */
+	failed: boolean;
+	newSuggestions: string[];
 }
 
-interface StreamProcessingResult {
-	shouldEnableSearch: boolean;
-	hasNewSuggestion: boolean;
-	newSuggestion?: string;
-}
-
+/**
+ * Applique les événements typés du flux de réponse (T1) au message de l'assistant. Les mises à jour sont
+ * immuables : un lot d'événements (une frame) produit une seule nouvelle version du message.
+ */
 @Injectable({
 	providedIn: 'root'
 })
 export class ChatStreamProcessorService {
-	processChunk(chunk: string, message: ChatMessage): StreamProcessingResult {
-		const result: StreamProcessingResult = {
-			shouldEnableSearch: false,
-			hasNewSuggestion: false
-		};
-
-		if (!chunk) return result;
-
-		// Process status tags
-		if (this.processStatusTag(chunk, message, RETRIEVING_TAG_REGEX, {isRetrieving: true})) return result;
-		if (this.processStatusTag(chunk, message, OCR_TAG_REGEX, {isRetrieving: true})) return result;
-		if (this.processStatusTag(chunk, message, ATTACHMENT_TAG_REGEX, {isRetrieving: true})) return result;
-		if (this.processStatusTag(chunk, message, TOOL_TAG_REGEX, {isToolUse: true})) return result;
-		if (this.processStatusTag(chunk, message, INTENT_TAG_REGEX, {isProcessingIntent: true})) return result;
-		if (this.processStatusTag(chunk, message, SOURCE_TAG_REGEX, {isProcessingSources: true})) return result;
-		if (this.processStatusTag(chunk, message, TAGS_TAG_REGEX, {isProcessingTags: true})) return result;
-		if (this.processStatusTag(chunk, message, AGENT_TAG_REGEX, {isAgent: true})) return result;
-		if (this.processStatusTag(chunk, message, ROUTING_TAG_REGEX, {isRouting: true})) return result;
-		if (this.processStatusTag(chunk, message, TOPIC_CHECK_REGEX, {isValidating: true})) return result;
-		if (this.processStatusTag(chunk, message, II_TARIFFS_TAG_REGEX, {isRetrieving: true})) return result;
-		if (this.processStatusTag(chunk, message, II_TARIFFS_ANSWER_TAG_REGEX, {isRetrieving: true})) return result;
-
-		// Handle off-topic (clears validation)
-		const offTopicMatch = OFF_TOPIC_REGEX.exec(chunk);
-		if (offTopicMatch) {
-			message.isValidating = false;
-			return result;
-		}
-
-		// Clear processing states if transitioning to content
-		if (this.isInProcessingState(message)) {
-			this.clearProcessingStates(message);
-			message.message = '';
-		}
-
-		// Append content
-		message.message += chunk;
-
-		// Initialize sources array if needed
-		if (!message.sources) {
-			message.sources = [];
-		}
-
-		// Extract and remove source tags
-		this.extractSources(message);
-
-		// Extract and remove workspace tag
-		this.extractWorkspace(message);
-
-		// Extract and remove suggestion tags
-		const suggestionMatch = SUGGESTION_TAG_REGEX.exec(message.message);
-		if (suggestionMatch) {
-			message.message = message.message.replace(SUGGESTION_TAG_REGEX, '');
-			result.hasNewSuggestion = true;
-			result.newSuggestion = suggestionMatch[1];
-		}
-
-		// Extract and remove message ID tag
-		const messageIdTagMatch = MESSAGE_ID_REGEX.exec(message.message);
-		if (messageIdTagMatch) {
-			message.message = message.message.replace(MESSAGE_ID_REGEX, '');
-			message.id = messageIdTagMatch[1];
-			message.isCompleted = true;
-			result.shouldEnableSearch = true;
-		}
-
+	apply(message: ChatMessage, events: ChatStreamEvent[]): StreamProcessingResult {
+		const result: StreamProcessingResult = {message: {...message, sources: [...(message.sources ?? [])]}, completed: false, failed: false, newSuggestions: []};
+		events.forEach(event => this.processEvent(event, result));
 		return result;
 	}
 
-	private processStatusTag(chunk: string, message: ChatMessage, regex: RegExp, state: ProcessingState): boolean {
-		const match = regex.exec(chunk);
-		if (match) {
-			message.message = match[1];
-			Object.assign(message, state);
-			return true;
+	/** Arrêt de la génération : la réponse partielle est conservée, le statut effacé. */
+	interrupt(message: ChatMessage): ChatMessage {
+		const next = {...message};
+		this.clearStatus(next);
+		next.stopping = undefined;
+		next.isCompleted = true;
+		next.interrupted = true;
+		next.toolSteps = cancelPendingToolSteps(next.toolSteps);
+		return next;
+	}
+
+	private processEvent(event: ChatStreamEvent, result: StreamProcessingResult): void {
+		const message = result.message;
+		if (this.processToolEvent(event, message)) return;
+		switch (event.type) {
+			case 'start':
+				message.generationId = event.data.messageId;
+				break;
+			case 'status':
+				this.showStatus(message, event.data.code, event.data.label);
+				break;
+			case 'text_delta':
+				this.clearStatus(message);
+				message.message = (message.message ?? '') + event.data.text;
+				break;
+			case 'source':
+			case 'citation':
+				message.sources = upsertSource(message.sources, event.type === 'source' ? event.data : {...event.data.source, citation: event.data.n});
+				break;
+			case 'suggestion':
+				result.newSuggestions.push(event.data.text);
+				break;
+			case 'workspace':
+				message.workspace = event.data.name;
+				break;
+			case 'done':
+				this.complete(message, event.data.messageId, event.data.interrupted);
+				result.completed = true;
+				break;
+			case 'error':
+				this.clearStatus(message);
+				message.toolSteps = cancelPendingToolSteps(message.toolSteps);
+				result.failed = true;
+				break;
 		}
-		return false;
 	}
 
-	private isInProcessingState(message: ChatMessage): boolean {
-		return !!(
-			message.isRetrieving ||
-			message.isValidating ||
-			message.isRouting ||
-			message.isAgent ||
-			message.isToolUse ||
-			message.isProcessingIntent ||
-			message.isProcessingSources ||
-			message.isProcessingTags
-		);
-	}
-
-	private clearProcessingStates(message: ChatMessage): void {
-		message.isRetrieving = false;
-		message.isValidating = false;
-		message.isRouting = false;
-		message.isAgent = false;
-		message.isToolUse = false;
-		message.isProcessingIntent = false;
-		message.isProcessingSources = false;
-		message.isProcessingTags = false;
-	}
-
-	private extractSources(message: ChatMessage): void {
-		let sourceMatch;
-		while ((sourceMatch = ANCHOR_TAG_REGEX.exec(message.message)) !== null) {
-			const docId = sourceMatch[1];
-			const sourceUrl = sourceMatch[2];
-			const sourceFile = sourceMatch[3];
-			const pageNumber = sourceMatch[4];
-			const subSection = sourceMatch[5];
-			const version = sourceMatch[6];
-			const type = sourceMatch[7];
-			const title = sourceMatch[8];
-
-			let source: MessageSource;
-			if (type === 'BUSINESS_PROCESS') {
-				source = {documentId: docId, type: 'BUSINESS_PROCESS', link: sourceUrl, title, version};
-			} else if (sourceUrl) {
-				source = {documentId: docId, type: 'URL', link: sourceUrl, pageNumber, subsection: subSection, version};
-			} else {
-				source = {documentId: docId, type: 'FILE', link: sourceFile, pageNumber, subsection: subSection, version};
+	/** Étapes d'outils : une étape par `id`, remplacée (jamais modifiée) à chaque événement ; traductions de `translate_text`. */
+	private processToolEvent(event: ChatStreamEvent, message: ChatMessage): boolean {
+		switch (event.type) {
+			case 'translation':
+				message.translations = [...(message.translations ?? []), event.data];
+				return true;
+			case 'tool_call':
+				this.updateStep(message, event.data.id, step => ({...step, name: event.data.name, arguments: event.data.arguments ?? {}, status: 'running'}));
+				return true;
+			case 'approval_required': {
+				const {id, name, approvalId, expiresAt} = event.data;
+				const args = event.data.arguments ?? {};
+				const approval = {
+					approvalId,
+					expiresAt,
+					conversationGrantAllowed: event.data.conversationGrantAllowed === true,
+					editable: event.data.editable === true
+				};
+				this.updateStep(message, id, step => ({...step, name, arguments: args, status: 'awaiting_approval', approval}));
+				return true;
 			}
-
-			message.sources.push(source);
-			message.message = message.message.replace(sourceMatch[0], '');
+			case 'tool_result': {
+				const {id, name, status, durationMs, documentCount} = event.data;
+				this.updateStep(message, id, step => ({...step, name, status, durationMs, documentCount}));
+				return true;
+			}
+			default:
+				return false;
 		}
 	}
 
-	private extractWorkspace(message: ChatMessage): void {
-		const workspaceMatch = WORKSPACE_TAG_REGEX.exec(message.message);
-		if (workspaceMatch) {
-			message.workspace = workspaceMatch[1];
-			message.message = message.message.replace(WORKSPACE_TAG_REGEX, '');
+	private updateStep(message: ChatMessage, id: string, update: (step: ToolStep) => ToolStep): void {
+		const steps = message.toolSteps ?? [];
+		const index = steps.findIndex(step => step.id === id);
+		const current: ToolStep = index === -1 ? {id, name: '', arguments: {}, status: 'running'} : steps[index];
+		const next = update(current);
+		message.toolSteps = index === -1 ? [...steps, next] : steps.map((step, i) => (i === index ? next : step));
+	}
+
+	/** Le statut s'affiche à la place du contenu tant que la réponse n'a pas commencé. */
+	private showStatus(message: ChatMessage, code: string, label: string): void {
+		if (message.status || !message.message) {
+			message.status = code;
+			message.message = label;
+		}
+	}
+
+	/** `done` : la réponse est terminée et l'échange enregistré côté backend. */
+	private complete(message: ChatMessage, messageId: string, interrupted: boolean): void {
+		this.clearStatus(message);
+		message.id = messageId;
+		message.isCompleted = true;
+		message.replaceableId = undefined;
+		message.stopping = undefined;
+		message.interrupted = interrupted || undefined;
+		message.toolSteps = cancelPendingToolSteps(message.toolSteps);
+	}
+
+	private clearStatus(message: ChatMessage): void {
+		if (message.status) {
+			message.status = undefined;
+			message.message = '';
 		}
 	}
 }

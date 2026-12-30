@@ -1,17 +1,58 @@
-import {Component, OnInit} from '@angular/core';
-import {MatTableDataSource} from '@angular/material/table';
+import {ChangeDetectionStrategy, Component, OnInit, inject} from '@angular/core';
+import {
+	MatCell,
+	MatCellDef,
+	MatColumnDef,
+	MatHeaderCell,
+	MatHeaderCellDef,
+	MatHeaderRow,
+	MatHeaderRowDef,
+	MatRow,
+	MatRowDef,
+	MatTable,
+	MatTableDataSource
+} from '@angular/material/table';
 import {MatDialog} from '@angular/material/dialog';
-import {ObNotificationService} from '@oblique/oblique';
-import {CreateSourceRequest, SourceDto, UpdateSourceRequest} from '../../shared/model/source';
+import {ObButtonDirective, ObIconButtonDirective, ObNotificationService} from '@oblique/oblique';
+import {CreateSourceRequest, SourceDto} from '../../shared/model/source';
 import {SourceService} from '../../shared/services/source.service';
 import {SourceEditDialogComponent, SourceEditDialogResult} from './source-edit-dialog/source-edit-dialog.component';
 import {ConfirmDialogComponent} from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import {CatalogImportDialogComponent, CatalogImportDialogResult} from '../catalog-import-dialog/catalog-import-dialog.component';
+import {MatButton, MatIconButton} from '@angular/material/button';
+import {MatIcon} from '@angular/material/icon';
+import {MatTooltip} from '@angular/material/tooltip';
+import {MatChip, MatChipSet} from '@angular/material/chips';
+import {DatePipe} from '@angular/common';
+import {TranslatePipe} from '@ngx-translate/core';
 
 @Component({
 	selector: 'zco-sources',
 	templateUrl: './sources.component.html',
-	styleUrl: './sources.component.scss'
+	styleUrl: './sources.component.scss',
+	changeDetection: ChangeDetectionStrategy.Eager,
+	imports: [
+		MatButton,
+		ObIconButtonDirective,
+		ObButtonDirective,
+		MatIcon,
+		MatTable,
+		MatColumnDef,
+		MatHeaderCellDef,
+		MatHeaderCell,
+		MatCellDef,
+		MatCell,
+		MatIconButton,
+		MatTooltip,
+		MatChipSet,
+		MatChip,
+		MatHeaderRowDef,
+		MatHeaderRow,
+		MatRowDef,
+		MatRow,
+		DatePipe,
+		TranslatePipe
+	]
 })
 export class SourcesComponent implements OnInit {
 	displayedColumns: string[] = ['name', 'description', 'contents', 'updatedAt', 'actions'];
@@ -19,12 +60,9 @@ export class SourcesComponent implements OnInit {
 	expandedSourceName: string | null = null;
 	expandedSourceDetail: SourceDto | null = null;
 	loadingDetail = false;
-
-	constructor(
-		private readonly sourceService: SourceService,
-		private readonly dialog: MatDialog,
-		private readonly notif: ObNotificationService
-	) {}
+	private readonly sourceService = inject(SourceService);
+	private readonly dialog = inject(MatDialog);
+	private readonly notif = inject(ObNotificationService);
 
 	ngOnInit(): void {
 		this.reload();
@@ -117,9 +155,7 @@ export class SourcesComponent implements OnInit {
 			.afterClosed()
 			.subscribe((result: SourceEditDialogResult | undefined) => {
 				if (!result) return;
-				const call$ = result.isEdit
-					? this.sourceService.update(result.name, result.request as UpdateSourceRequest)
-					: this.sourceService.create(result.request as CreateSourceRequest);
+				const call$ = result.isEdit ? this.sourceService.update(result.name, result.request) : this.sourceService.create(result.request as CreateSourceRequest);
 				call$.subscribe({
 					next: () => {
 						this.notif.success(result.isEdit ? 'admin.sources.update.success' : 'admin.sources.create.success');

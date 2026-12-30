@@ -1,23 +1,31 @@
-import {Component, ElementRef, Input, OnChanges, SimpleChanges, ViewChild} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Input, OnChanges, SimpleChanges, ViewChild, inject} from '@angular/core';
 import {MessageSource} from '../../model/chat-history';
 import {ObNotificationService} from '@oblique/oblique';
 import {FeedbackService} from '../../services/feedback.service';
 import {AuthenticationServiceV2} from '../../services/auth.service';
 import {ChatMessage} from '../../model/chat-message';
 import {FeedbackCategory} from '../../model/feedback';
+import {SourceComponent} from './source/source.component';
+import {FormsModule} from '@angular/forms';
+import {TranslatePipe} from '@ngx-translate/core';
+import {sortSourcesByCitation} from '../../utils/citations';
 
 type FeedbackVote = 'upvote' | 'downvote';
 
 @Component({
 	selector: 'zco-source-list',
 	templateUrl: './source-list.component.html',
-	styleUrl: './source-list.component.scss'
+	styleUrl: './source-list.component.scss',
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	imports: [SourceComponent, FormsModule, TranslatePipe]
 })
 export class SourceListComponent implements OnChanges {
 	@Input() message!: ChatMessage;
 	@Input() question?: string;
 	@Input() conversationId!: string;
 	@Input() expanded = false;
+	/** Numéro de la source citée à mettre en évidence (clic sur sa pastille). */
+	@Input() highlightedCitation?: number;
 
 	// dialog state
 	selectedSource: MessageSource | null = null;
@@ -38,13 +46,11 @@ export class SourceListComponent implements OnChanges {
 	@ViewChild('feedbackDialog') feedbackDialog?: ElementRef<HTMLDialogElement>;
 	@ViewChild('commentInput') commentInput?: ElementRef<HTMLTextAreaElement>;
 
-	private feedbackLoaded = false; // avoid redundant calls
-
-	constructor(
-		private readonly notifService: ObNotificationService,
-		private readonly feedbackService: FeedbackService,
-		private readonly authService: AuthenticationServiceV2
-	) {}
+	private feedbackLoaded = false;
+	private readonly notifService = inject(ObNotificationService);
+	private readonly feedbackService = inject(FeedbackService);
+	private readonly authService = inject(AuthenticationServiceV2);
+	private readonly cdr = inject(ChangeDetectorRef);
 
 	ngOnChanges(changes: SimpleChanges): void {
 		// When the container expands for the first time, fetch existing feedbacks
@@ -58,6 +64,16 @@ export class SourceListComponent implements OnChanges {
 		}
 	}
 
+	/** Sources citées d'abord, dans l'ordre de leur numéro, puis les autres. */
+	get orderedSources(): MessageSource[] {
+		return sortSourcesByCitation(this.message.sources ?? []);
+	}
+
+	/** Clé de suivi unique : numéro de citation, sinon position parmi les sources non citées (anciens historiques). */
+	sourceKey(source: MessageSource, index: number): string {
+		return source.citation ? `c${source.citation}` : `u${index}|${source.documentId ?? ''}`;
+	}
+
 	/** Convenience helpers */
 	isUrl(s: MessageSource): boolean {
 		return s.type === 'URL';
@@ -66,7 +82,7 @@ export class SourceListComponent implements OnChanges {
 		try {
 			const {hostname, pathname} = new URL(link);
 			return hostname.replace(/^www\./, '') + pathname;
-		} catch (_) {
+		} catch {
 			return link;
 		}
 	}
@@ -133,19 +149,12 @@ export class SourceListComponent implements OnChanges {
 				category: this.selectedCategory ?? undefined
 			})
 			.subscribe({
-				next: () => {
-					// Update local state immediately
-					this.feedbackById.set(documentId, this.selectedVote);
-					if (this.comment) this.feedbackComments.set(documentId, this.comment);
-					if (this.selectedCategory) this.feedbackCategories.set(documentId, this.selectedCategory);
-					else this.feedbackCategories.delete(documentId);
-					this.applyFeedbackToSources();
-					this.notifService.success('feedback.success');
-					this.closeFeedback();
-				},
+				next: () => this.onFeedbackSaved(documentId),
+
 				error: () => {
 					this.notifService.error('feedback.error');
 					this.isSubmitting = false;
+					this.cdr.markForCheck();
 				}
 			});
 	}
@@ -155,6 +164,18 @@ export class SourceListComponent implements OnChanges {
 	}
 
 	/* ---------------------- Existing feedbacks ---------------------- */
+
+	private onFeedbackSaved(documentId: string): void {
+		// Update local state immediately
+		this.feedbackById.set(documentId, this.selectedVote);
+		if (this.comment) this.feedbackComments.set(documentId, this.comment);
+		if (this.selectedCategory) this.feedbackCategories.set(documentId, this.selectedCategory);
+		else this.feedbackCategories.delete(documentId);
+		this.applyFeedbackToSources();
+		this.notifService.success('feedback.success');
+		this.closeFeedback();
+		this.cdr.markForCheck();
+	}
 
 	private loadExistingFeedbacks(): void {
 		if (!this.authenticatedAsExpert() || !this.conversationId || !this.message.id) return;
@@ -171,6 +192,7 @@ export class SourceListComponent implements OnChanges {
 				}
 				this.applyFeedbackToSources();
 				this.feedbackLoaded = true;
+				this.cdr.markForCheck();
 			},
 			error: () => {
 				// Non-blocking: user can still vote; we just couldn’t pre-fill

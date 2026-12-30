@@ -1,9 +1,14 @@
-import {Component, EventEmitter, Input, Output} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, Output, inject} from '@angular/core';
 import {MatDialog} from '@angular/material/dialog';
 import {ObNotificationService} from '@oblique/oblique';
 import {WorkspaceDto} from '../../model/workspace';
 import {WorkspaceService} from '../../services/workspace.service';
 import {WorkspaceContentDialogComponent} from '../workspace-content-dialog/workspace-content-dialog.component';
+import {MatTooltip} from '@angular/material/tooltip';
+import {MatIcon} from '@angular/material/icon';
+import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
+import {MatProgressSpinner} from '@angular/material/progress-spinner';
+import {TranslatePipe} from '@ngx-translate/core';
 
 /**
  * Petit badge affiché sous une question pour indiquer le workspace (corpus documentaire) utilisé
@@ -13,7 +18,9 @@ import {WorkspaceContentDialogComponent} from '../workspace-content-dialog/works
 @Component({
 	selector: 'zco-workspace-badge',
 	templateUrl: './workspace-badge.component.html',
-	styleUrl: './workspace-badge.component.scss'
+	styleUrl: './workspace-badge.component.scss',
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	imports: [MatTooltip, MatIcon, MatMenuTrigger, MatMenu, MatProgressSpinner, MatMenuItem, TranslatePipe]
 })
 export class WorkspaceBadgeComponent {
 	@Input() workspaceName: string;
@@ -23,12 +30,10 @@ export class WorkspaceBadgeComponent {
 	availableWorkspaces: WorkspaceDto[] = [];
 	isLoadingWorkspaces = false;
 	private workspacesLoaded = false;
-
-	constructor(
-		private readonly workspaceService: WorkspaceService,
-		private readonly dialog: MatDialog,
-		private readonly notif: ObNotificationService
-	) {}
+	private readonly workspaceService = inject(WorkspaceService);
+	private readonly dialog = inject(MatDialog);
+	private readonly notif = inject(ObNotificationService);
+	private readonly cdr = inject(ChangeDetectorRef);
 
 	openContent(): void {
 		this.dialog.open(WorkspaceContentDialogComponent, {
@@ -47,9 +52,11 @@ export class WorkspaceBadgeComponent {
 				this.availableWorkspaces = workspaces;
 				this.workspacesLoaded = true;
 				this.isLoadingWorkspaces = false;
+				this.cdr.markForCheck();
 			},
 			error: () => {
 				this.isLoadingWorkspaces = false;
+				this.cdr.markForCheck();
 				this.notif.error('corpus.workspaces.load.error');
 			}
 		});

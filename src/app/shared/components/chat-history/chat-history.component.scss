@@ -1,6 +1,67 @@
 @use "@oblique/oblique/styles/scss/core/palette";
 
 :host {
+	.history-group {
+		margin: 12px 0 0;
+
+		&:first-of-type {
+			margin-top: 4px;
+		}
+	}
+
+	// Titre de groupe cliquable : replie ou déplie ses conversations.
+	.history-group .history-group-toggle {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: 100%;
+		padding: 4px 8px 4px 4px;
+		border: none;
+		border-radius: 6px;
+		background: none;
+		opacity: 1;
+		font: inherit;
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		text-transform: uppercase;
+		line-height: 1.4;
+		color: palette.$ob-secondary-600;
+		cursor: pointer;
+
+		&:hover {
+			background-color: palette.$ob-secondary-50;
+			color: palette.$ob-secondary-800;
+		}
+
+		&:focus-visible {
+			outline: 2px solid palette.$ob-secondary-500;
+			outline-offset: 1px;
+		}
+
+		.history-group-chevron {
+			flex-shrink: 0;
+			width: 16px;
+			height: 16px;
+			font-size: 16px;
+			transition: transform 0.15s ease;
+		}
+
+		&.collapsed .history-group-chevron {
+			transform: rotate(-90deg);
+		}
+	}
+
+	.history-group-count {
+		margin-left: auto;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: palette.$ob-secondary-50;
+		font-size: 0.7rem;
+		letter-spacing: 0;
+		color: palette.$ob-secondary-600;
+	}
+
 	.history-list {
 		display: flex;
 		flex-direction: column;
@@ -14,12 +75,14 @@
 	}
 
 	mat-list-item {
-		--mdc-list-list-item-container-height: auto;
+		--mat-list-list-item-container-height: auto;
 		height: auto !important;
 		padding: 6px 8px !important;
 		border-radius: 10px;
 		border-left: 3px solid transparent;
-		transition: background-color 0.15s ease, box-shadow 0.15s ease;
+		transition:
+			background-color 0.15s ease,
+			box-shadow 0.15s ease;
 	}
 
 	.title {
@@ -31,15 +94,6 @@
 		box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
 	}
 
-	// Léger accent ambré pour repérer les conversations "sans Corpus" dans la liste.
-	mat-list-item.llm-only {
-		border-left-color: rgba(217, 119, 6, 0.35);
-	}
-
-	mat-list-item.llm-only.title-selected {
-		border-left-color: #d97706;
-	}
-
 	.history-item {
 		display: flex;
 		align-items: center;
@@ -47,19 +101,6 @@
 		width: 100%;
 		min-width: 0;
 		padding: 4px 0;
-
-		.type-icon {
-			flex: none;
-			width: 16px;
-			height: 16px;
-			font-size: 16px;
-			color: palette.$ob-blue-900;
-			opacity: 0.7;
-		}
-	}
-
-	mat-list-item.llm-only .type-icon {
-		color: #d97706;
 	}
 
 	.history-item-body {
@@ -79,6 +120,29 @@
 		line-height: 1.3;
 	}
 
+	.history-item-meta {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	// Conversation portant un dossier : icône et NAVS avant la date.
+	.history-item-dossier {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		font-size: 0.7rem;
+		color: palette.$ob-blue-700;
+		white-space: nowrap;
+
+		mat-icon {
+			width: 14px;
+			height: 14px;
+			font-size: 14px;
+		}
+	}
+
 	.history-item-date {
 		font-size: 0.7rem;
 		color: var(--theme-text-light, #888);
@@ -86,6 +150,9 @@
 	}
 
 	button {
+		// Material 22 dimensionne le bouton et le SVG via ces jetons (24px par défaut : icône rognée).
+		--mat-icon-button-state-layer-size: 24px;
+		--mat-icon-button-icon-size: 16px;
 		opacity: 0;
 		transition: opacity 0.2s;
 		flex-shrink: 0;
@@ -124,12 +191,14 @@
 				background-color: rgba(0, 0, 0, 0.04);
 			}
 
-			&:first-child:hover {  // edit button
+			&:first-child:hover {
+				// edit button
 				background-color: #908e8e;
 				color: #000000;
 			}
 
-			&:last-child:hover {   // delete button
+			&:last-child:hover {
+				// delete button
 				background-color: #ffebee;
 				color: #d32f2f;
 			}
@@ -137,7 +206,7 @@
 	}
 
 	input {
-		position: static;       // Changed from relative to avoid event blocking
+		position: static; // Changed from relative to avoid event blocking
 		z-index: 1000;
 		width: 100%;
 		flex: 1;
@@ -150,11 +219,11 @@
 		font-family: inherit;
 		border-bottom: 1px solid palette.$ob-secondary-500;
 		outline: none;
-		height: auto;           // Changed from fixed height
-		min-height: 24px;      // Added min-height
+		height: auto; // Changed from fixed height
+		min-height: 24px; // Added min-height
 		line-height: 24px;
 		box-sizing: border-box;
-		pointer-events: all;    // Added to ensure events are captured
+		pointer-events: all; // Added to ensure events are captured
 
 		&:focus {
 			border-bottom: 2px solid palette.$ob-secondary-500;

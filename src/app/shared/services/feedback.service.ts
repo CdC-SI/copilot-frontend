@@ -1,18 +1,20 @@
-import {Injectable} from '@angular/core';
+import {Injectable, inject} from '@angular/core';
 import {HttpClient, HttpParams} from '@angular/common/http';
 import {ConfigurationService} from '../../core/app-configuration/configuration.service';
 import {
 	Feedback,
 	FeedbackCategory,
+	FeedbackNewCounts,
 	FeedbackReportConfig,
 	FeedbackStatus,
-	IFeedbackStats,
+	FeedbackType,
 	IMessageFeedback,
 	ISourceFeedback,
 	SourceFeedback
 } from '../model/feedback';
-import {BehaviorSubject, Observable, forkJoin} from 'rxjs';
-import {tap} from 'rxjs/operators';
+import {TranslationFeedback} from '../model/translation-feedback';
+import {BehaviorSubject, Observable} from 'rxjs';
+import {map, tap} from 'rxjs/operators';
 
 export type TimeRange = '7d' | '30d' | '90d' | 'all';
 
@@ -20,21 +22,21 @@ export type TimeRange = '7d' | '30d' | '90d' | 'all';
 	providedIn: 'root'
 })
 export class FeedbackService {
-	/** Number of NEW feedbacks (messages + sources), across all time ranges. Used for the admin panel badge. */
-	public readonly newFeedbackCount$ = new BehaviorSubject<number>(0);
+	/** Feedbacks NEW par vue, toutes dates confondues ; `null` avant le premier chargement. */
+	public readonly newFeedbackCounts$ = new BehaviorSubject<FeedbackNewCounts | null>(null);
+	/** Total des feedbacks NEW : pastille du panneau d'administration. */
+	public readonly newFeedbackCount$ = this.newFeedbackCounts$.pipe(map(counts => counts?.total ?? 0));
+	private readonly http = inject(HttpClient);
+	private readonly config = inject(ConfigurationService);
 
-	constructor(
-		private readonly http: HttpClient,
-		private readonly config: ConfigurationService
-	) {}
-
-	stats(range: TimeRange = '30d'): Observable<IFeedbackStats> {
-		const params = new HttpParams().set('range', range);
-		return this.http.get<IFeedbackStats>(this.config.backendApi('/feedback/stats'), {params});
-	}
-
-	listMessageFeedback(range: TimeRange = '30d', includeDetails = true, status?: FeedbackStatus, category?: FeedbackCategory): Observable<IMessageFeedback[]> {
-		let params = new HttpParams().set('range', range);
+	listMessageFeedback(
+		range: TimeRange = '30d',
+		includeDetails = true,
+		status?: FeedbackStatus,
+		category?: FeedbackCategory,
+		type: FeedbackType = 'ANSWER'
+	): Observable<IMessageFeedback[]> {
+		let params = new HttpParams().set('range', range).set('type', type);
 		if (includeDetails) params = params.set('includeDetails', 'true');
 		if (status) params = params.set('status', status);
 		if (category) params = params.set('category', category);
@@ -48,27 +50,17 @@ export class FeedbackService {
 		return this.http.get<ISourceFeedback[]>(this.config.backendApi('/feedback/sources'), {params});
 	}
 
-	public updateMessageFeedbackStatus(id: number, status: FeedbackStatus): Observable<IMessageFeedback> {
-		return this.http
-			.patch<IMessageFeedback>(this.config.backendApi(`/feedback/messages/${id}/status`), {status})
-			.pipe(tap(() => this.refreshNewFeedbackCount()));
+	/** Change le statut de feedbacks en lot (tout ou rien, 500 au plus), sur des messages ou des sources. */
+	public updateStatuses(target: 'messages' | 'sources', ids: number[], status: FeedbackStatus): Observable<void> {
+		return this.http.patch<void>(this.config.backendApi(`/feedback/${target}/status`), {ids, status}).pipe(tap(() => this.refreshNewFeedbackCount()));
 	}
 
-	public updateSourceFeedbackStatus(id: number, status: FeedbackStatus): Observable<ISourceFeedback> {
-		return this.http
-			.patch<ISourceFeedback>(this.config.backendApi(`/feedback/sources/${id}/status`), {status})
-			.pipe(tap(() => this.refreshNewFeedbackCount()));
-	}
-
-	/** Refreshes the NEW feedback counter (messages + sources) used for the admin panel badge. */
+	/** Recharge les compteurs de feedbacks NEW (pastille et vues de l'administration). */
 	public refreshNewFeedbackCount(): void {
-		forkJoin([
-			this.listMessageFeedback('all', false, 'NEW'),
-			this.listSourceFeedback('all', 'NEW')
-		]).subscribe({
-			next: ([messages, sources]) => this.newFeedbackCount$.next(messages.length + sources.length),
+		this.http.get<FeedbackNewCounts>(this.config.backendApi('/feedback/new-count')).subscribe({
+			next: counts => this.newFeedbackCounts$.next(counts),
 			error: () => {
-				/* non-blocking: keep the previous count on failure */
+				/* non bloquant : les compteurs précédents restent affichés */
 			}
 		});
 	}
@@ -79,6 +71,11 @@ export class FeedbackService {
 
 	public sendSourceFeedback(feedback: SourceFeedback) {
 		return this.http.post<void>(this.config.backendApi('/conversations/feedbacks?type=source'), feedback);
+	}
+
+	/** Feedback sur une traduction de zia-translation : une ligne par passage ; sans passage, remplace le précédent. */
+	public sendTranslationFeedback(feedback: TranslationFeedback) {
+		return this.http.post<void>(this.config.backendApi('/conversations/feedbacks?type=translation'), feedback);
 	}
 
 	getReportConfig(): Observable<FeedbackReportConfig> {

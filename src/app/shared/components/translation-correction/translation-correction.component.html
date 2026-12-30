@@ -1,0 +1,33 @@
+<form [formGroup]="form" (ngSubmit)="submit()">
+	<p id="translation-correction-title" class="correction-segment">
+		{{ "translation-feedback.box.title" | translate }} <q>{{ segment() }}</q>
+	</p>
+	<mat-form-field subscriptSizing="dynamic">
+		<mat-label>{{ "translation-feedback.box.type" | translate }}</mat-label>
+		<select #typeSelect matNativeControl formControlName="errorType" required>
+			<option [ngValue]="null" disabled></option>
+			@for (type of errorTypes; track type) {
+				<option [ngValue]="type">{{ "translation-feedback.type." + type | translate }}</option>
+			}
+		</select>
+		@if (errorType(); as type) {
+			<mat-hint>{{ "translation-feedback.hint." + type | translate }}</mat-hint>
+		}
+	</mat-form-field>
+	<mat-form-field>
+		<mat-label>{{ "translation-feedback.box.correction" | translate }}</mat-label>
+		<input matInput formControlName="correction" type="text" />
+		<mat-error>{{ "feedback.text.too-long" | translate: { max: maxLength } }}</mat-error>
+	</mat-form-field>
+	<mat-form-field>
+		<mat-label>{{ "translation-feedback.box.comment" | translate }}</mat-label>
+		<textarea matInput formControlName="comment" rows="2"></textarea>
+		<mat-error>{{ "feedback.text.too-long" | translate: { max: maxLength } }}</mat-error>
+	</mat-form-field>
+	<div class="correction-actions">
+		<button mat-button type="button" [obButton]="'secondary'" (click)="cancel()">{{ "cancel" | translate }}</button>
+		<button mat-button type="submit" [obButton]="'primary'" [disabled]="form.invalid || submitting()">
+			{{ "translation-feedback.box.submit" | translate }}
+		</button>
+	</div>
+</form>

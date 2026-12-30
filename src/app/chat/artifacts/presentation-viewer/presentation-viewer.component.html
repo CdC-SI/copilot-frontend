@@ -1,0 +1,92 @@
+@if (current(); as slide) {
+	@let image = images().get(index());
+	<div class="slides-toolbar">
+		<button
+			mat-icon-button
+			type="button"
+			class="slides-previous"
+			[disabled]="index() === 0"
+			[matTooltip]="'artifacts.slides.previous' | translate"
+			[attr.aria-label]="'artifacts.slides.previous' | translate"
+			(click)="go(index() - 1)"
+		>
+			<mat-icon svgIcon="chevron_left" />
+		</button>
+		<span class="slides-position" aria-live="polite">{{ "artifacts.slides.position" | translate: { number: index() + 1, count: slides().length } }}</span>
+		<button
+			mat-icon-button
+			type="button"
+			class="slides-next"
+			[disabled]="index() === slides().length - 1"
+			[matTooltip]="'artifacts.slides.next' | translate"
+			[attr.aria-label]="'artifacts.slides.next' | translate"
+			(click)="go(index() + 1)"
+		>
+			<mat-icon svgIcon="chevron_right" />
+		</button>
+		<button mat-button type="button" class="slides-ask" (click)="askZia()">
+			<mat-icon svgIcon="magic_wand" />
+			{{ "artifacts.ask" | translate }}
+		</button>
+	</div>
+
+	<figure class="slides-current">
+		@if (image) {
+			<img [src]="image" [alt]="slide.title" />
+		} @else {
+			<div class="slides-placeholder">
+				@if (image === null) {
+					<p class="artifacts-status artifacts-error">{{ "artifacts.slides.error" | translate }}</p>
+					<button mat-button type="button" class="slides-retry" (click)="retry()">{{ "artifacts.retry" | translate }}</button>
+				} @else {
+					<p class="artifacts-status">{{ "artifacts.slides.loading" | translate }}</p>
+				}
+			</div>
+		}
+		<!-- Texte de la diapositive pour les lecteurs d'écran (l'aperçu n'en porte que le titre). -->
+		<figcaption class="cdk-visually-hidden">
+			@if (slide.subtitle) {
+				<p>{{ slide.subtitle }}</p>
+			}
+			@for (column of [slide.bullets, slide.secondColumn]; track $index) {
+				@if (column?.length) {
+					<ul>
+						@for (bullet of column; track $index) {
+							<li>{{ bullet.trim() }}</li>
+						}
+					</ul>
+				}
+			}
+		</figcaption>
+	</figure>
+
+	@if (slide.notes) {
+		<section class="slides-notes">
+			<h3>{{ "artifacts.slides.notes" | translate }}</h3>
+			<p>{{ slide.notes }}</p>
+		</section>
+	}
+
+	<ol class="slides-thumbnails" [attr.aria-label]="'artifacts.slides.list' | translate">
+		@for (item of slides(); track $index) {
+			<li>
+				<button
+					type="button"
+					class="slides-thumbnail"
+					[class.selected]="$index === index()"
+					[attr.aria-current]="$index === index() ? 'true' : null"
+					[attr.aria-label]="'artifacts.slides.slide' | translate: { number: $index + 1, title: item.title }"
+					(click)="go($index)"
+				>
+					@if (images().get($index); as url) {
+						<img [src]="url" alt="" />
+					} @else {
+						<span>{{ $index + 1 }}</span>
+					}
+				</button>
+			</li>
+		}
+	</ol>
+} @else {
+	<p class="artifacts-status artifacts-error">{{ "artifacts.error" | translate }}</p>
+}

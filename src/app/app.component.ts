@@ -1,20 +1,54 @@
-import {Component, OnInit, TemplateRef, ViewChild} from '@angular/core';
-import {MatDialog} from '@angular/material/dialog';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, DoCheck, Injector, OnInit, TemplateRef, ViewChild, inject} from '@angular/core';
+import {MatDialog, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle} from '@angular/material/dialog';
 import {UserService} from './shared/services/user.service';
-import {ObINavigationLink, ObNotificationService} from '@oblique/oblique';
+import {
+	ObButtonDirective,
+	ObExternalLinkDirective,
+	ObINavigationLink,
+	ObIconButtonDirective,
+	ObMasterLayoutComponent,
+	ObMasterLayoutModule,
+	ObNotificationService,
+	ObOffCanvasContainerDirective
+} from '@oblique/oblique';
 import {SettingsService} from './shared/services/settings.service';
 import {SettingsType} from './shared/model/settings';
-import {IUser, UserStatus} from './shared/model/user';
+import {IUser, MAIL_FEATURE, UserStatus} from './shared/model/user';
 import {SignUpComponent} from './shared/components/sign-up/sign-up.component';
 import {AuthenticationServiceV2} from './shared/services/auth.service';
 import {LegalDocumentDialogComponent} from './shared/components/legal-document-dialog/legal-document-dialog.component';
+import {MatIcon} from '@angular/material/icon';
+import {MatTooltip} from '@angular/material/tooltip';
+import {CdkScrollable} from '@angular/cdk/scrolling';
+import {MatButton} from '@angular/material/button';
+import {TranslatePipe} from '@ngx-translate/core';
+import {TaskInboxComponent} from './shared/components/task-inbox/task-inbox.component';
+import {UserMailDialogComponent} from './shared/components/user-mail-dialog/user-mail-dialog.component';
 
 @Component({
 	selector: 'zco-root',
 	templateUrl: './app.component.html',
-	styleUrl: './app.component.css'
+	styleUrl: './app.component.css',
+	changeDetection: ChangeDetectionStrategy.Eager,
+	imports: [
+		ObMasterLayoutModule,
+		ObOffCanvasContainerDirective,
+		MatIcon,
+		MatTooltip,
+		ObExternalLinkDirective,
+		MatDialogTitle,
+		CdkScrollable,
+		MatDialogContent,
+		MatDialogActions,
+		MatButton,
+		ObIconButtonDirective,
+		ObButtonDirective,
+		MatDialogClose,
+		TranslatePipe,
+		TaskInboxComponent
+	]
 })
-export class AppComponent implements OnInit {
+export class AppComponent implements OnInit, DoCheck {
 	navigationGuest: ObINavigationLink[] = [{url: '/chat', label: 'chat'}];
 	navigationUser: ObINavigationLink[] = [
 		{url: '/chat', label: 'chat'},
@@ -35,16 +69,26 @@ export class AppComponent implements OnInit {
 		{url: '/tips', label: 'tips.component'}
 	];
 	projectVersion: string;
-	@ViewChild('userNotRegisteredDialog') userNotRegisteredDialog: TemplateRef<any>;
-	@ViewChild('johnDoeInfoDialog') johnDoeInfoDialog: TemplateRef<any>;
+	// Statiques : le dialogue peut s'ouvrir dès ngOnInit (utilisateur déjà chargé à l'initialisation de l'application).
+	@ViewChild('userNotRegisteredDialog', {static: true}) userNotRegisteredDialog: TemplateRef<any>;
+	@ViewChild('johnDoeInfoDialog', {static: true}) johnDoeInfoDialog: TemplateRef<any>;
+	@ViewChild(ObMasterLayoutComponent, {read: Injector, static: true}) private readonly masterLayoutInjector?: Injector;
+	private masterLayout?: ChangeDetectorRef;
+	private readonly dialog = inject(MatDialog);
+	private readonly userService = inject(UserService);
+	private readonly settingsService = inject(SettingsService);
+	private readonly notif = inject(ObNotificationService);
+	private readonly authService = inject(AuthenticationServiceV2);
 
-	constructor(
-		private readonly dialog: MatDialog,
-		private readonly userService: UserService,
-		private readonly settingsService: SettingsService,
-		private readonly notif: ObNotificationService,
-		private readonly authService: AuthenticationServiceV2
-	) {}
+	/**
+	 * Le `<router-outlet>` est dans `ObMasterLayoutComponent`, OnPush depuis Oblique 16 : sans ce marquage, les pages
+	 * routées (`Eager`) ne sont vérifiées qu'après un événement DOM interne, pas après un timer ou une réponse HTTP.
+	 * À retirer quand les pages notifieront elles-mêmes leurs changements (signals, FE1b/FE4).
+	 */
+	ngDoCheck() {
+		this.masterLayout ??= this.masterLayoutInjector?.get(ChangeDetectorRef);
+		this.masterLayout?.markForCheck();
+	}
 
 	ngOnInit() {
 		this.authService.$authenticatedUser.subscribe(user => {
@@ -82,6 +126,20 @@ export class AppComponent implements OnInit {
 		return this.authService.displayName();
 	}
 
+	/** « Mes tâches » (F8) : réservé aux utilisateurs actifs (`/api/tasks` exige le rôle USER). */
+	isRegistered() {
+		return this.authService.isRegistered();
+	}
+
+	/** « Mon adresse e-mail » (F25a) : utilisateurs actifs auxquels l'envoi d'e-mails est offert. */
+	canUseMail() {
+		return this.isRegistered() && !!this.authService.$authenticatedUser.getValue()?.features?.includes(MAIL_FEATURE);
+	}
+
+	openMailDialog(): void {
+		this.dialog.open(UserMailDialogComponent);
+	}
+
 	displayIconStatus() {
 		return !!this.authService.userStatus();
 	}
@@ -89,16 +147,21 @@ export class AppComponent implements OnInit {
 	getIconStatus() {
 		switch (this.authService.userStatus()) {
 			case UserStatus.ACTIVE:
-				return {status: 'active', icon: 'checkmark-circle'};
+				return {status: 'active', icon: 'checkmark_circle'};
 			case UserStatus.PENDING_ACTIVATION:
-				return {status: 'pending', icon: 'user-cog'};
+				return {status: 'pending', icon: 'person_settings'};
 			case UserStatus.INACTIVE:
-				return {status: 'inactive', icon: 'warning-circle'};
+				return {status: 'inactive', icon: 'exclamation_circle'};
 			case UserStatus.GUEST:
-				return {status: 'guest', icon: 'user-pen'};
+				return {status: 'guest', icon: 'person_pencil'};
 			case UserStatus.JOHN_DOE:
-				return {status: 'john-doe', icon: 'user'};
+				return {status: 'john-doe', icon: 'person'};
 		}
+	}
+
+	/** Statuts dont l'icône ouvre une boîte de dialogue (inscription, information) : elle est alors un bouton. */
+	hasStatusDialog(status: string): boolean {
+		return status === 'guest' || status === 'john-doe';
 	}
 
 	openDialog(status: string) {

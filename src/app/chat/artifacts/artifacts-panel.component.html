@@ -1,0 +1,141 @@
+<header class="artifacts-header">
+	@if (canGoBack()) {
+		<button
+			mat-icon-button
+			type="button"
+			class="artifacts-back"
+			[matTooltip]="'contentPanel.back' | translate"
+			[attr.aria-label]="'contentPanel.back' | translate"
+			[disabled]="!!store.draft()"
+			(click)="back.emit()"
+		>
+			<mat-icon svgIcon="arrow_left" />
+		</button>
+	}
+	<h2 id="artifacts-panel-title" #heading tabindex="-1" class="artifacts-title">{{ artifact()?.title || ("artifacts.title" | translate) }}</h2>
+	<button
+		mat-icon-button
+		type="button"
+		class="artifacts-close"
+		[matTooltip]="'artifacts.close' | translate"
+		[attr.aria-label]="'artifacts.close' | translate"
+		(click)="store.close()"
+	>
+		<mat-icon svgIcon="xmark" />
+	</button>
+</header>
+
+@if (store.artifacts().length > 1) {
+	<nav class="artifacts-tabs" [attr.aria-label]="'artifacts.list' | translate">
+		@for (item of store.artifacts(); track item.id) {
+			<button
+				type="button"
+				class="artifacts-tab"
+				[class.selected]="item.id === store.selectedId()"
+				[attr.aria-current]="item.id === store.selectedId() ? 'true' : null"
+				[disabled]="!!store.draft()"
+				(click)="store.open(item.id)"
+			>
+				{{ item.title }}
+			</button>
+		}
+	</nav>
+}
+
+<div #body class="artifacts-body" aria-live="polite">
+	@switch (store.document()?.status) {
+		@case ("loading") {
+			<p class="artifacts-status">{{ "artifacts.loading" | translate }}</p>
+		}
+		@case ("error") {
+			<p class="artifacts-status artifacts-error">{{ "artifacts.error" | translate }}</p>
+			<button mat-button type="button" class="artifacts-retry" (click)="store.retry()">{{ "artifacts.retry" | translate }}</button>
+		}
+		@case ("ready") {
+			@if (store.draft(); as draft) {
+				<div class="artifacts-editor">
+					<label class="artifacts-field">
+						<span>{{ "artifacts.edit.title" | translate }}</span>
+						<input class="artifacts-title-input" type="text" maxlength="255" [value]="draft.title" (input)="edited('title', $event)" />
+					</label>
+					<div class="artifacts-modes" role="group" [attr.aria-label]="'artifacts.edit.mode' | translate">
+						<button
+							mat-button
+							type="button"
+							class="artifacts-mode-rich"
+							[attr.aria-pressed]="mode() === 'rich'"
+							[disabled]="richUnavailable()"
+							(click)="mode.set('rich')"
+						>
+							{{ "artifacts.edit.rich" | translate }}
+						</button>
+						<button mat-button type="button" class="artifacts-mode-markdown" [attr.aria-pressed]="mode() === 'markdown'" (click)="mode.set('markdown')">
+							{{ "artifacts.edit.markdown" | translate }}
+						</button>
+					</div>
+					@if (richUnavailable()) {
+						<p class="artifacts-status artifacts-warning">{{ "artifacts.edit.richUnavailable" | translate }}</p>
+					}
+					@if (mode() === "rich") {
+						<zco-artifact-rich-editor [content]="draft.content" (contentChange)="store.updateDraft({ content: $event })" (unavailable)="richFailed()" />
+					} @else {
+						<label class="artifacts-field artifacts-field-content">
+							<span>{{ "artifacts.edit.content" | translate }}</span>
+							<textarea class="artifacts-content-input" spellcheck="true" [value]="draft.content" (input)="edited('content', $event)"></textarea>
+						</label>
+					}
+					@if (draftOutdated()) {
+						<p class="artifacts-status artifacts-warning" role="alert">{{ "artifacts.edit.outdated" | translate }}</p>
+					}
+					<div class="artifacts-actions">
+						<button mat-flat-button type="button" class="artifacts-save" [disabled]="!canSave()" (click)="store.save()">
+							{{ (store.saving() ? "artifacts.edit.saving" : "artifacts.edit.save") | translate }}
+						</button>
+						<button mat-button type="button" class="artifacts-cancel" [disabled]="store.saving()" (click)="store.cancelEdit()">
+							{{ "artifacts.edit.cancel" | translate }}
+						</button>
+					</div>
+				</div>
+			} @else if (isPresentation()) {
+				<div class="artifacts-actions">
+					<button mat-button type="button" class="artifacts-export-pptx" [disabled]="!!store.exporting()" (click)="store.export('pptx')">
+						<mat-icon svgIcon="file_powerpoint" />
+						{{ "artifacts.export.pptx" | translate }}
+					</button>
+				</div>
+				<zco-presentation-viewer [artifact]="artifact()!" (asked)="asked.emit($event)" />
+			} @else {
+				<div class="artifacts-actions">
+					<button mat-button type="button" class="artifacts-edit" (click)="store.startEdit()">
+						<mat-icon svgIcon="pencil" />
+						{{ "artifacts.edit" | translate }}
+					</button>
+					<button mat-button type="button" class="artifacts-export-docx" [disabled]="!!store.exporting()" (click)="store.export('docx')">
+						<mat-icon svgIcon="file_word" />
+						{{ "artifacts.export.docx" | translate }}
+					</button>
+					<button mat-button type="button" class="artifacts-export-pdf" [disabled]="!!store.exporting()" (click)="store.export('pdf')">
+						<mat-icon svgIcon="file_pdf" />
+						{{ "artifacts.export.pdf" | translate }}
+					</button>
+				</div>
+				<markdown #content class="artifacts-content" [data]="artifact()?.content ?? ''"></markdown>
+				@if (selection(); as passage) {
+					<button
+						mat-flat-button
+						type="button"
+						class="artifacts-ask"
+						[style.top.px]="passage.top"
+						[style.left.px]="passage.left"
+						[style.right.px]="passage.right"
+						(mousedown)="$event.preventDefault()"
+						(click)="askZia()"
+					>
+						<mat-icon svgIcon="magic_wand" />
+						{{ "artifacts.ask" | translate }}
+					</button>
+				}
+			}
+		}
+	}
+</div>

@@ -1,751 +1,252 @@
-import {AfterViewInit, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, QueryList, TemplateRef, ViewChild, ViewChildren} from '@angular/core';
-import {FormControl, FormGroup} from '@angular/forms';
-import {IQuestion, Language} from '../shared/model/answer';
-import {RagService} from '../shared/services/rag.service';
-import {clearNullAndEmpty} from '../shared/utils/zco-utils';
-import {ChatMessage, ChatMessageSource} from '../shared/model/chat-message';
-import {SpeechService} from '../shared/services/speech.service';
-import {Attachment, AttachmentDTO, AttachmentStatus, AttachmentUploadResponse, ChatTitle, ConversationType} from '../shared/model/chat-history';
-import {extractUploadErrorCode, isRetryableUploadError, uploadErrorKey, uploadErrorNotification} from '../shared/utils/upload-error.utils';
-import {ConversationService} from '../shared/services/conversation.service';
-import {TranslateService} from '@ngx-translate/core';
-import {Feedback} from '../shared/model/feedback';
-import {FeedbackService} from '../shared/services/feedback.service';
-import {ObNotificationService} from '@oblique/oblique';
-import {UserStatus} from '../shared/model/user';
-import {AuthenticationServiceV2} from '../shared/services/auth.service';
-import {FormDef} from '../shared/model/form-definition';
-import {DynamicFormService} from '../shared/services/dynamic-form.service';
-import {HttpEventType} from '@angular/common/http';
 import {
-	AutocompleteType,
-	ChatAutocompleteService,
-	ChatConversationManagerService,
-	ChatStreamProcessorService,
-	ChatSuggestionService,
-	LANGUAGE_MAP,
-	UserAuthDialogService
-} from './services';
-import {Subject, merge, switchMap, take, takeUntil, takeWhile, timer} from 'rxjs';
-import {v4 as uuidv4} from 'uuid';
+	ChangeDetectionStrategy,
+	Component,
+	DOCUMENT,
+	HostListener,
+	TemplateRef,
+	ViewChild,
+	computed,
+	effect,
+	inject,
+	signal,
+	untracked,
+	viewChild
+} from '@angular/core';
+import {MatDialog, MatDialogContent, MatDialogTitle} from '@angular/material/dialog';
+import {BreakpointObserver} from '@angular/cdk/layout';
+import {toSignal} from '@angular/core/rxjs-interop';
+import {map} from 'rxjs';
+import {MatButton} from '@angular/material/button';
+import {MatIcon} from '@angular/material/icon';
+import {CdkScrollable} from '@angular/cdk/scrolling';
+import {TranslatePipe} from '@ngx-translate/core';
+import {ObColumnLayoutComponent} from '@oblique/oblique';
+import {AlertBannerComponent} from '../shared/components/alert-banner/alert-banner.component';
+import {UserAuthDialogService} from './services';
+import {ChatStore} from './chat.store';
+import {ChatConversationsStore} from './chat-conversations.store';
+import {ChatGenerationStore} from './chat-generation.store';
+import {ChatAttachmentsStore} from './chat-attachments.store';
+import {ChatSidebarComponent} from './chat-sidebar/chat-sidebar.component';
+import {ChatTimelineComponent} from './chat-timeline/chat-timeline.component';
+import {ChatComposerComponent} from './chat-composer/chat-composer.component';
+import {SourceViewerStore} from '../shared/components/source-viewer/source-viewer.store';
+import {SourceViewerPanelComponent} from '../shared/components/source-viewer/source-viewer-panel.component';
+import {PANEL_MIN_WIDTH, PanelResizerDirective} from '../shared/components/source-viewer/panel-resizer.directive';
+import {DossierStore} from './dossier/dossier.store';
+import {DossierHeaderComponent} from './dossier/dossier-header/dossier-header.component';
+import {DossierDocumentsComponent} from './dossier/dossier-documents/dossier-documents.component';
+import {ArtifactsStore} from './artifacts/artifacts.store';
+import {ArtifactsPanelComponent} from './artifacts/artifacts-panel.component';
+import {ContentPanelStore} from './content-panel/content-panel.store';
+import {ContentPanelComponent} from './content-panel/content-panel.component';
+import {KeyboardShortcutsDialogComponent} from '../shared/components/keyboard-shortcuts/keyboard-shortcuts-dialog.component';
 
-const ATTACHMENT_POLL_INTERVAL_MS = 15_000;
-const ATTACHMENT_POLL_MAX_ATTEMPTS = 240;
+const VIEWER_OVERLAY_QUERY = '(max-width: 1100px)';
+const VIEWER_WIDTH_KEY = 'zco.sourceViewer.width';
+const DOSSIER_CHAT_WIDTH_KEY = 'zco.dossier.chatWidth';
 
-interface StreamingTarget {
-	question: ChatMessage;
-	answer: ChatMessage;
-}
-
+/**
+ * Page de chat : mise en page (fil et panneau « Contenu » : liste, sources, pièces jointes et documents ; en mode Dossier, poste de travail de l'assuré avec le chat
+ * en colonne secondaire), dépôt/collage de pièces jointes, raccourcis clavier et dialogues d'inscription.
+ */
 @Component({
 	selector: 'zco-chat',
 	templateUrl: './chat.component.html',
-	styleUrls: ['./chat.component.scss']
+	styleUrls: ['./chat.component.scss'],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	providers: [ChatStore, ChatConversationsStore, ChatGenerationStore, ChatAttachmentsStore, SourceViewerStore, DossierStore, ArtifactsStore, ContentPanelStore],
+	imports: [
+		AlertBannerComponent,
+		ObColumnLayoutComponent,
+		ChatSidebarComponent,
+		ChatTimelineComponent,
+		ChatComposerComponent,
+		SourceViewerPanelComponent,
+		ArtifactsPanelComponent,
+		ContentPanelComponent,
+		DossierHeaderComponent,
+		DossierDocumentsComponent,
+		PanelResizerDirective,
+		MatButton,
+		MatIcon,
+		MatDialogTitle,
+		CdkScrollable,
+		MatDialogContent,
+		TranslatePipe
+	]
 })
-export class ChatComponent implements OnInit, AfterViewInit, OnDestroy {
-	Object = Object;
-	searchCtrl = new FormControl();
-	conversationTitles: ChatTitle[] = [];
-	currentConversationTitle: ChatTitle;
-	isCommandMode = false;
-	showScrollToLastMessage = false;
-	displayTextArea = false;
-	scrollVisibilityPending = false;
-	activeForm?: {def: FormDef; group: FormGroup};
-	attachments: Attachment[] = [];
-	isDragOver = false;
-	containerResizeObserver: ResizeObserver;
-	attachmentsPollingTimedOut = false;
-	/**
-	 * Mode "LLM seul" choisi pour une conversation qui n'existe pas encore côté backend (avant le premier
-	 * échange). Une fois la conversation créée, c'est `currentConversationTitle.type` qui fait foi (cf.
-	 * `isLlmOnlyMode()`) : le mode est alors figé pour toute la conversation, comme la navigation privée.
-	 */
-	ragEnabled = true;
+export class ChatComponent {
+	readonly isDragOver = signal(false);
 
 	@ViewChild('userNotRegisteredTriesToChatDialog') userNotRegisteredDialog: TemplateRef<any>;
 	@ViewChild('userPendingTriesToChatDialog') userPendingTriesToChatDialog: TemplateRef<any>;
 	@ViewChild('johnDoeInfoDialog') johnDoeDialog: TemplateRef<any>;
-	@ViewChild('messageContainer') messageContainer: ElementRef;
-	@ViewChild('scrollAnchor') scrollAnchor: ElementRef;
-	@ViewChildren('messageEl') messageElements!: QueryList<ElementRef>;
 
-	protected readonly ChatMessageSource = ChatMessageSource;
-
-	private readonly destroy$ = new Subject<void>();
-	private pollingStop$ = new Subject<void>();
-	private pollingCancelled = false;
-
-	get messages(): ChatMessage[] {
-		return this.conversationManager.getMessages(this.currentConversationTitle?.conversationId);
-	}
-
-	get defaultSuggestions() {
-		return this.suggestionService.getDefaultSuggestions();
-	}
-
-	get specificSuggestions() {
-		return this.suggestionService.getSpecificSuggestions();
-	}
-
+	protected readonly store = inject(ChatStore);
+	protected readonly viewer = inject(SourceViewerStore);
+	protected readonly dossier = inject(DossierStore);
+	protected readonly artifacts = inject(ArtifactsStore);
+	protected readonly content = inject(ContentPanelStore);
+	/** Panneau latéral affiché : les sources priment ; les documents (artefacts), puis la liste, réapparaissent à leur fermeture. */
+	protected readonly sidePanel = this.content.view;
+	/** Largeur choisie pour le panneau des sources (px, conservée d'une session à l'autre) ; `null` : par défaut. */
+	protected readonly viewerWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView, VIEWER_WIDTH_KEY));
+	/** Largeur choisie pour le chat en mode Dossier (px, conservée) ; `null` : par défaut. */
+	protected readonly chatWidth = signal<number | null>(readStoredWidth(inject(DOCUMENT).defaultView, DOSSIER_CHAT_WIDTH_KEY));
+	/** Panneau latéral ouvert en surcouche (mode classique, écran étroit) : fil inerte, focus confiné au panneau. */
+	protected readonly panelOverlay = computed(() => this.sidePanel() !== null && this.narrow() && !this.dossier.active());
 	/**
-	 * Indique si la conversation courante est en mode "sans Corpus" (LLM seul). Une fois la conversation
-	 * persistée côté backend, le type qu'elle a reçu à sa création fait foi ; sinon (nouvelle conversation
-	 * pas encore envoyée) on se base sur le choix fait via le bouton "Nouvelle conversation sans Corpus".
+	 * Écran étroit (même seuil que `chat.component.scss`) : le panneau des sources recouvre le fil ; en mode Dossier,
+	 * documents et chat s'affichent l'un ou l'autre.
 	 */
-	isLlmOnlyMode(): boolean {
-		if (this.currentConversationTitle?.type) {
-			return this.currentConversationTitle.type === ConversationType.NO_RAG;
-		}
-		return !this.ragEnabled;
-	}
+	protected readonly narrow = toSignal(
+		inject(BreakpointObserver)
+			.observe(VIEWER_OVERLAY_QUERY)
+			.pipe(map(state => state.matches)),
+		{initialValue: false}
+	);
+	private readonly authDialogService = inject(UserAuthDialogService);
+	private readonly dialog = inject(MatDialog);
+	private readonly document = inject(DOCUMENT);
+	private readonly conversationId = computed(() => this.store.currentConversation()?.conversationId ?? null);
+	private readonly layout = viewChild(ObColumnLayoutComponent);
 
-	constructor(
-		private readonly ragService: RagService,
-		private readonly cdr: ChangeDetectorRef,
-		private readonly speechService: SpeechService,
-		private readonly authService: AuthenticationServiceV2,
-		private readonly conversationService: ConversationService,
-		private readonly translateService: TranslateService,
-		private readonly feedbackService: FeedbackService,
-		private readonly notif: ObNotificationService,
-		private readonly dfs: DynamicFormService,
-		private readonly streamProcessor: ChatStreamProcessorService,
-		private readonly conversationManager: ChatConversationManagerService,
-		private readonly suggestionService: ChatSuggestionService,
-		private readonly autocompleteService: ChatAutocompleteService,
-		private readonly authDialogService: UserAuthDialogService
-	) {}
-
-	ngAfterViewInit() {
-		const el = this.messageContainer?.nativeElement;
-		if (!el) return;
-		this.containerResizeObserver = new ResizeObserver(() => {
-			el.style.setProperty('--container-height', `${el.clientHeight}px`);
-		});
-		this.containerResizeObserver.observe(el);
-	}
-
-	ngOnDestroy() {
-		this.pollingCancelled = true;
-		this.containerResizeObserver?.disconnect();
-		this.destroy$.next();
-		this.destroy$.complete();
-	}
-
-	ngOnInit() {
-		this.speechService.speechStartEvent.subscribe(() => {
-			this.messages.forEach(message => {
-				message.beingSpoken = false;
+	constructor() {
+		// Sources et documents appartiennent à la conversation : le panneau se ferme quand on en change.
+		effect(() => {
+			const conversationId = this.conversationId();
+			untracked(() => {
+				this.viewer.close();
+				this.content.reset();
+				this.artifacts.load(conversationId);
 			});
 		});
-		this.authService.$authenticatedUser.subscribe(user => {
-			if (user?.status === UserStatus.ACTIVE) {
-				this.getConversationTitles();
-			}
+		// Mode Dossier : l'historique se replie (toujours accessible par sa poignée) et se rouvre au retour.
+		effect(() => {
+			const layout = this.layout();
+			const active = this.dossier.active();
+			untracked(() => layout?.leftCollapsed.set(active));
 		});
-	}
-
-	isRegistered(): boolean {
-		return this.authDialogService.isRegistered();
-	}
-
-	getOptionService() {
-		return this.autocompleteService.getOptionService(this.isCommandMode, !!this.currentConversationTitle);
-	}
-
-	searchOptionLabelFn = (option: AutocompleteType): string => {
-		return this.autocompleteService.getOptionLabel(option, this.isCommandMode);
-	};
-
-	handleOptionSelected(value: AutocompleteType): void {
-		if (this.autocompleteService.isCommand(value)) {
-			this.searchCtrl.setValue(value.name);
-		} else {
-			this.selectFaqOption(value);
-		}
-	}
-
-	selectFaqOption(question: IQuestion): void {
-		const sourceType = question.url?.startsWith('http') ? 'URL' : 'FILE';
-		this.conversationManager.addMessage(
-			this.currentConversationTitle?.conversationId,
-			ChatMessageSource.USER,
-			question.text,
-			false,
-			true,
-			question.language,
-			question.id
-		);
-		this.conversationManager.addMessage(
-			this.currentConversationTitle?.conversationId,
-			ChatMessageSource.FAQ,
-			question.answer.text,
-			false,
-			true,
-			question.language,
-			question.id,
-			question.url,
-			question.url ? [{type: sourceType, link: question.url}] : undefined
-		);
-		this.clearSearch();
-		this.scrollToLastUserMessage();
-		this.updateCurrentConversation();
-	}
-
-	clearSearch(): void {
-		this.searchCtrl.setValue('');
-		this.displayTextArea = false;
-	}
-
-	disableSearch(): void {
-		this.searchCtrl.disable();
-	}
-
-	enableSearch(): void {
-		this.searchCtrl.enable();
-	}
-
-	newChat(ragEnabled = true): void {
-		if (this.currentConversationTitle) this.currentConversationTitle.selected = false;
-		this.currentConversationTitle = null;
-		this.ragEnabled = ragEnabled;
-		this.attachments = [];
-		this.attachmentsPollingTimedOut = false;
-		this.stopAttachmentsPolling();
-		this.conversationManager.initNewChat();
-		this.suggestionService.clearSpecificSuggestions();
-		this.resetScrollState();
-	}
-
-	canAskLLM() {
-		return this.searchCtrl.value && this.attachments.every(att => !att.isUploading);
-	}
-
-	sendToLLM(): void {
-		// if (!this.isRegistered()) {
-		// 	this.showDialog();
-		// 	return;
-		// }
-
-		this.doSendToLLM();
-	}
-
-	doSendToLLM(): void {
-		const inputText = this.searchCtrl.value;
-		const target = this.prepareForStreaming(inputText);
-		this.startStreamingRequest(target, inputText);
-		this.clearSearch();
-		this.scrollToLastUserMessage();
+		// Écran étroit : chaque source (ou la liste) s'affiche dans le volet des documents ; à la fermeture, retour au volet d'origine.
+		effect(() => {
+			const source = this.viewer.target();
+			const open = (!!source || this.sidePanel() !== null) && this.dossier.active();
+			untracked(() => (open ? this.dossier.viewerOpened() : this.dossier.viewerClosed()));
+		});
+		const view = inject(DOCUMENT).defaultView;
+		effect(() => storeWidth(view, VIEWER_WIDTH_KEY, this.viewerWidth()));
+		effect(() => storeWidth(view, DOSSIER_CHAT_WIDTH_KEY, this.chatWidth()));
 	}
 
 	/**
-	 * Renvoie une question déjà posée en imposant explicitement le workspace à utiliser
-	 * (choisi par l'utilisateur via le badge affiché sous la question). Ajoute une nouvelle
-	 * paire question/réponse à la conversation, sans toucher à l'historique existant.
+	 * Échap (sauf si une boîte de dialogue est ouverte) ferme d'abord le panneau des sources, puis celui des documents
+	 * (hors édition), puis la liste du contenu, sinon arrête la génération en cours.
 	 */
-	onWorkspaceChange(event: {question: string; workspace: string}): void {
-		if (!event?.question || !event.workspace) return;
-		const target = this.prepareForStreaming(event.question);
-		this.startStreamingRequest(target, event.question, event.workspace);
-		this.scrollToLastUserMessage();
-	}
-
-	getTargetScrollTop(el: HTMLElement, userEl: HTMLElement): number {
-		return el.scrollTop + userEl.getBoundingClientRect().top - el.getBoundingClientRect().top;
-	}
-
-	updateScrollButtonVisibility(): void {
-		if (this.scrollVisibilityPending) return;
-		this.scrollVisibilityPending = true;
-		requestAnimationFrame(() => {
-			this.scrollVisibilityPending = false;
-			const el = this.messageContainer.nativeElement;
-			const lastUserEl = this.getLastUserElement();
-			if (lastUserEl) {
-				this.showScrollToLastMessage = el.scrollTop < this.getTargetScrollTop(el, lastUserEl) - 10;
-			}
-		});
-	}
-
-	scrollToLastUserMessage(): void {
-		setTimeout(() => {
-			const el = this.messageContainer.nativeElement;
-			const lastUserEl = this.getLastUserElement();
-			if (!lastUserEl) return this.resetScrollState();
-			el.scrollTo({top: this.getTargetScrollTop(el, lastUserEl), behavior: 'smooth'});
-			this.showScrollToLastMessage = false;
-		});
-	}
-
-	getLastUserElement(): HTMLElement | null {
-		return (
-			[...this.messageElements].reverse().find((_, i, arr) => {
-				return this.messages[this.messages.length - 1 - i]?.source === ChatMessageSource.USER;
-			})?.nativeElement ?? null
-		);
-	}
-
-	selectConversation(chatTitle: ChatTitle) {
-		this.stopAttachmentsPolling();
-		this.attachmentsPollingTimedOut = false;
-		this.conversationService.getConversation(chatTitle.conversationId).subscribe(conversation => {
-			this.currentConversationTitle = chatTitle;
-			// Le type ("COMPLETE"/"NO_RAG") est désormais fourni par le backend avec le titre de la conversation.
-			this.ragEnabled = chatTitle.type !== ConversationType.NO_RAG;
-			this.updateAttachments(conversation.attachments);
-			const chatMessages = conversation.messages.map(msg => this.conversationManager.historyMessageToChatMessage(msg));
-			this.conversationManager.setConversationMessages(chatTitle.conversationId, chatMessages);
-			this.suggestionService.setSpecificSuggestionsFromMessages(chatMessages);
-			this.scrollToLastUserMessage();
-			if (this.hasPendingAttachments()) {
-				this.startAttachmentsPolling();
-			}
-		});
-	}
-
-	deleteConversation(conversation: ChatTitle) {
-		if (conversation.conversationId === this.currentConversationTitle?.conversationId) {
-			this.currentConversationTitle = null;
-			this.ragEnabled = true;
-			this.conversationManager.initNewChat();
-			this.suggestionService.clearSpecificSuggestions();
-			this.resetScrollState();
-		}
-		this.conversationManager.deleteConversation(conversation.conversationId);
-	}
-
-	getConversationTitles() {
-		this.conversationService.getConversationTitles().subscribe(conversations => {
-			this.setAndSortConversations(conversations);
-		});
-	}
-
-	sendFeedback(feedback: Feedback) {
-		this.feedbackService.sendAnswerFeedback({conversationId: this.currentConversationTitle.conversationId, ...feedback}).subscribe(() => {
-			this.notif.success('feedback.success');
-		});
-	}
-
-	handleSuggestionAction(action: string): void {
-		const result = this.suggestionService.handleSuggestionAction(action, this.messages);
-
-		if (result.shouldShowForm) {
-			this.activeForm = {
-				def: result.formDef,
-				group: result.formGroup
-			};
-		} else if (result.searchValue) {
-			this.searchCtrl.setValue(result.searchValue);
+	@HostListener('document:keydown.escape')
+	onEscape(): void {
+		if (this.dialog.openDialogs.length > 0) return;
+		if (this.viewer.isOpen()) {
+			this.viewer.close();
+		} else if (this.artifacts.isOpen() && !this.artifacts.draft()) {
+			this.artifacts.close();
+		} else if (this.sidePanel() === 'list') {
+			this.content.close();
+		} else if (this.store.isGenerating() && !this.store.isStopping()) {
+			this.store.stopGeneration();
 		}
 	}
 
-	onFormSubmit() {
-		const {def, group} = this.activeForm;
-		const raw = group.getRawValue();
-		const message = this.dfs.hydrate(def, raw);
-		this.activeForm = undefined;
-		this.searchCtrl.setValue(message);
-		this.sendToLLM();
+	/**
+	 * Raccourcis globaux (F32, liste dans `KEYBOARD_SHORTCUTS`), hors boîte de dialogue ; Ctrl ou ⌘ :
+	 * Maj+Échap : focus sur la saisie ; Ctrl+Maj+O : nouvelle conversation ; Ctrl+Maj+Retour arrière : modifier la
+	 * dernière question ; Ctrl+/ (Maj admise pour les claviers où « / » en requiert) : liste des raccourcis.
+	 */
+	@HostListener('document:keydown', ['$event'])
+	onShortcut(event: KeyboardEvent): void {
+		if (event.defaultPrevented || event.altKey || this.dialog.openDialogs.length > 0) return;
+		const command = event.ctrlKey || event.metaKey;
+		if (!command && event.shiftKey && event.key === 'Escape') {
+			// Panneau en surcouche retenu par un brouillon : le focus reste dans le panneau.
+			if (!this.showChat()) return;
+			(this.document.activeElement as HTMLElement | null)?.blur();
+			this.store.focusRequests.next();
+		} else if (command && event.shiftKey && event.key.toLowerCase() === 'o') {
+			this.store.newChat();
+		} else if (command && event.shiftKey && event.key === 'Backspace') {
+			if (!this.showChat()) return;
+			this.store.editRequests.next();
+		} else if (command && event.key === '/') {
+			this.dialog.open(KeyboardShortcutsDialogComponent, {autoFocus: 'dialog'});
+		} else {
+			return;
+		}
+		event.preventDefault();
 	}
 
-	onCloseForm() {
-		this.activeForm = undefined;
+	/**
+	 * « Demander à ZIA » sur un passage : la question est préparée et rendue visible (panneau en surcouche fermé, volet
+	 * chat du mode Dossier affiché sur écran étroit).
+	 */
+	askZia(prompt: string): void {
+		this.showChat();
+		this.store.prefill(prompt);
 	}
 
 	onPaste(event: ClipboardEvent): void {
 		const files = Array.from(event.clipboardData?.files ?? []);
 		if (files.length > 0) {
 			event.preventDefault();
-			this.onAttachmentsSelected(files);
+			this.store.addAttachments(files);
 		}
 	}
 
 	onDragOver(event: DragEvent): void {
 		event.preventDefault();
-		this.isDragOver = true;
+		this.isDragOver.set(true);
 	}
 
 	onDragLeave(event: DragEvent): void {
 		event.preventDefault();
-		this.isDragOver = false;
+		this.isDragOver.set(false);
 	}
 
 	onDrop(event: DragEvent): void {
 		event.preventDefault();
-		this.isDragOver = false;
+		this.isDragOver.set(false);
 		const files = Array.from(event.dataTransfer?.files ?? []);
 		if (files.length > 0) {
-			this.onAttachmentsSelected(files);
+			this.store.addAttachments(files);
 		}
 	}
 
-	onAttachmentsSelected(event: File[]) {
-		const pendingAttachments: Attachment[] = this.initializePendingAttachments(event);
-		this.attachments.push(...pendingAttachments);
-
-		this.conversationService.uploadAttachments(this.currentConversationTitle, ...event).subscribe({
-			next: httpEvent => this.handleUploadEvent(httpEvent, pendingAttachments),
-			error: err => this.handleUploadError(pendingAttachments, err)
-		});
-	}
-
-	removeAttachment(id: number) {
-		this.conversationService.deleteAttachment(id).subscribe(() => {
-			this.attachments = this.attachments.filter(att => att.id !== id);
-			this.notif.success('attachment.delete.success');
-		});
-	}
-
-	downloadAttachment(attachment: Attachment) {
-		if (!attachment.id || attachment.isUploading || !this.currentConversationTitle) {
-			return;
-		}
-
-		this.conversationService.downloadAttachment(this.currentConversationTitle.conversationId, attachment.id).subscribe({
-			next: blob => {
-				const url = globalThis.URL.createObjectURL(blob);
-				const link = document.createElement('a');
-				link.href = url;
-				link.download = attachment.fileName || 'attachment';
-				link.click();
-				globalThis.URL.revokeObjectURL(url);
-			},
-			error: () => {
-				this.notif.error('attachment.download.error');
-			}
-		});
-	}
-
-	canRetryAttachment(attachment: Attachment): boolean {
-		return attachment.status === 'FAILED' && !!attachment.file && isRetryableUploadError(attachment.errorCode);
-	}
-
-	getAttachmentFailureKey(attachment: Attachment): string {
-		return attachment.errorCode ? uploadErrorKey(attachment.errorCode) : 'attachment.failed';
-	}
-
-	retryAttachment(attachment: Attachment): void {
-		if (!attachment.file || !this.currentConversationTitle) return;
-		attachment.status = 'PENDING';
-		attachment.isUploading = true;
-		this.cdr.markForCheck();
-		this.conversationService.uploadAttachments(this.currentConversationTitle, attachment.file).subscribe({
-			next: httpEvent => {
-				if (httpEvent.type === HttpEventType.Response) {
-					const response = httpEvent.body;
-					const serverAtt = response.conversationAttachments.attachments.find(s => s.filename === attachment.file.name);
-					if (serverAtt) {
-						attachment.id = serverAtt.id;
-						attachment.status = serverAtt.status;
-						attachment.errorCode = serverAtt.errorCode;
-						attachment.isUploading = serverAtt.status === 'PENDING';
-					}
-					this.cdr.markForCheck();
-					if (this.hasPendingAttachments()) {
-						this.startAttachmentsPolling();
-					} else {
-						this.notifyPollingComplete(response.status);
-					}
-				}
-			},
-			error: err => {
-				attachment.status = 'FAILED';
-				attachment.errorCode = extractUploadErrorCode(err);
-				attachment.isUploading = false;
-				this.notif.error(uploadErrorNotification(err, 'attachment.upload.error', attachment.fileName));
-				this.cdr.markForCheck();
-			}
-		});
-	}
-
-	refreshAttachmentsStatus(): void {
-		if (!this.currentConversationTitle) return;
-		this.attachmentsPollingTimedOut = false;
-		this.startAttachmentsPolling();
-	}
-
-	private initializePendingAttachments(files: File[]): Attachment[] {
-		return files.map(file => ({
-			fileName: file.name,
-			fileSize: file.size,
-			file,
-			status: 'PENDING' as AttachmentStatus,
-			isUploading: true
-		}));
-	}
-
-	private handleUploadEvent(httpEvent: any, pendingAttachments: Attachment[]): void {
-		if (httpEvent.type === HttpEventType.Response) {
-			this.handleUploadResponse(httpEvent.body as AttachmentUploadResponse, pendingAttachments);
-		}
-	}
-
-	private handleUploadResponse(response: AttachmentUploadResponse, pendingAttachments: Attachment[]): void {
-		if (!this.currentConversationTitle) {
-			this.createConversationFromUpload(response);
-		}
-		this.syncAttachmentsFromResponse(response, pendingAttachments);
-		this.cdr.markForCheck();
-		if (this.hasPendingAttachments()) {
-			this.startAttachmentsPolling();
-		} else {
-			this.notifyPollingComplete(response.status);
-		}
-	}
-
-	private createConversationFromUpload(response: AttachmentUploadResponse): void {
-		this.ensureCurrentConversation('Processing attachments...', response.conversationAttachments.conversationId);
-	}
-
-	/**
-	 * Crée localement la conversation courante si elle n'existe pas encore : le front est propriétaire
-	 * de son identifiant (ou réutilise celui fourni par le backend), ce qui permet de rattacher les
-	 * questions suivantes sans attendre la génération du titre côté backend.
-	 */
-	private ensureCurrentConversation(title: string, conversationId?: string): void {
-		if (this.currentConversationTitle) return;
-		this.currentConversationTitle = {
-			conversationId: conversationId ?? uuidv4(),
-			title,
-			timestamp: new Date(),
-			selected: true,
-			type: this.ragEnabled ? ConversationType.COMPLETE : ConversationType.NO_RAG,
-			provisional: true
-		};
-		this.conversationManager.transferNewChatToConversation(this.currentConversationTitle.conversationId);
-	}
-
-	/** Affiche immédiatement une conversation provisoire dans la liste, avec la question comme titre temporaire. */
-	private listProvisionalConversation(question: string): void {
-		const current = this.currentConversationTitle;
-		if (!current?.provisional || this.conversationTitles.includes(current)) return;
-		current.title = question;
-		this.conversationTitles = [current, ...this.conversationTitles];
-	}
-
-	private syncAttachmentsFromResponse(response: AttachmentUploadResponse, pendingAttachments: Attachment[]): void {
-		response.conversationAttachments.attachments.forEach(serverAtt => {
-			const localAtt = pendingAttachments.find(att => att.file?.name === serverAtt.filename);
-			if (localAtt) {
-				localAtt.id = serverAtt.id;
-				localAtt.status = serverAtt.status;
-				localAtt.errorCode = serverAtt.errorCode;
-				localAtt.isUploading = serverAtt.status === 'PENDING';
-			}
-		});
-	}
-
-	private updateAttachments(conversationAttachments: AttachmentDTO[]): void {
-		this.attachments = conversationAttachments.map(convAtt => ({
-			id: convAtt.id,
-			fileName: convAtt.filename,
-			fileSize: convAtt.fileSize,
-			status: convAtt.status,
-			errorCode: convAtt.errorCode,
-			isUploading: convAtt.status === 'PENDING'
-		}));
-	}
-
-	private handleUploadError(pendingAttachments: Attachment[], error: unknown): void {
-		this.attachments = this.attachments.filter(att => !pendingAttachments.includes(att));
-		this.notif.error(uploadErrorNotification(error, 'attachment.upload.error'));
-	}
-
-	private hasPendingAttachments(): boolean {
-		return this.attachments.some(att => att.status === 'PENDING');
-	}
-
-	private startAttachmentsPolling(): void {
-		if (!this.currentConversationTitle) return;
-		this.stopAttachmentsPolling();
-		this.pollingCancelled = false;
-		this.attachmentsPollingTimedOut = false;
-
-		timer(0, ATTACHMENT_POLL_INTERVAL_MS)
-			.pipe(
-				takeUntil(merge(this.destroy$, this.pollingStop$)),
-				take(ATTACHMENT_POLL_MAX_ATTEMPTS),
-				takeWhile(() => this.hasPendingAttachments()),
-				switchMap(() => this.conversationService.getConversationAttachmentsStatus(this.currentConversationTitle.conversationId))
-			)
-			.subscribe({
-				next: (response: AttachmentUploadResponse) => {
-					this.updateAttachmentsFromPoll(response);
-					this.cdr.markForCheck();
-					if (!this.hasPendingAttachments()) {
-						this.notifyPollingComplete(response.status);
-						this.stopAttachmentsPolling();
-					}
-				},
-				complete: () => {
-					if (!this.pollingCancelled && this.hasPendingAttachments()) {
-						this.attachmentsPollingTimedOut = true;
-						this.notif.warning('attachment.process.timeout');
-						this.cdr.markForCheck();
-					}
-				}
-			});
-	}
-
-	private stopAttachmentsPolling(): void {
-		this.pollingCancelled = true;
-		this.pollingStop$.next();
-		this.pollingStop$ = new Subject<void>();
-	}
-
-	private updateAttachmentsFromPoll(response: AttachmentUploadResponse): void {
-		response.conversationAttachments.attachments.forEach(serverAtt => {
-			const localAtt = this.attachments.find(att => att.id === serverAtt.id);
-			if (localAtt) {
-				localAtt.status = serverAtt.status;
-				localAtt.errorCode = serverAtt.errorCode;
-				localAtt.isUploading = serverAtt.status === 'PENDING';
-			}
-		});
-	}
-
-	private notifyPollingComplete(aggregatedStatus: AttachmentStatus): void {
-		if (aggregatedStatus === 'PROCESSED') {
-			this.notif.success('attachment.process.success');
-		} else if (aggregatedStatus === 'FAILED') {
-			this.notif.error('attachment.process.error');
-		}
-	}
-
-	private resetScrollState(): void {
-		const el = this.messageContainer?.nativeElement;
-		if (!el) return;
-		el.scrollTop = 0;
-		this.showScrollToLastMessage = false;
-	}
-
-	private prepareForStreaming(inputText: string): StreamingTarget {
-		this.ensureCurrentConversation(inputText);
-		this.listProvisionalConversation(inputText);
-		const conversationId = this.currentConversationTitle?.conversationId;
-		const question = this.conversationManager.addMessage(conversationId, ChatMessageSource.USER, inputText);
-		const answer = this.conversationManager.addMessage(conversationId, ChatMessageSource.LLM, '', false, false);
-		this.disableSearch();
-		this.suggestionService.clearSpecificSuggestions();
-		return {question, answer};
-	}
-
-	/**
-	 * Chaque requête alimente sa propre paire question/réponse (`target`) : une requête qui se termine
-	 * (ex. pendant la génération du titre côté backend) n'interfère pas avec une question de suivi en cours.
-	 */
-	private startStreamingRequest(target: StreamingTarget, inputText: string, workspace?: string): void {
-		const currentLang = this.translateService.currentLang;
-		const mappedLanguage = LANGUAGE_MAP[currentLang] || Language.DE;
-
-		const requestConfig = {
-			query: inputText,
-			conversationId: this.currentConversationTitle?.conversationId,
-			language: mappedLanguage,
-			workspace,
-			ragEnabled: !this.isLlmOnlyMode()
-		};
-
-		this.ragService.process(clearNullAndEmpty(requestConfig)).subscribe({
-			next: chunk => {
-				this.processStreamChunk(chunk, target);
-				this.cdr.markForCheck();
-			},
-			error: err => {
-				this.handleStreamError(err, target);
-				this.cdr.markForCheck();
-			},
-			complete: () => {
-				// Le stream ne se termine qu'après la persistance de l'échange et la génération du titre.
-				const conversation = this.conversationTitles.find(c => c.conversationId === requestConfig.conversationId);
-				if (conversation?.provisional) {
-					this.refreshConversations();
-				}
-			}
-		});
-	}
-
-	private processStreamChunk(chunk: string, target: StreamingTarget): void {
-		const result = this.streamProcessor.processChunk(chunk, target.answer);
-
-		// The workspace used to answer is surfaced on the question rather than the answer bubble.
-		if (target.answer.workspace) {
-			target.question.workspace = target.answer.workspace;
-		}
-
-		if (result.hasNewSuggestion && result.newSuggestion) {
-			this.suggestionService.addSpecificSuggestion(result.newSuggestion);
-		}
-
-		if (result.shouldEnableSearch) {
-			this.enableSearch();
-		}
-
-		this.updateScrollButtonVisibility();
-	}
-
-	private handleStreamError(err: any, target: StreamingTarget): void {
-		if (err.message !== 'network error') {
-			Object.assign(target.answer, {
-				message: 'Une erreur est survenue. Veuillez réessayer.',
-				source: ChatMessageSource.LLM,
-				timestamp: new Date(),
-				isCompleted: true,
-				inError: true,
-				beingSpoken: false,
-				sources: []
-			});
-		}
-		this.enableSearch();
-	}
-
-	private updateCurrentConversation() {
-		if (!this.isRegistered()) return;
-		if (this.currentConversationTitle) {
-			this.conversationService.update(this.currentConversationTitle.conversationId, [this.messages.at(-2), this.messages.at(-1)]);
-		} else {
-			this.conversationService.init(this.messages).subscribe(() => {
-				this.refreshConversations(true);
-			});
-		}
-	}
-
-	/**
-	 * Recharge les titres depuis le backend et resynchronise la conversation courante par son identifiant
-	 * (titre provisoire remplacé par le titre généré). `selectNewest` est réservé au flux FAQ, où le backend
-	 * génère l'id sans le renvoyer : la conversation la plus récente devient alors la conversation courante.
-	 */
-	private refreshConversations(selectNewest = false) {
-		this.conversationService.getConversationTitles().subscribe(conversations => {
-			const serverIds = new Set(conversations.map(c => c.conversationId));
-			// Les conversations provisoires pas encore connues du backend (titre en cours de génération) sont conservées.
-			const pending = this.conversationTitles.filter(c => c.provisional && !serverIds.has(c.conversationId));
-			this.setAndSortConversations([...pending, ...conversations]);
-			const newest = this.conversationTitles.find(c => serverIds.has(c.conversationId));
-
-			if (selectNewest && !this.currentConversationTitle && newest) {
-				this.currentConversationTitle = newest;
-				this.conversationManager.transferNewChatToConversation(newest.conversationId);
-			}
-
-			const current = this.conversationTitles.find(c => c.conversationId === this.currentConversationTitle?.conversationId);
-			if (!current) return;
-			current.selected = true;
-			this.currentConversationTitle = current;
-			// Le type de conversation fait désormais foi une fois renvoyé par le backend.
-			if (current.type) {
-				this.ragEnabled = current.type !== ConversationType.NO_RAG;
-			}
-		});
-	}
-
-	private setAndSortConversations(conversations: ChatTitle[]) {
-		conversations.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-		this.conversationTitles = conversations;
+	/** Rend le fil visible : panneau en surcouche fermé, volet chat du mode Dossier affiché sur écran étroit. */
+	/** @returns `false` si le panneau en surcouche n'a pas pu se fermer (brouillon de document) : le fil reste inerte. */
+	private showChat(): boolean {
+		if (this.panelOverlay()) this.content.close();
+		if (this.dossier.active()) this.dossier.pane.set('chat');
+		return !this.panelOverlay();
 	}
 
 	private showDialog() {
 		this.authDialogService.showAuthDialog(this.userNotRegisteredDialog, this.johnDoeDialog, this.userPendingTriesToChatDialog);
+	}
+}
+
+function readStoredWidth(view: Window | null, key: string): number | null {
+	try {
+		const width = Number(view?.localStorage.getItem(key));
+		return width >= PANEL_MIN_WIDTH ? width : null;
+	} catch {
+		return null;
+	}
+}
+
+function storeWidth(view: Window | null, key: string, width: number | null): void {
+	try {
+		if (width === null) view?.localStorage.removeItem(key);
+		else view?.localStorage.setItem(key, String(width));
+	} catch {
+		// Stockage indisponible (navigation privée, quota) : la largeur vaut pour la session seulement.
 	}
 }

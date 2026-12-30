@@ -1,29 +1,33 @@
-import {Component, OnDestroy, OnInit} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, inject} from '@angular/core';
 import {AlertsService} from '../../services/alert.service';
 import {Alert} from '../../model/alerts';
 import {Subject, takeUntil} from 'rxjs';
-import {TranslateService} from '@ngx-translate/core';
+import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {UserStatus} from '../../model/user';
 import {AuthenticationServiceV2} from '../../services/auth.service';
+import {NgClass} from '@angular/common';
+import {MatIcon} from '@angular/material/icon';
+import {MatIconButton} from '@angular/material/button';
+import {MatTooltip} from '@angular/material/tooltip';
 
 @Component({
 	selector: 'zco-alert-banner',
 	templateUrl: './alert-banner.component.html',
-	styleUrls: ['./alert-banner.component.scss']
+	styleUrls: ['./alert-banner.component.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
+	imports: [NgClass, MatIcon, MatIconButton, MatTooltip, TranslatePipe]
 })
 export class AlertBannerComponent implements OnInit, OnDestroy {
 	alerts: Alert[] = [];
 	private readonly destroy$ = new Subject<void>();
 	private readonly DISMISSED_ALERTS_KEY = 'dismissedAlerts';
-
-	constructor(
-		private readonly authService: AuthenticationServiceV2,
-		private readonly alertService: AlertsService,
-		private readonly translate: TranslateService
-	) {}
+	private readonly authService = inject(AuthenticationServiceV2);
+	private readonly alertService = inject(AlertsService);
+	private readonly translate = inject(TranslateService);
+	private readonly cdr = inject(ChangeDetectorRef);
 
 	ngOnInit(): void {
-		this.authService.$authenticatedUser.subscribe(user => {
+		this.authService.$authenticatedUser.pipe(takeUntil(this.destroy$)).subscribe(user => {
 			if (user?.status === UserStatus.ACTIVE) {
 				this.loadActiveAlerts();
 			}
@@ -43,6 +47,8 @@ export class AlertBannerComponent implements OnInit, OnDestroy {
 				next: alerts => {
 					const dismissedIds = this.getDismissedAlertIds();
 					this.alerts = alerts.filter(alert => !dismissedIds.includes(alert.id));
+					// Le bandeau peut être hébergé par un composant OnPush (chat).
+					this.cdr.markForCheck();
 				},
 				error: err => {
 					console.error('Failed to load active alerts', err);
@@ -51,8 +57,8 @@ export class AlertBannerComponent implements OnInit, OnDestroy {
 	}
 
 	getAlertText(alert: Alert): string {
-		const currentLang = this.translate.currentLang;
-		let text = '';
+		const currentLang = this.translate.getCurrentLang();
+		let text: string;
 
 		switch (currentLang) {
 			case 'fr':

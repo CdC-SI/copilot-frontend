@@ -1,8 +1,12 @@
+.header-controls {
+	display: flex;
+	align-items: center;
+}
+
 .icon-status {
 	margin-left: 8px;
 	height: 24px;
 	width: 24px;
-	vertical-align: text-bottom;
 }
 
 .icon-status-active {
@@ -24,6 +28,30 @@
 
 .icon-status-john-doe {
 	color: black !important;
+	cursor: pointer;
+}
+
+/* Boutons sans habillage : même rendu que l'icône ou le lien qu'ils contiennent. */
+.icon-status-button,
+.footer-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+}
+
+.mail-address-button {
+	display: inline-flex;
+	margin-right: 16px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.icon-status-button {
+	display: inline-flex;
 	cursor: pointer;
 }
 

@@ -1,4 +1,4 @@
-import {ObIBanner} from '@oblique/oblique/lib/utilities.model';
+import {ObIBanner} from '@oblique/oblique';
 import {InjectionToken} from '@angular/core';
 
 export interface Configuration {
@@ -9,7 +9,7 @@ export interface Configuration {
 	apiUrl?: string;
 }
 
-export const ZCO_CONFIGURATIONS_TOKEN = new InjectionToken('zco-configuration');
+export const ZCO_CONFIGURATIONS_TOKEN = new InjectionToken<Configuration[]>('zco-configuration');
 
 export const ZCO_CONFIGURATIONS: Configuration[] = [
 	{

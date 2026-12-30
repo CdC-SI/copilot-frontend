@@ -1,0 +1,140 @@
+<header class="detail-header">
+	<h3 id="feedback-detail-title">{{ "admin.feedback.view." + view() | translate }}</h3>
+	<span class="position" aria-live="polite">{{ "admin.feedback.position" | translate: { position: position(), total: total() } }}</span>
+	<button
+		mat-icon-button
+		type="button"
+		class="previous"
+		[attr.aria-label]="'admin.feedback.previous' | translate"
+		[matTooltip]="'admin.feedback.previous' | translate"
+		[disabled]="position() <= 1"
+		(click)="go(-1)"
+	>
+		<mat-icon svgIcon="chevron_left"></mat-icon>
+	</button>
+	<button
+		mat-icon-button
+		type="button"
+		class="next"
+		[attr.aria-label]="'admin.feedback.next' | translate"
+		[matTooltip]="'admin.feedback.next' | translate"
+		[disabled]="position() >= total()"
+		(click)="go(1)"
+	>
+		<mat-icon svgIcon="chevron_right"></mat-icon>
+	</button>
+	<button mat-icon-button type="button" class="close" [attr.aria-label]="'close' | translate" [matTooltip]="'close' | translate" (click)="closed.emit()">
+		<mat-icon svgIcon="xmark"></mat-icon>
+	</button>
+</header>
+
+<div class="status-bar">
+	<zco-feedback-status-select [status]="entry().status" (statusChange)="statusChange.emit($event)"></zco-feedback-status-select>
+	@if (entry().status === "NEW") {
+		<button mat-button [obButton]="'primary'" type="button" class="treat" (click)="statusChange.emit('TREATED')">
+			<mat-icon svgIcon="checkmark"></mat-icon>
+			{{ "admin.feedback.action.treat" | translate }}
+		</button>
+	}
+</div>
+
+<dl class="meta">
+	<dt>{{ "date" | translate }}</dt>
+	<dd>{{ entry().timestamp | date: "dd.MM.yyyy HH:mm" }}</dd>
+	<dt>{{ "score" | translate }}</dt>
+	<dd [class]="positive() ? 'pos' : 'neg'">
+		{{ positive() ? "👍" : "👎" }} {{ (positive() ? "admin.feedback.positive" : "admin.feedback.negative") | translate }}
+	</dd>
+	@if (entry().category) {
+		<dt>{{ "category" | translate }}</dt>
+		<dd>{{ "feedback.category." + entry().category | translate }}</dd>
+	}
+	@if (message(); as m) {
+		@if (m.errorType) {
+			<dt>{{ "translation-feedback.box.type" | translate }}</dt>
+			<dd>{{ "translation-feedback.type." + m.errorType | translate }}</dd>
+		}
+		@if (translation()) {
+			<dt>{{ "admin.feedback.languages" | translate }}</dt>
+			<dd>{{ m.sourceLanguage ?? "?" }} → {{ m.targetLanguage ?? "?" }}</dd>
+			<dt>{{ "admin.feedback.model" | translate }}</dt>
+			<dd>
+				{{ m.model ?? "?" }}
+				@if (m.promptVersion) {
+					({{ "admin.feedback.promptVersion" | translate }} {{ m.promptVersion }})
+				}
+			</dd>
+		}
+	}
+</dl>
+
+@if (entry().comment) {
+	<section>
+		<h4>{{ "comment" | translate }}</h4>
+		<blockquote class="comment">{{ entry().comment }}</blockquote>
+	</section>
+}
+
+@if (message(); as m) {
+	@if (m.segment) {
+		<section>
+			<h4>{{ "admin.feedback.segment" | translate }}</h4>
+			<p class="segment">
+				<mark>{{ m.segment }}</mark>
+			</p>
+			@if (m.sentence) {
+				<p class="sentence">{{ m.sentence }}</p>
+			}
+		</section>
+	}
+	@if (m.correction) {
+		<section>
+			<h4>{{ "translation-feedback.box.correction" | translate }}</h4>
+			<p class="correction">{{ m.correction }}</p>
+		</section>
+	}
+}
+
+@if (source(); as s) {
+	<section>
+		<h4>{{ "document.title" | translate }}</h4>
+		<div class="document">
+			<span class="document-title">{{ documentLabel(s) }}</span>
+			@if (s.documentUrl) {
+				<a mat-button [obButton]="'secondary'" [href]="s.documentUrl" target="_blank" rel="noopener">
+					<mat-icon svgIcon="link_external"></mat-icon>
+					{{ "open" | translate }}
+				</a>
+			} @else {
+				<button mat-button [obButton]="'secondary'" type="button" class="download" (click)="downloadDocument(s)">
+					<mat-icon svgIcon="download"></mat-icon>
+					{{ "download" | translate }}
+				</button>
+			}
+		</div>
+	</section>
+}
+
+@if (entry().question) {
+	<section>
+		<h4>{{ (translation() ? "admin.feedback.sourceText" : "question") | translate }}</h4>
+		<p class="question">{{ entry().question }}</p>
+	</section>
+}
+@if (entry().answer) {
+	<section>
+		<h4>{{ (translation() ? "admin.feedback.translation" : "answer") | translate }}</h4>
+		<markdown class="answer" [data]="entry().answer"></markdown>
+	</section>
+}
+
+@if (message()?.sources?.length) {
+	<section>
+		<h4>{{ "sources.title" | translate }}</h4>
+		<ul class="sources">
+			@for (s of message().sources; track $index) {
+				<li><zco-source [source]="s"></zco-source></li>
+			}
+		</ul>
+	</section>
+}

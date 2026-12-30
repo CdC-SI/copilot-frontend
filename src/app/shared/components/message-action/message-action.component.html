@@ -1,14 +1,70 @@
-<mat-icon *ngIf="authenticatedAsExpert()" [matTooltip]="'edit.answer' | translate" [svgIcon]="'pen'" (click)="openFaqItemDialog()"></mat-icon>
-<mat-icon [matTooltip]="'good.answer' | translate" [svgIcon]="'thumbs-up'" (click)="openFeedbackDialog(true)"></mat-icon>
-<mat-icon [matTooltip]="'bad.answer' | translate" [svgIcon]="'thumbs-down'" (click)="openFeedbackDialog(false)"></mat-icon>
-<mat-icon
-	[ngClass]="message.beingSpoken ? 'being-spoken' : ''"
+@if (authenticatedAsExpert()) {
+	<button
+		mat-icon-button
+		type="button"
+		class="message-action"
+		[matTooltip]="'edit.answer' | translate"
+		[attr.aria-label]="'edit.answer' | translate"
+		(click)="openFaqItemDialog()"
+	>
+		<mat-icon svgIcon="pencil"></mat-icon>
+	</button>
+}
+<button
+	mat-icon-button
+	type="button"
+	class="message-action"
+	[matTooltip]="(correctable ? 'translation-feedback.good' : 'good.answer') | translate"
+	[attr.aria-label]="(correctable ? 'translation-feedback.good' : 'good.answer') | translate"
+	(click)="openFeedbackDialog(true)"
+>
+	<mat-icon svgIcon="thumbs_up"></mat-icon>
+</button>
+<button
+	mat-icon-button
+	type="button"
+	class="message-action"
+	[class.correcting]="correctable && correcting"
+	[matTooltip]="thumbsDownLabel | translate"
+	[attr.aria-label]="thumbsDownLabel | translate"
+	(click)="thumbsDown()"
+>
+	<mat-icon svgIcon="thumbs_down"></mat-icon>
+</button>
+<button
+	mat-icon-button
+	type="button"
+	class="message-action"
+	[class.being-spoken]="beingSpoken()"
 	[matTooltip]="'read.aloud' | translate"
-	[svgIcon]="message.beingSpoken ? 'audio-mute' : 'audio'"
+	[attr.aria-label]="'read.aloud' | translate"
+	[attr.aria-pressed]="beingSpoken()"
 	(click)="speak()"
-></mat-icon>
-<mat-icon [matTooltip]="'copy.answer' | translate" [svgIcon]="'duplicate'" (click)="copyAnswer()"></mat-icon>
-
+>
+	<mat-icon [svgIcon]="beingSpoken() ? 'volume_muted' : 'volume_high'"></mat-icon>
+</button>
+<button
+	mat-icon-button
+	type="button"
+	class="message-action"
+	[matTooltip]="'copy.answer' | translate"
+	[attr.aria-label]="'copy.answer' | translate"
+	(click)="copyAnswer()"
+>
+	<mat-icon svgIcon="copy"></mat-icon>
+</button>
+@if (regenerable) {
+	<button
+		mat-icon-button
+		type="button"
+		class="message-action"
+		[matTooltip]="'chat.answer.regenerate' | translate"
+		[attr.aria-label]="'chat.answer.regenerate' | translate"
+		(click)="regenerate.emit()"
+	>
+		<mat-icon svgIcon="refresh"></mat-icon>
+	</button>
+}
 <ng-template #addFaqItemDialog>
 	<h4 mat-dialog-title>{{ "edit.question.answer" | translate }}</h4>
 	<div mat-dialog-content class="mt16" ngForm>
@@ -16,7 +72,7 @@
 	</div>
 	<div mat-dialog-actions>
 		<button class="red-button" mat-button [obButton]="'secondary'" matDialogClose>
-			<mat-icon svgIcon="cancel"></mat-icon>
+			<mat-icon svgIcon="xmark"></mat-icon>
 			{{ "cancel" | translate }}
 		</button>
 		<button mat-button [obButton]="'primary'" [mat-dialog-close]="true">
@@ -29,16 +85,32 @@
 <ng-template #feedbackDialog>
 	<h4 mat-dialog-title>{{ feedBackTitle | translate }}</h4>
 	<div mat-dialog-content class="mt16" ngForm>
-		<mat-radio-group *ngIf="isNegativeFeedback" [formControl]="categoryFrmCtrl" class="feedback-category-group" aria-label="feedback category">
-			<mat-radio-button *ngFor="let cat of answerFeedbackCategories" [value]="cat">
-				{{ "feedback.category." + cat | translate }}
-			</mat-radio-button>
-		</mat-radio-group>
-		<textarea [formControl]="feedbackFrmCtrl" placeholder="{{ 'feedback.comment.placeholder' | translate }}"></textarea>
+		@if (isNegativeFeedback) {
+			<mat-radio-group [formControl]="categoryFrmCtrl" class="feedback-category-group" aria-label="feedback category">
+				@for (cat of answerFeedbackCategories; track cat) {
+					<mat-radio-button [value]="cat">
+						{{ "feedback.category." + cat | translate }}
+					</mat-radio-button>
+				}
+			</mat-radio-group>
+		}
+		@if (passage(); as chosen) {
+			<p class="feedback-passage">
+				<q>{{ chosen.segment }}</q>
+				<button mat-button type="button" [mat-dialog-close]="'passage'">{{ "feedback.passage.change" | translate }}</button>
+				<button mat-button type="button" (click)="passage.set(null)">{{ "feedback.passage.remove" | translate }}</button>
+			</p>
+		} @else {
+			<button mat-button type="button" class="feedback-passage" [mat-dialog-close]="'passage'">
+				<mat-icon svgIcon="pencil"></mat-icon>
+				{{ "feedback.passage.select" | translate }}
+			</button>
+		}
+		<textarea [formControl]="feedbackFrmCtrl" [maxlength]="maxCommentLength" placeholder="{{ 'feedback.comment.placeholder' | translate }}"></textarea>
 	</div>
 	<div mat-dialog-actions>
 		<button class="red-button" mat-button [obButton]="'secondary'" matDialogClose>
-			<mat-icon svgIcon="cancel"></mat-icon>
+			<mat-icon svgIcon="xmark"></mat-icon>
 			{{ "cancel" | translate }}
 		</button>
 		<button mat-button [obButton]="'primary'" [mat-dialog-close]="true">
