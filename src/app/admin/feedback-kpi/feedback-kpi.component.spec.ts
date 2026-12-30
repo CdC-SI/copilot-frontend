@@ -1,241 +1,415 @@
-// En premier : remplace ng2-charts (cf. testing/admin) avant le chargement du composant.
-import {DialogMock, aMessageFeedback, aSourceFeedback, dialogMock, provideDialogMock, provideFakeIcons, refresh} from '../../../testing/admin';
-import {TestbedHarnessEnvironment} from '@angular/cdk/testing/testbed';
-import {Directive, input} from '@angular/core';
+import {Component, input, output} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
+import {provideNoopAnimations} from '@angular/platform-browser/animations';
+import {Sort} from '@angular/material/sort';
+import {TestbedHarnessEnvironment} from '@angular/cdk/testing/testbed';
 import {MatButtonToggleGroupHarness} from '@angular/material/button-toggle/testing';
 import {MatSelectHarness} from '@angular/material/select/testing';
-import {By} from '@angular/platform-browser';
 import {provideTranslateService} from '@ngx-translate/core';
-import {BaseChartDirective} from 'ng2-charts';
-import {Subject, of, throwError} from 'rxjs';
+import {BehaviorSubject, Subject, of, throwError} from 'rxjs';
+import {aMessageFeedback, aSourceFeedback, provideFakeIcons} from '../../../testing/admin';
 import {NotificationMock, notificationMock, provideNotificationMock} from '../../../testing/angular';
-import {FeedbackStatus, IFeedbackStats, IMessageFeedback, ISourceFeedback} from '../../shared/model/feedback';
+import {FeedbackEntry, FeedbackNewCounts, FeedbackStatus, FeedbackView, IMessageFeedback, ISourceFeedback} from '../../shared/model/feedback';
 import {FeedbackService} from '../../shared/services/feedback.service';
-import {DocumentFeedbackDetailDialogComponent} from './document-feedback-detail-dialog/document-feedback-detail-dialog.component';
-import {FeedbackDetailDialogComponent} from './feedback-detail-dialog/feedback-detail-dialog.component';
+import {FeedbackChartsComponent} from './feedback-charts/feedback-charts.component';
+import {FeedbackDetailComponent} from './feedback-detail/feedback-detail.component';
 import {FeedbackKpiComponent} from './feedback-kpi.component';
-import {FeedbackStatusSelectComponent} from './feedback-status-select/feedback-status-select.component';
+import {FeedbackListComponent} from './feedback-list/feedback-list.component';
 
-/** Graphiques Chart.js remplacés : jsdom n'a pas de canvas. */
-@Directive({selector: 'canvas[baseChart]'})
-class BaseChartStubDirective {
-	readonly data = input<unknown>();
-	readonly type = input<string>();
-	readonly options = input<unknown>();
+@Component({selector: 'zco-feedback-charts', template: ''})
+class ChartsStubComponent {
+	readonly view = input<FeedbackView>();
+	readonly entries = input<FeedbackEntry[]>();
 }
 
-const stats: IFeedbackStats = {
-	total: 10,
-	positive: 7,
-	negative: 3,
-	positiveRate: 0.7,
-	perDay: [
-		{date: '2026-01-14', positive: 3, negative: 1},
-		{date: '2026-01-15', positive: 4, negative: 2}
-	],
-	byDocument: [],
-	byStatus: []
-};
+@Component({selector: 'zco-feedback-list', template: ''})
+class ListStubComponent {
+	readonly view = input<FeedbackView>();
+	readonly rows = input<FeedbackEntry[]>();
+	readonly sort = input<Sort>();
+	readonly loading = input<boolean>();
+	readonly selectedId = input<number | null>();
+	readonly sortChange = output<Sort>();
+	readonly opened = output<FeedbackEntry>();
+	readonly statusChange = output<{entries: FeedbackEntry[]; status: FeedbackStatus}>();
+}
+
+@Component({selector: 'zco-feedback-detail', template: ''})
+class DetailStubComponent {
+	readonly view = input<FeedbackView>();
+	readonly entry = input<FeedbackEntry>();
+	readonly position = input<number>();
+	readonly total = input<number>();
+	readonly step = output<number>();
+	readonly closed = output<void>();
+	readonly statusChange = output<FeedbackStatus>();
+}
+
+const counts = (partial: Partial<FeedbackNewCounts> = {}): FeedbackNewCounts => ({answers: 0, passages: 0, translations: 0, sources: 0, total: 0, ...partial});
 
 describe('FeedbackKpiComponent', () => {
 	let fixture: ComponentFixture<FeedbackKpiComponent>;
 	let component: FeedbackKpiComponent;
 	let notifications: NotificationMock;
-	let dialog: DialogMock;
-	let feedbackService: {stats: jest.Mock; listMessageFeedback: jest.Mock; listSourceFeedback: jest.Mock; updateMessageFeedbackStatus: jest.Mock};
-	let messages: IMessageFeedback[];
+	let answers: IMessageFeedback[];
+	let translations: IMessageFeedback[];
 	let sources: ISourceFeedback[];
-	const element = (): HTMLElement => fixture.nativeElement;
-	const tables = (): HTMLTableElement[] => Array.from(element().querySelectorAll<HTMLTableElement>('table'));
-	const rows = (table: number): HTMLTableRowElement[] => Array.from(tables()[table].querySelectorAll<HTMLTableRowElement>('tr.mat-mdc-row'));
-	const cells = (row: HTMLTableRowElement): string[] => Array.from(row.querySelectorAll('td')).map(cell => cell.textContent?.replace(/\s+/g, ' ').trim() ?? '');
-	const charts = (): BaseChartStubDirective[] =>
-		fixture.debugElement.queryAll(By.directive(BaseChartStubDirective)).map(debug => debug.injector.get(BaseChartStubDirective));
-	const tabCounts = (): string[] => Array.from(element().querySelectorAll('.tab-count')).map(count => count.textContent?.trim() ?? '');
-	const settle = async (): Promise<void> => {
-		await Promise.resolve();
-		refresh(fixture);
+	let feedbackService: {
+		newFeedbackCounts$: BehaviorSubject<FeedbackNewCounts | null>;
+		listMessageFeedback: jest.Mock;
+		listSourceFeedback: jest.Mock;
+		updateStatuses: jest.Mock;
+		refreshNewFeedbackCount: jest.Mock;
 	};
+	const element = (): HTMLElement => fixture.nativeElement;
+	const ids = (entries: FeedbackEntry[]): number[] => entries.map(entry => entry.id);
+	const list = (): ListStubComponent => fixture.debugElement.query(By.directive(ListStubComponent)).componentInstance;
+	const detail = (): DetailStubComponent | undefined => fixture.debugElement.query(By.directive(DetailStubComponent))?.componentInstance;
+	const charts = (): ChartsStubComponent => fixture.debugElement.query(By.directive(ChartsStubComponent)).componentInstance;
+	const harnesses = async (): Promise<MatButtonToggleGroupHarness[]> => TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonToggleGroupHarness);
 
-	beforeEach(async () => {
-		messages = [
-			aMessageFeedback({id: 1, timestamp: '2026-01-14T09:00:00', category: 'WRONG_ANSWER', question: 'Q1'}),
-			aMessageFeedback({id: 2, timestamp: '2026-01-15T09:00:00', question: 'Q2'}),
-			aMessageFeedback({id: 3, timestamp: '2026-01-13T09:00:00', status: 'TREATED', score: 1, category: undefined, question: 'Q3'})
+	beforeEach(() => {
+		answers = [
+			aMessageFeedback({id: 1, timestamp: '2026-01-14T09:00:00', category: 'WRONG_ANSWER', question: 'b'}),
+			aMessageFeedback({id: 2, timestamp: '2026-01-15T09:00:00', question: 'a'}),
+			aMessageFeedback({id: 3, timestamp: '2026-01-13T09:00:00', status: 'TREATED', score: 1, category: undefined, question: 'c'}),
+			aMessageFeedback({id: 4, timestamp: '2026-01-12T09:00:00', segment: '65 ans'})
+		];
+		translations = [
+			aMessageFeedback({id: 21, feedbackType: 'TRANSLATION', errorType: 'TERMINOLOGY', sourceLanguage: 'de', targetLanguage: 'fr', category: undefined}),
+			aMessageFeedback({id: 22, feedbackType: 'TRANSLATION', errorType: 'OMISSION', sourceLanguage: 'it', targetLanguage: 'fr', category: undefined})
 		];
 		sources = [
 			aSourceFeedback({id: 11, documentId: 'doc-1'}),
-			aSourceFeedback({id: 12, documentId: 'doc-1', feedbackType: 'POSITIVE', status: 'TREATED', category: undefined}),
-			aSourceFeedback({id: 13, documentId: 'doc-2', documentTitle: undefined, documentUrl: 'https://www.ahv-iv.ch', status: 'OBSOLETE'})
+			aSourceFeedback({id: 12, documentId: 'doc-2', documentTitle: undefined, documentUrl: 'https://www.ahv-iv.ch', status: 'OBSOLETE'})
 		];
 		notifications = notificationMock();
-		dialog = dialogMock();
 		feedbackService = {
-			stats: jest.fn(() => of(stats)),
-			listMessageFeedback: jest.fn(() => of(messages)),
+			newFeedbackCounts$: new BehaviorSubject<FeedbackNewCounts | null>(null),
+			listMessageFeedback: jest.fn((_range, _details, _status, _category, type) => of(type === 'TRANSLATION' ? translations : answers)),
 			listSourceFeedback: jest.fn(() => of(sources)),
-			updateMessageFeedbackStatus: jest.fn((id: number, status: FeedbackStatus) => of(aMessageFeedback({id, status})))
+			updateStatuses: jest.fn(() => of(undefined)),
+			refreshNewFeedbackCount: jest.fn()
 		};
 		TestBed.configureTestingModule({
 			imports: [FeedbackKpiComponent],
 			providers: [
 				provideTranslateService(),
 				provideFakeIcons(),
+				provideNoopAnimations(),
 				provideNotificationMock(notifications),
-				provideDialogMock(dialog),
 				{provide: FeedbackService, useValue: feedbackService}
 			]
 		});
-		TestBed.overrideComponent(FeedbackKpiComponent, {remove: {imports: [BaseChartDirective]}, add: {imports: [BaseChartStubDirective]}});
+		TestBed.overrideComponent(FeedbackKpiComponent, {
+			remove: {imports: [FeedbackChartsComponent, FeedbackListComponent, FeedbackDetailComponent]},
+			add: {imports: [ChartsStubComponent, ListStubComponent, DetailStubComponent]}
+		});
 		fixture = TestBed.createComponent(FeedbackKpiComponent);
 		component = fixture.componentInstance;
-		refresh(fixture);
-		await settle();
+		fixture.detectChanges();
 	});
 
-	it('charge les statistiques de la période et alimente les graphiques', () => {
-		expect(feedbackService.stats).toHaveBeenCalledWith('30d', 'ANSWER');
+	it('charge réponses, traductions et sources de la période et compte les feedbacks à traiter par vue', () => {
 		expect(feedbackService.listMessageFeedback).toHaveBeenCalledWith('30d', true, undefined, undefined, 'ANSWER');
+		expect(feedbackService.listMessageFeedback).toHaveBeenCalledWith('30d', true, undefined, undefined, 'TRANSLATION');
 		expect(feedbackService.listSourceFeedback).toHaveBeenCalledWith('30d');
-		expect(Array.from(element().querySelectorAll('.totals .value')).map(value => value.textContent?.trim())).toEqual(['10', '7', '3']);
-		expect(element().querySelector('.rate')?.textContent).toContain('70%');
-		expect(element().querySelector('.rate')?.classList).toContain('warn');
-
-		const [satisfaction, byStatus, byCategory, timeline] = charts().map(chart => chart.data());
-		expect(satisfaction).toEqual({labels: ['👍', '👎'], datasets: [{data: [7, 3]}]});
-		expect(byStatus).toEqual({labels: ['feedback.status.NEW', 'feedback.status.TREATED', 'feedback.status.OBSOLETE'], datasets: [{data: [3, 2, 1]}]});
-		expect(byCategory).toEqual({
-			labels: ['feedback.category.WRONG_SOURCE', 'feedback.category.WRONG_ANSWER', 'feedback.category.INCOMPLETE_ANSWER'],
-			datasets: [{data: [2, 1, 1]}]
-		});
-		expect(timeline).toEqual({
-			labels: ['2026-01-14', '2026-01-15'],
-			datasets: [
-				{label: '👍', data: [3, 4], stack: 's'},
-				{label: '👎', data: [1, 2], stack: 's'}
-			]
-		});
+		expect(component.newByView()).toEqual({ANSWERS: 2, PASSAGES: 1, TRANSLATIONS: 2, SOURCES: 1});
+		expect(Array.from(element().querySelectorAll('.new-count')).map(count => count.textContent?.trim())).toEqual(['2', '1', '2', '1']);
+		expect(component.loading()).toBe(false);
+		expect(ids(charts().entries())).toEqual([1, 2, 3]);
+		expect(ids(list().rows())).toEqual([2, 1]);
+		expect(Array.from(element().querySelectorAll('.tab-count')).map(count => count.textContent?.trim())).toEqual(['2', '1', '0', '3']);
 	});
 
-	it('affiche par défaut les nouveaux feedbacks, du plus récent au plus ancien', () => {
-		expect(tabCounts()).toEqual(['3', '2', '1', '0']);
-		expect(rows(1).map(row => cells(row)[3])).toEqual(['Q2', 'Q1']);
-		expect(cells(rows(1)[0]).slice(0, 3)).toEqual(['2026-01-15 09:00', '👎', 'feedback.category.INCOMPLETE_ANSWER']);
-		expect(rows(0).map(cells)).toEqual([['directive-avs.pdf', '1', '1', 'feedback.status.NEW 1 feedback.status.TREATED 1', '']]);
+	it('change de vue et de période depuis les bascules', async () => {
+		const [views, ranges] = await harnesses();
+		await (await views.getToggles())[1].check();
+		expect(component.view()).toBe('PASSAGES');
+		expect(ids(list().rows())).toEqual([4]);
+
+		await (await ranges.getToggles())[0].check();
+		expect(feedbackService.listMessageFeedback).toHaveBeenLastCalledWith('7d', true, undefined, undefined, 'TRANSLATION');
 	});
 
-	it('filtre par statut', async () => {
-		const loader = TestbedHarnessEnvironment.loader(fixture);
-		const tabs = (await loader.getAllHarnesses(MatButtonToggleGroupHarness))[2];
+	it('signale les feedbacks à traiter antérieurs à la période et permet de tout afficher', () => {
+		feedbackService.newFeedbackCounts$.next(counts({answers: 5, total: 9}));
+		fixture.detectChanges();
 
-		await (await tabs.getToggles({text: /feedback.tab.obsolete/}))[0].check();
-		expect(rows(1)).toHaveLength(0);
-		expect(element().querySelectorAll('.empty-state')).toHaveLength(1);
-		expect(rows(0).map(row => cells(row)[0])).toEqual(['https://www.ahv-iv.ch']);
+		expect(component.olderNew()).toBe(3);
+		element().querySelector<HTMLButtonElement>('.older-new button').click();
+		fixture.detectChanges();
 
-		await (await tabs.getToggles({text: /feedback.tab.all/}))[0].check();
-		expect(rows(1).map(row => cells(row)[3])).toEqual(['Q2', 'Q1', 'Q3']);
-		expect(rows(0)).toHaveLength(2);
-
-		component.onStatusTabChange('ALL');
-		expect(component.statusFilter).toBe('ALL');
+		expect(component.range()).toBe('all');
+		expect(feedbackService.listSourceFeedback).toHaveBeenLastCalledWith('all');
+		feedbackService.newFeedbackCounts$.next(counts({answers: 1}));
+		fixture.detectChanges();
+		expect(element().querySelector('.older-new')).toBeNull();
 	});
 
-	it('filtre par catégorie, compteurs des onglets compris', async () => {
+	it('filtre par statut, puis par catégorie', async () => {
+		const [, , statuses] = await harnesses();
+		await (await statuses.getToggles())[3].check();
+		expect(ids(list().rows())).toEqual([2, 1, 3]);
+
 		const select = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatSelectHarness);
-
 		await select.open();
-		await select.clickOptions({text: 'feedback.category.WRONG_ANSWER'});
+		const options = await select.getOptions();
+		expect(await Promise.all(options.map(option => option.getText()))).toEqual([
+			'admin.feedback.filter.all',
+			'feedback.category.INCOMPLETE_ANSWER',
+			'feedback.category.WRONG_ANSWER'
+		]);
+		await options[2].click();
 
-		expect(tabCounts()).toEqual(['1', '1', '0', '0']);
-		expect(rows(1).map(row => cells(row)[3])).toEqual(['Q1']);
-		expect(rows(0)).toHaveLength(0);
-
-		component.onCategoryFilterChange('WRONG_SOURCE');
-		component.onCategoryFilterChange('WRONG_SOURCE');
-		refresh(fixture);
-		expect(rows(0).map(row => cells(row).slice(0, 3))).toEqual([['directive-avs.pdf', '1', '0']]);
+		expect(ids(list().rows())).toEqual([1]);
+		expect(component.statusCounts()).toEqual({ALL: 1, NEW: 1, TREATED: 0, OBSOLETE: 0});
+		component.setFilter('category', '');
+		expect(component.filters()).toEqual({status: 'ALL', category: undefined});
 	});
 
-	it('recharge les données à chaque changement de période', async () => {
-		const range = (await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonToggleGroupHarness))[0];
+	it('propose les filtres de chaque vue et oublie les filtres au changement de vue', () => {
+		component.setFilter('category', 'WRONG_ANSWER');
+		component.setView('TRANSLATIONS');
+		expect(component.filters()).toEqual({status: 'NEW'});
+		expect(component.filterFields().map(field => [field.key, field.options.map(option => option.value)])).toEqual([
+			['errorType', ['OMISSION', 'TERMINOLOGY']],
+			['language', ['de → fr', 'it → fr']]
+		]);
+		component.setFilter('language', 'it → fr');
+		expect(ids(component.rows())).toEqual([22]);
+		component.setFilter('language', undefined);
+		component.setFilter('errorType', 'TERMINOLOGY');
+		expect(ids(component.rows())).toEqual([21]);
 
-		await (await range.getToggles({text: '7j'}))[0].check();
-		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d', 'ANSWER');
+		component.setView('SOURCES');
+		expect(component.filterFields()[0].options).toEqual([
+			{value: 'doc-1', label: 'directive-avs.pdf'},
+			{value: 'doc-2', label: 'https://www.ahv-iv.ch'}
+		]);
+		component.setStatusFilter('ALL');
+		component.setFilter('documentId', 'doc-2');
+		expect(ids(component.rows())).toEqual([12]);
 
-		component.onRangeChange('7d');
-		component.reload();
-		expect(feedbackService.stats).toHaveBeenCalledTimes(3);
-		expect(feedbackService.stats).toHaveBeenLastCalledWith('7d', 'ANSWER');
+		component.setView('SOURCES');
+		expect(component.filters().documentId).toBe('doc-2');
 	});
 
-	it('bascule sur les traductions : types d’erreur, passage et correction, sans les sources', async () => {
-		const translations = [
-			aMessageFeedback({id: 21, feedbackType: 'TRANSLATION', category: undefined, errorType: 'TERMINOLOGY', segment: 'impuissance', correction: 'impotent'}),
-			aMessageFeedback({id: 22, feedbackType: 'TRANSLATION', category: undefined, errorType: 'TERMINOLOGY', segment: 'versée'})
-		];
-		feedbackService.listMessageFeedback.mockReturnValue(of(translations));
-		const type = (await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatButtonToggleGroupHarness))[1];
+	it('trie la liste selon la colonne choisie', () => {
+		component.setStatusFilter('ALL');
+		list().sortChange.emit({active: 'question', direction: 'asc'});
+		expect(ids(component.rows())).toEqual([2, 1, 3]);
+		component.sort.set({active: 'score', direction: 'desc'});
+		expect(ids(component.rows())[0]).toBe(3);
+		component.sort.set({active: 'timestamp', direction: ''});
+		expect(ids(component.rows())).toEqual([1, 2, 3]);
+		component.sort.set({active: 'timestamp', direction: 'asc'});
+		expect(ids(component.rows())).toEqual([3, 1, 2]);
 
-		await (await type.getToggles({text: /admin.feedback.type.TRANSLATION/}))[0].check();
-		refresh(fixture);
-
-		expect(feedbackService.stats).toHaveBeenLastCalledWith('30d', 'TRANSLATION');
-		expect(feedbackService.listMessageFeedback).toHaveBeenLastCalledWith('30d', true, undefined, undefined, 'TRANSLATION');
-		expect(feedbackService.listSourceFeedback).toHaveBeenCalledTimes(1);
-		expect(tables()).toHaveLength(1);
-		expect(element().querySelector('.category-filter')).toBeNull();
-		expect(cells(rows(0)[0]).slice(2, 5)).toEqual(['translation-feedback.type.TERMINOLOGY', 'impuissance', 'impotent']);
-		expect(component.categoryDoughnutData?.datasets[0].data).toEqual([2, 0, 0, 0, 0, 0, 0, 0]);
+		component.setView('SOURCES');
+		component.setStatusFilter('ALL');
+		component.sort.set({active: 'document', direction: 'asc'});
+		expect(ids(component.rows())).toEqual([11, 12]);
+		component.setView('TRANSLATIONS');
+		component.sort.set({active: 'languages', direction: 'desc'});
+		expect(ids(component.rows())).toEqual([22, 21]);
 	});
 
-	it('ignore la réponse tardive d’une sélection remplacée', () => {
-		const late = new Subject<IFeedbackStats>();
-		feedbackService.stats.mockReturnValueOnce(late);
-		component.reload();
+	it('ouvre un feedback, passe au précédent et au suivant, puis ferme le détail', () => {
+		list().opened.emit(answers[1]);
+		fixture.detectChanges();
+		expect(detail().entry().id).toBe(2);
+		expect(detail().position()).toBe(1);
+		expect(detail().total()).toBe(2);
 
-		const translations = [aMessageFeedback({id: 21, feedbackType: 'TRANSLATION', category: undefined, segment: 'impuissance'})];
-		feedbackService.stats.mockReturnValueOnce(of({...stats, total: 1}));
-		feedbackService.listMessageFeedback.mockReturnValueOnce(of(translations));
-		component.onTypeChange('TRANSLATION');
-		late.next(stats);
+		detail().step.emit(1);
+		expect(component.selected().id).toBe(1);
+		detail().step.emit(1);
+		expect(component.selected().id).toBe(1);
 
-		expect(component.stats?.total).toBe(1);
-		expect(component.latestData.data).toEqual(translations);
+		detail().closed.emit();
+		fixture.detectChanges();
+		expect(detail()).toBeUndefined();
 	});
 
-	it('change le statut d’un feedback depuis le tableau', () => {
-		const select: FeedbackStatusSelectComponent = fixture.debugElement.queryAll(By.directive(FeedbackStatusSelectComponent))[0].componentInstance;
+	it('marque traité et enchaîne sur le feedback suivant à traiter', () => {
+		list().opened.emit(answers[1]);
+		fixture.detectChanges();
 
-		select.statusChange.emit('TREATED');
-		refresh(fixture);
+		detail().statusChange.emit('TREATED');
+		fixture.detectChanges();
 
-		expect(feedbackService.updateMessageFeedbackStatus).toHaveBeenCalledWith(2, 'TREATED');
-		expect(messages[1].status).toBe('TREATED');
-		expect(rows(1).map(row => cells(row)[3])).toEqual(['Q1']);
-		expect(tabCounts()).toEqual(['3', '1', '2', '0']);
+		expect(feedbackService.updateStatuses).toHaveBeenCalledWith('messages', [2], 'TREATED');
+		expect(ids(component.rows())).toEqual([1]);
+		expect(component.selected().id).toBe(1);
+		expect(component.newByView().ANSWERS).toBe(1);
+
+		component.changeStatus([answers[0]], 'TREATED');
+		expect(component.selected()).toBeNull();
 	});
 
-	it('rétablit le statut si la mise à jour échoue', () => {
-		feedbackService.updateMessageFeedbackStatus.mockReturnValue(throwError(() => new Error('500')));
+	it('reprend en sens inverse quand le dernier feedback de la liste est traité', () => {
+		list().opened.emit(answers[0]);
+		component.changeStatus([component.selected()], 'OBSOLETE');
 
-		component.onMessageStatusChange(messages[0], 'OBSOLETE');
+		expect(component.selected().id).toBe(2);
+	});
 
-		expect(messages[0].status).toBe('NEW');
+	it('garde le détail ouvert quand le feedback reste dans la liste', () => {
+		component.setStatusFilter('ALL');
+		list().opened.emit(answers[0]);
+		component.changeStatus([answers[0]], 'TREATED');
+
+		expect(component.selected()).toEqual(expect.objectContaining({id: 1, status: 'TREATED'}));
+	});
+
+	it('change en lot le statut des sources et des traductions, sans appel inutile', () => {
+		component.setView('SOURCES');
+		component.setStatusFilter('ALL');
+		list().statusChange.emit({entries: sources, status: 'TREATED'});
+		expect(feedbackService.updateStatuses).toHaveBeenLastCalledWith('sources', [11, 12], 'TREATED');
+
+		component.setView('TRANSLATIONS');
+		component.changeStatus(translations, 'OBSOLETE');
+		expect(feedbackService.updateStatuses).toHaveBeenLastCalledWith('messages', [21, 22], 'OBSOLETE');
+
+		component.changeStatus([component.rows()[0]], 'OBSOLETE');
+		expect(feedbackService.updateStatuses).toHaveBeenCalledTimes(2);
+	});
+
+	it('rétablit le statut et notifie si la mise à jour échoue', () => {
+		feedbackService.updateStatuses.mockReturnValue(throwError(() => new Error('500')));
+		list().opened.emit(answers[1]);
+
+		component.changeStatus([answers[1], answers[0]], 'TREATED');
+
+		expect(ids(component.rows())).toEqual([2, 1]);
+		expect(component.selected().id).toBe(2);
 		expect(notifications.error).toHaveBeenCalledWith('admin.feedback.status.error');
 	});
 
-	it('ouvre le détail d’un feedback et d’un document', () => {
-		rows(1)[0].querySelector<HTMLButtonElement>('td.mat-column-actions button')?.click();
-		expect(dialog.open).toHaveBeenCalledWith(FeedbackDetailDialogComponent, expect.objectContaining({data: messages[1]}));
+	it('ne déplace pas le détail au retour d’un échec si l’utilisateur a navigué entre-temps', () => {
+		const pending = new Subject<void>();
+		feedbackService.updateStatuses.mockReturnValue(pending);
+		list().opened.emit(answers[1]);
+		component.changeStatus([answers[1]], 'TREATED');
+		component.close();
 
-		rows(0)[0].querySelector<HTMLButtonElement>('td.mat-column-actions button')?.click();
-		expect(dialog.open).toHaveBeenCalledWith(
-			DocumentFeedbackDetailDialogComponent,
-			expect.objectContaining({
-				data: expect.objectContaining({documentId: 'doc-1', neg: 1, pos: 1, feedbacks: [sources[0], sources[1]]})
-			})
-		);
+		pending.error(new Error('500'));
+
+		expect(component.selected()).toBeNull();
+	});
+
+	describe('changements concurrents sur un même feedback', () => {
+		let first: Subject<void>;
+		let second: Subject<void>;
+		const status = (): FeedbackStatus => component.rows().find(entry => entry.id === 1).status;
+
+		beforeEach(() => {
+			first = new Subject<void>();
+			second = new Subject<void>();
+			feedbackService.updateStatuses.mockReturnValueOnce(first).mockReturnValueOnce(second);
+			component.setStatusFilter('ALL');
+			component.changeStatus([answers[0]], 'TREATED');
+			component.changeStatus([component.rows().find(entry => entry.id === 1)], 'OBSOLETE');
+		});
+
+		it.each([
+			[
+				'dans l’ordre',
+				(): void => {
+					first.error(new Error('500'));
+					second.error(new Error('500'));
+				}
+			],
+			[
+				'dans le désordre',
+				(): void => {
+					second.error(new Error('500'));
+					first.error(new Error('500'));
+				}
+			]
+		])('rétablit le statut confirmé quand les deux échouent %s', (_, fail) => {
+			fail();
+			expect(status()).toBe('NEW');
+		});
+
+		it('affiche le statut d’un changement antérieur confirmé après l’échec du plus récent', () => {
+			second.error(new Error('500'));
+			expect(status()).toBe('NEW');
+			first.complete();
+			expect(status()).toBe('TREATED');
+		});
+
+		it('rétablit le changement antérieur confirmé quand le plus récent échoue', () => {
+			first.complete();
+			expect(status()).toBe('OBSOLETE');
+			second.error(new Error('500'));
+			expect(status()).toBe('TREATED');
+		});
+
+		it('garde le plus récent quand les deux réussissent', () => {
+			second.complete();
+			first.complete();
+			expect(status()).toBe('OBSOLETE');
+		});
+	});
+
+	it('ne rouvre pas le détail d’une autre vue au retour d’un échec', () => {
+		const pending = new Subject<void>();
+		feedbackService.updateStatuses.mockReturnValue(pending);
+		list().opened.emit(answers[1]);
+		component.changeStatus([answers[1], answers[0]], 'TREATED');
+		component.setView('SOURCES');
+
+		pending.error(new Error('500'));
+
+		expect(component.selectedId()).toBeNull();
+	});
+
+	it('envoie les changements de statut par lots de 500 et n’annule que le lot en échec', () => {
+		answers = Array.from({length: 501}, (_, i) => aMessageFeedback({id: i + 1}));
+		component.reload();
+		feedbackService.updateStatuses.mockReturnValueOnce(of(undefined)).mockReturnValueOnce(throwError(() => new Error('400')));
+
+		list().opened.emit(component.rows()[0]);
+		component.changeStatus(component.rows(), 'TREATED');
+
+		expect(feedbackService.updateStatuses.mock.calls.map(([, ids]) => ids.length)).toEqual([500, 1]);
+		expect(ids(component.rows())).toEqual([501]);
+		expect(component.selectedId()).toBeNull();
+	});
+
+	it('recharge la période et les compteurs à la demande', () => {
+		component.reload();
+
+		expect(feedbackService.listSourceFeedback).toHaveBeenCalledTimes(2);
+		expect(feedbackService.refreshNewFeedbackCount).toHaveBeenCalled();
+	});
+
+	it('rétablit la période chargée quand le changement de période échoue', async () => {
+		feedbackService.listSourceFeedback.mockReturnValueOnce(throwError(() => new Error('500')));
+
+		component.setRange('7d');
+		fixture.detectChanges();
+		await fixture.whenStable();
+
+		expect(component.range()).toBe('30d');
+		expect(feedbackService.listSourceFeedback).toHaveBeenLastCalledWith('30d');
+		expect(notifications.error).toHaveBeenCalledWith('admin.feedback.load.error');
+	});
+
+	it('notifie un échec de chargement et garde les données précédentes', () => {
+		const pending = new Subject<ISourceFeedback[]>();
+		feedbackService.listSourceFeedback.mockReturnValue(pending);
+		component.reload();
+		expect(component.loading()).toBe(true);
+
+		pending.error(new Error('500'));
+
+		expect(component.loading()).toBe(false);
+		expect(notifications.error).toHaveBeenCalledWith('admin.feedback.load.error');
+		expect(component.entries()).toHaveLength(3);
 	});
 });

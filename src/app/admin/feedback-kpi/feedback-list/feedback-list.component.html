@@ -1,0 +1,157 @@
+@if (loading()) {
+	<mat-progress-bar mode="indeterminate"></mat-progress-bar>
+}
+@if (selection().length; as count) {
+	<div class="bulk-bar" role="toolbar" [attr.aria-label]="'admin.feedback.bulk.label' | translate">
+		<span class="bulk-count">{{ "admin.feedback.bulk.selected" | translate: { count } }}</span>
+		<button mat-button [obButton]="'primary'" type="button" (click)="changeSelection('TREATED')">
+			<mat-icon svgIcon="checkmark"></mat-icon>
+			{{ "admin.feedback.action.treat" | translate }}
+		</button>
+		<button mat-button [obButton]="'secondary'" type="button" (click)="changeSelection('OBSOLETE')">
+			<mat-icon svgIcon="archive-box"></mat-icon>
+			{{ "admin.feedback.action.obsolete" | translate }}
+		</button>
+		<button mat-button [obButton]="'secondary'" type="button" (click)="changeSelection('NEW')">
+			<mat-icon svgIcon="undo"></mat-icon>
+			{{ "admin.feedback.action.reopen" | translate }}
+		</button>
+		<span class="spacer"></span>
+		<button mat-button [obButton]="'tertiary'" type="button" (click)="clearSelection()">{{ "admin.feedback.bulk.clear" | translate }}</button>
+	</div>
+}
+<div class="table-wrapper">
+	<table
+		mat-table
+		matSort
+		class="ob-table"
+		[dataSource]="page()"
+		[matSortActive]="sort().active"
+		[matSortDirection]="sort().direction"
+		(matSortChange)="sortChange.emit($event)"
+	>
+		<ng-container matColumnDef="select">
+			<th mat-header-cell *matHeaderCellDef>
+				<mat-checkbox
+					[checked]="allChecked()"
+					[indeterminate]="someChecked()"
+					[aria-label]="'admin.feedback.bulk.page' | translate"
+					(change)="toggleAll()"
+				></mat-checkbox>
+			</th>
+			<td mat-cell *matCellDef="let r">
+				<mat-checkbox
+					[checked]="isChecked(r)"
+					[aria-label]="'admin.feedback.bulk.one' | translate"
+					(click)="$event.stopPropagation()"
+					(change)="toggle(r)"
+				></mat-checkbox>
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="timestamp">
+			<th mat-header-cell *matHeaderCellDef mat-sort-header>{{ "date" | translate }}</th>
+			<td mat-cell *matCellDef="let r" class="nowrap">{{ r.timestamp | date: "dd.MM.yyyy HH:mm" }}</td>
+		</ng-container>
+		<ng-container matColumnDef="score">
+			<th mat-header-cell *matHeaderCellDef mat-sort-header>{{ "score" | translate }}</th>
+			<td mat-cell *matCellDef="let r">
+				<span [class]="isPositive(r) ? 'pos' : 'neg'" [attr.aria-label]="(isPositive(r) ? 'admin.feedback.positive' : 'admin.feedback.negative') | translate">{{
+					isPositive(r) ? "👍" : "👎"
+				}}</span>
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="category">
+			<th mat-header-cell *matHeaderCellDef mat-sort-header>{{ "category" | translate }}</th>
+			<td mat-cell *matCellDef="let r">
+				@if (r.category) {
+					<span class="chip">{{ "feedback.category." + r.category | translate }}</span>
+				}
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="errorType">
+			<th mat-header-cell *matHeaderCellDef mat-sort-header>{{ "translation-feedback.box.type" | translate }}</th>
+			<td mat-cell *matCellDef="let r">
+				@if (r.errorType) {
+					<span class="chip">{{ "translation-feedback.type." + r.errorType | translate }}</span>
+				}
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="languages">
+			<th mat-header-cell *matHeaderCellDef mat-sort-header>{{ "admin.feedback.languages" | translate }}</th>
+			<td mat-cell *matCellDef="let r" class="nowrap">{{ languages(r) }}</td>
+		</ng-container>
+		<ng-container matColumnDef="document">
+			<th mat-header-cell *matHeaderCellDef mat-sort-header>{{ "document.title" | translate }}</th>
+			<td mat-cell *matCellDef="let r" class="text">
+				<span class="clamp">{{ documentLabel(r) }}</span>
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="segment">
+			<th mat-header-cell *matHeaderCellDef>{{ "admin.feedback.segment" | translate }}</th>
+			<td mat-cell *matCellDef="let r" class="text">
+				<span class="clamp"
+					><q>{{ r.segment }}</q></span
+				>
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="correction">
+			<th mat-header-cell *matHeaderCellDef>{{ "translation-feedback.box.correction" | translate }}</th>
+			<td mat-cell *matCellDef="let r" class="text">
+				<span class="clamp">{{ r.correction }}</span>
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="question">
+			<th mat-header-cell *matHeaderCellDef>{{ "question" | translate }}</th>
+			<td mat-cell *matCellDef="let r" class="text">
+				<span class="clamp">{{ r.question }}</span>
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="comment">
+			<th mat-header-cell *matHeaderCellDef>{{ "comment" | translate }}</th>
+			<td mat-cell *matCellDef="let r" class="text">
+				<span class="clamp">{{ r.comment }}</span>
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="status">
+			<th mat-header-cell *matHeaderCellDef mat-sort-header>{{ "status" | translate }}</th>
+			<td mat-cell *matCellDef="let r" (click)="$event.stopPropagation()">
+				<zco-feedback-status-select [status]="r.status" (statusChange)="changeStatus(r, $event)"></zco-feedback-status-select>
+			</td>
+		</ng-container>
+		<ng-container matColumnDef="actions">
+			<th mat-header-cell *matHeaderCellDef></th>
+			<td mat-cell *matCellDef="let r" class="actions" (click)="$event.stopPropagation()">
+				@if (r.status === "NEW") {
+					<button
+						mat-icon-button
+						[obButton]="'secondary'"
+						type="button"
+						[attr.aria-label]="'admin.feedback.action.treat' | translate"
+						[matTooltip]="'admin.feedback.action.treat' | translate"
+						(click)="changeStatus(r, 'TREATED')"
+					>
+						<mat-icon svgIcon="checkmark"></mat-icon>
+					</button>
+				}
+				<button
+					mat-icon-button
+					[obButton]="'secondary'"
+					type="button"
+					[attr.aria-label]="'details' | translate"
+					[matTooltip]="'details' | translate"
+					(click)="opened.emit(r)"
+				>
+					<mat-icon svgIcon="chevron_right"></mat-icon>
+				</button>
+			</td>
+		</ng-container>
+		<tr mat-header-row *matHeaderRowDef="columns()"></tr>
+		<tr mat-row *matRowDef="let row; columns: columns()" [class.selected]="row.id === selectedId()" (click)="opened.emit(row)"></tr>
+		<tr class="mat-mdc-row" *matNoDataRow>
+			<td class="empty-state" [attr.colspan]="columns().length">
+				{{ (loading() ? "admin.feedback.loading" : "admin.feedback.empty") | translate }}
+			</td>
+		</tr>
+	</table>
+</div>
+<mat-paginator [length]="rows().length" [pageIndex]="pageIndex()" [pageSize]="pageSize()" [pageSizeOptions]="pageSizes" (page)="onPage($event)"></mat-paginator>

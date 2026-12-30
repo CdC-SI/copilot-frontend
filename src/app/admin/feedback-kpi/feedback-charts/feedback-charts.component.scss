@@ -1,0 +1,73 @@
+:host {
+	display: grid;
+	gap: 1rem;
+}
+
+.kpis {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: 0.75rem;
+}
+
+.kpi {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid #e5e7eb;
+	border-radius: 0.5rem;
+	background: #fff;
+
+	.value {
+		font-size: 1.5rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.label {
+		font-size: 0.8rem;
+		opacity: 0.7;
+	}
+
+	&.pos .value {
+		color: #2e7d32;
+	}
+
+	&.neg .value {
+		color: #c62828;
+	}
+
+	&.highlight {
+		border-color: #ff9800;
+		background: rgba(255, 152, 0, 0.08);
+	}
+}
+
+.charts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+	gap: 1rem;
+}
+
+.chart {
+	margin: 0;
+	padding: 0.75rem;
+	border: 1px solid #e5e7eb;
+	border-radius: 0.5rem;
+	background: #fff;
+
+	figcaption {
+		font-weight: 600;
+		margin-bottom: 0.5rem;
+	}
+}
+
+.canvas {
+	position: relative;
+	height: 14rem;
+}
+
+.empty {
+	opacity: 0.6;
+	font-style: italic;
+}

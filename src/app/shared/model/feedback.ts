@@ -11,6 +11,20 @@ export type FeedbackCategory = 'WRONG_SOURCE' | 'WRONG_ANSWER' | 'INCOMPLETE_ANS
 
 export const FEEDBACK_STATUSES: FeedbackStatus[] = ['NEW', 'TREATED', 'OBSOLETE'];
 
+/** Vues de l'administration des feedbacks : réponses entières, passages de réponse, traductions, sources. */
+export type FeedbackView = 'ANSWERS' | 'PASSAGES' | 'TRANSLATIONS' | 'SOURCES';
+
+export const FEEDBACK_VIEWS: FeedbackView[] = ['ANSWERS', 'PASSAGES', 'TRANSLATIONS', 'SOURCES'];
+
+/** Feedbacks NEW par vue, toutes dates confondues (`GET /feedback/new-count`). */
+export interface FeedbackNewCounts {
+	answers: number;
+	passages: number;
+	translations: number;
+	sources: number;
+	total: number;
+}
+
 /** Categories selectable by the user when giving negative feedback on an LLM answer. */
 export const ANSWER_FEEDBACK_CATEGORIES: FeedbackCategory[] = ['WRONG_ANSWER', 'INCOMPLETE_ANSWER'];
 
@@ -74,6 +88,8 @@ export interface IMessageFeedback {
 	/** Passage surligné ; absent : le message entier. */
 	segment?: string;
 	sentence?: string;
+	/** Rang de la traduction notée parmi celles du message (TRANSLATION). */
+	translationIndex?: number;
 	errorType?: TranslationErrorType;
 	correction?: string;
 	sourceLanguage?: string;
@@ -100,15 +116,8 @@ export interface ISourceFeedback {
 	answer?: string;
 }
 
-export interface IDocumentFeedbackDetail {
-	documentId: string;
-	documentTitle?: string;
-	documentUrl?: string;
-	pos: number;
-	neg: number;
-	statusCounts: Record<FeedbackStatus, number>;
-	feedbacks: ISourceFeedback[];
-}
+/** Feedback listé dans l'administration : sur un message (réponse, passage, traduction) ou sur une source. */
+export type FeedbackEntry = IMessageFeedback | ISourceFeedback;
 
 /** Réglages de planification du rapport hebdomadaire des feedbacks. */
 export interface FeedbackReportConfig {
@@ -117,17 +126,4 @@ export interface FeedbackReportConfig {
 	zoneId: string;
 	recipients: string[];
 	lookbackDays: number;
-}
-
-export interface IFeedbackStats {
-	total: number;
-	positive: number;
-	negative: number;
-	positiveRate: number; // 0..1
-	// time series at day granularity
-	perDay: {date: string; positive: number; negative: number}[];
-	// Top documents flagged (negatives first), include positives for context
-	byDocument: {documentId: string; title: string; negatives: number; positives: number}[];
-	/** Nombre de retours par statut ; pour le type ANSWER, les retours de source sont inclus. */
-	byStatus: {status: FeedbackStatus; count: number}[];
 }

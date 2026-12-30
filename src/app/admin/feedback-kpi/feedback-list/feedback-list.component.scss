@@ -1,0 +1,84 @@
+:host {
+	display: block;
+	min-width: 0;
+}
+
+.bulk-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.5rem 0.75rem;
+	border-radius: 4px;
+	background: rgba(33, 150, 243, 0.08);
+}
+
+.bulk-count {
+	font-weight: 600;
+	margin-right: 0.5rem;
+}
+
+.spacer {
+	flex: 1;
+}
+
+.table-wrapper {
+	overflow-x: auto;
+}
+
+tr.mat-mdc-row:not(:has(.empty-state)) {
+	cursor: pointer;
+
+	&:hover {
+		background: rgba(0, 0, 0, 0.03);
+	}
+
+	&.selected {
+		background: rgba(33, 150, 243, 0.1);
+	}
+}
+
+.nowrap {
+	white-space: nowrap;
+}
+
+.text {
+	max-width: 22rem;
+}
+
+.clamp {
+	overflow: hidden;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+}
+
+.actions {
+	white-space: nowrap;
+	text-align: right;
+}
+
+.pos {
+	color: #2e7d32;
+}
+
+.neg {
+	color: #c62828;
+}
+
+.chip {
+	display: inline-block;
+	padding: 0.1rem 0.5rem;
+	border-radius: 999px;
+	background: rgba(0, 0, 0, 0.06);
+	font-size: 0.75rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.empty-state {
+	padding: 1.5rem;
+	text-align: center;
+	opacity: 0.6;
+	font-style: italic;
+}

@@ -4,17 +4,17 @@ import {ConfigurationService} from '../../core/app-configuration/configuration.s
 import {
 	Feedback,
 	FeedbackCategory,
+	FeedbackNewCounts,
 	FeedbackReportConfig,
 	FeedbackStatus,
 	FeedbackType,
-	IFeedbackStats,
 	IMessageFeedback,
 	ISourceFeedback,
 	SourceFeedback
 } from '../model/feedback';
 import {TranslationFeedback} from '../model/translation-feedback';
-import {BehaviorSubject, Observable, forkJoin} from 'rxjs';
-import {tap} from 'rxjs/operators';
+import {BehaviorSubject, Observable} from 'rxjs';
+import {map, tap} from 'rxjs/operators';
 
 export type TimeRange = '7d' | '30d' | '90d' | 'all';
 
@@ -22,15 +22,12 @@ export type TimeRange = '7d' | '30d' | '90d' | 'all';
 	providedIn: 'root'
 })
 export class FeedbackService {
-	/** Number of NEW feedbacks (answers + translations + sources), across all time ranges. Used for the admin panel badge. */
-	public readonly newFeedbackCount$ = new BehaviorSubject<number>(0);
+	/** Feedbacks NEW par vue, toutes dates confondues ; `null` avant le premier chargement. */
+	public readonly newFeedbackCounts$ = new BehaviorSubject<FeedbackNewCounts | null>(null);
+	/** Total des feedbacks NEW : pastille du panneau d'administration. */
+	public readonly newFeedbackCount$ = this.newFeedbackCounts$.pipe(map(counts => counts?.total ?? 0));
 	private readonly http = inject(HttpClient);
 	private readonly config = inject(ConfigurationService);
-
-	stats(range: TimeRange = '30d', type: FeedbackType = 'ANSWER'): Observable<IFeedbackStats> {
-		const params = new HttpParams().set('range', range).set('type', type);
-		return this.http.get<IFeedbackStats>(this.config.backendApi('/feedback/stats'), {params});
-	}
 
 	listMessageFeedback(
 		range: TimeRange = '30d',
@@ -53,28 +50,17 @@ export class FeedbackService {
 		return this.http.get<ISourceFeedback[]>(this.config.backendApi('/feedback/sources'), {params});
 	}
 
-	public updateMessageFeedbackStatus(id: number, status: FeedbackStatus): Observable<IMessageFeedback> {
-		return this.http
-			.patch<IMessageFeedback>(this.config.backendApi(`/feedback/messages/${id}/status`), {status})
-			.pipe(tap(() => this.refreshNewFeedbackCount()));
+	/** Change le statut de feedbacks en lot (tout ou rien, 500 au plus), sur des messages ou des sources. */
+	public updateStatuses(target: 'messages' | 'sources', ids: number[], status: FeedbackStatus): Observable<void> {
+		return this.http.patch<void>(this.config.backendApi(`/feedback/${target}/status`), {ids, status}).pipe(tap(() => this.refreshNewFeedbackCount()));
 	}
 
-	public updateSourceFeedbackStatus(id: number, status: FeedbackStatus): Observable<ISourceFeedback> {
-		return this.http.patch<ISourceFeedback>(this.config.backendApi(`/feedback/sources/${id}/status`), {status}).pipe(tap(() => this.refreshNewFeedbackCount()));
-	}
-
-	/** Refreshes the NEW feedback counter (answers + translations + sources) used for the admin panel badge. */
+	/** Recharge les compteurs de feedbacks NEW (pastille et vues de l'administration). */
 	public refreshNewFeedbackCount(): void {
-		forkJoin([this.stats('all', 'ANSWER'), this.stats('all', 'TRANSLATION')]).subscribe({
-			next: stats =>
-				this.newFeedbackCount$.next(
-					stats
-						.flatMap(({byStatus}) => byStatus)
-						.filter(({status}) => status === 'NEW')
-						.reduce((sum, {count}) => sum + count, 0)
-				),
+		this.http.get<FeedbackNewCounts>(this.config.backendApi('/feedback/new-count')).subscribe({
+			next: counts => this.newFeedbackCounts$.next(counts),
 			error: () => {
-				/* non-blocking: keep the previous count on failure */
+				/* non bloquant : les compteurs précédents restent affichés */
 			}
 		});
 	}
