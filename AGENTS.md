@@ -160,6 +160,7 @@ Les agents de code produisent souvent bien plus de code que nécessaire, sans ga
 
 ## Git
 
-- Base d'intégration : `Jarvis` ; production : `master`. Jamais de commit direct sur ces branches.
-- Branches de travail : `feature/<nom>` (ou `chore/…`, `bugfix/…`) depuis `Jarvis`, PR vers `Jarvis`.
+- Base d'intégration : `develop` ; production : `master`. Jamais de commit direct sur ces branches.
+- Branches de travail : `feature/<nom>` (ou `chore/…`, `bugfix/…`) depuis `develop`, PR vers `develop`.
+- Release : `release/<version>` depuis `develop` vers `master`.
 - Messages de commit au format Conventional Commits (`feat: …`, `fix: …`, `chore: …`).
