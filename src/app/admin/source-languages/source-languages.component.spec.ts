@@ -186,6 +186,8 @@ describe('SourceLanguagesComponent', () => {
 			['un objet au lieu d’une liste', JSON.stringify(spanish)],
 			['un code inconnu', JSON.stringify([{code: 'xx', validatedOn: '2026-01-01'}])],
 			['une date invalide', JSON.stringify([{code: 'de', validatedOn: '01.02.2026'}])],
+			['une date hors calendrier', JSON.stringify([{code: 'de', validatedOn: '2026-02-30'}])],
+			['un mois inexistant', JSON.stringify([{code: 'de', validatedOn: '2026-13-01'}])],
 			['une remarque trop longue', JSON.stringify([{code: 'de', validatedOn: '2026-01-01', remark: 'x'.repeat(501)}])],
 			['un code en double', JSON.stringify([spanish, spanish])]
 		])('refuse %s sans rien modifier', async (_label, text) => {

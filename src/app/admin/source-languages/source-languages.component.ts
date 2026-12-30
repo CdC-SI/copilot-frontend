@@ -191,7 +191,10 @@ function toSourceLanguage(item: unknown): SourceLanguage | null {
 }
 
 function isIsoDate(value: unknown): value is string {
-	return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+	if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+	// Aller-retour : rejette les dates hors calendrier (2026-02-30) que Date normaliserait.
+	const date = new Date(`${value}T00:00:00Z`);
+	return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
 function sameLanguage(language: SourceLanguage, current?: SourceLanguage): boolean {
