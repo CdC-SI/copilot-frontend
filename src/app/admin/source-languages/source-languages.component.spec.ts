@@ -7,8 +7,9 @@ import {NotificationMock, notificationMock, provideNotificationMock} from '../..
 import {ConfirmDialogComponent} from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import {SourceLanguage} from '../../shared/model/source-language';
 import {SourceLanguageService} from '../../shared/services/source-language.service';
+import * as fileDownload from '../../shared/utils/file-download.utils';
 import {SourceLanguageEditDialogComponent} from './source-language-edit-dialog/source-language-edit-dialog.component';
-import {SourceLanguagesComponent} from './source-languages.component';
+import {SOURCE_LANGUAGES_FILE, SourceLanguagesComponent} from './source-languages.component';
 
 describe('SourceLanguagesComponent', () => {
 	let fixture: ComponentFixture<SourceLanguagesComponent>;
@@ -67,7 +68,7 @@ describe('SourceLanguagesComponent', () => {
 	it('ajoute une langue depuis la modale puis recharge la liste', () => {
 		dialog.result = spanish;
 
-		element().querySelector<HTMLButtonElement>('.actions-bar button')?.click();
+		element().querySelector<HTMLButtonElement>('.actions-bar button:last-of-type')?.click();
 
 		expect(dialog.open).toHaveBeenCalledWith(SourceLanguageEditDialogComponent, {width: '500px', data: {existingCodes: ['en', 'es']}});
 		expect(service.create).toHaveBeenCalledWith(spanish);
@@ -117,5 +118,84 @@ describe('SourceLanguagesComponent', () => {
 		service.delete.mockReturnValue(throwError(() => new Error('500')));
 		component.delete(spanish);
 		expect(notifications.error).toHaveBeenCalledWith('admin.sourceLanguages.delete.error');
+	});
+
+	describe('export et import JSON', () => {
+		// jsdom n'implémente pas Blob.text().
+		const readBlob = (blob: Blob): Promise<string> =>
+			new Promise(resolve => {
+				const reader = new FileReader();
+				reader.onload = () => resolve(reader.result as string);
+				reader.readAsText(blob);
+			});
+		const importText = async (text: string): Promise<void> => {
+			const input = element().querySelector<HTMLInputElement>('input[type="file"]');
+			Object.defineProperty(input, 'files', {value: [{text: () => Promise.resolve(text)}], configurable: true});
+			await component.importLanguages({target: input} as unknown as Event);
+			expect(input?.value).toBe('');
+		};
+
+		it('exporte la liste, relisible par l’import', async () => {
+			const download = jest.spyOn(fileDownload, 'downloadBlob').mockImplementation(() => undefined);
+
+			element().querySelector<HTMLButtonElement>('.actions-bar button')?.click();
+
+			const [blob, name] = download.mock.calls[0];
+			const text = await readBlob(blob);
+			expect(name).toBe(SOURCE_LANGUAGES_FILE);
+			expect(blob.type).toBe('application/json');
+			expect(JSON.parse(text)).toEqual([english, spanish]);
+			await importText(text);
+			expect(notifications.info).toHaveBeenCalledWith('admin.sourceLanguages.import.unchanged');
+		});
+
+		it('ne fait rien sans fichier choisi', async () => {
+			await component.importLanguages({target: {files: [], value: ''}} as unknown as Event);
+
+			expect(notifications.error).not.toHaveBeenCalled();
+			expect(notifications.info).not.toHaveBeenCalled();
+		});
+
+		it('ajoute les langues absentes et met à jour celles qui diffèrent, sans en retirer', async () => {
+			await importText(JSON.stringify([english, {code: 'es', validatedOn: '2026-03-01'}, {code: 'de', validatedOn: '2026-02-01', remark: ' Validé '}]));
+
+			expect(service.update).toHaveBeenCalledWith('es', {validatedOn: '2026-03-01', remark: null});
+			expect(service.create).toHaveBeenCalledWith({code: 'de', validatedOn: '2026-02-01', remark: 'Validé'});
+			expect(service.update).toHaveBeenCalledTimes(1);
+			expect(service.delete).not.toHaveBeenCalled();
+			expect(notifications.success).toHaveBeenCalledWith({message: 'admin.sourceLanguages.import.success', messageParams: {count: 2}});
+			expect(service.getAll).toHaveBeenCalledTimes(2);
+		});
+
+		it('signale les langues en échec', async () => {
+			service.create.mockReturnValueOnce(throwError(() => new HttpErrorResponse({status: 400})));
+
+			await importText(
+				JSON.stringify([
+					{code: 'de', validatedOn: '2026-02-01'},
+					{code: 'it', validatedOn: '2026-02-01'}
+				])
+			);
+
+			expect(notifications.error).toHaveBeenCalledWith({message: 'admin.sourceLanguages.import.error', messageParams: {failed: 1, count: 2}});
+			expect(service.getAll).toHaveBeenCalledTimes(2);
+		});
+
+		it.each([
+			['un contenu non JSON', 'langues'],
+			['un objet au lieu d’une liste', JSON.stringify(spanish)],
+			['un code inconnu', JSON.stringify([{code: 'xx', validatedOn: '2026-01-01'}])],
+			['une date invalide', JSON.stringify([{code: 'de', validatedOn: '01.02.2026'}])],
+			['une date hors calendrier', JSON.stringify([{code: 'de', validatedOn: '2026-02-30'}])],
+			['un mois inexistant', JSON.stringify([{code: 'de', validatedOn: '2026-13-01'}])],
+			['une remarque trop longue', JSON.stringify([{code: 'de', validatedOn: '2026-01-01', remark: 'x'.repeat(501)}])],
+			['un code en double', JSON.stringify([spanish, spanish])]
+		])('refuse %s sans rien modifier', async (_label, text) => {
+			await importText(text);
+
+			expect(notifications.error).toHaveBeenCalledWith('admin.sourceLanguages.import.invalid');
+			expect(service.create).not.toHaveBeenCalled();
+			expect(service.update).not.toHaveBeenCalled();
+		});
 	});
 });

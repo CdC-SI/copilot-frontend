@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {Locator} from '@playwright/test';
 import {expect, test} from './support/mock-backend';
 import {AdminPage} from './support/admin-page';
@@ -73,6 +74,27 @@ test.describe('Administration des langues sources validées', () => {
 		await create.getByRole('button', {name: 'Créer'}).click();
 
 		await expect(page.getByText('Cette langue figure déjà dans la liste des langues sources validées')).toBeVisible();
+	});
+
+	test('exporte la liste en JSON et l’importe dans un autre environnement', async ({page, backend}) => {
+		const download = page.waitForEvent('download');
+		await page.getByRole('button', {name: 'Exporter'}).click();
+		const file = await download;
+		expect(file.suggestedFilename()).toBe('zia-langues-sources.json');
+		const exported = JSON.parse(await readFile(await file.path(), 'utf-8')) as SourceLanguage[];
+		expect(exported).toEqual([spanish]);
+
+		const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', {name: 'Importer'}).click()]);
+		await chooser.setFiles({
+			name: 'zia-langues-sources.json',
+			mimeType: 'application/json',
+			buffer: Buffer.from(JSON.stringify([...exported, {code: 'it', validatedOn: '2026-02-01', remark: null}]))
+		});
+
+		await expect(page.getByText('Import : 1 langue(s) ajoutée(s) ou mise(s) à jour')).toBeVisible();
+		await expect(admin.row(table, 'Italien (it)')).toContainText('01.02.2026');
+		expect(backend.requestsTo('POST', path)).toEqual([expect.objectContaining({body: {code: 'it', validatedOn: '2026-02-01', remark: null}})]);
+		expect(backend.requestsTo('PUT', /^\/translation\/source-languages\//)).toEqual([]);
 	});
 });
 

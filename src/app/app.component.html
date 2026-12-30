@@ -1,7 +1,7 @@
 <ob-master-layout [navigation]="getNavigation()">
 	<ng-container obHeaderTitle>ZIA</ng-container>
 	<ng-template #obHeaderControl>
-		<div>
+		<div class="header-controls">
 			@if (isRegistered()) {
 				<zco-task-inbox />
 			}
