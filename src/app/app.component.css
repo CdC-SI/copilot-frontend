@@ -1,8 +1,12 @@
+.header-controls {
+	display: flex;
+	align-items: center;
+}
+
 .icon-status {
 	margin-left: 8px;
 	height: 24px;
 	width: 24px;
-	vertical-align: text-bottom;
 }
 
 .icon-status-active {
@@ -43,13 +47,11 @@
 	border: 0;
 	background: none;
 	color: inherit;
-	vertical-align: text-bottom;
 	cursor: pointer;
 }
 
 .icon-status-button {
 	display: inline-flex;
-	vertical-align: text-bottom;
 	cursor: pointer;
 }
 

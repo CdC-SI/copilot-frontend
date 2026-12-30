@@ -1,3 +1,7 @@
+:host {
+	display: flex;
+}
+
 .task-inbox-trigger,
 .task-inbox-action {
 	display: inline-flex;
@@ -10,7 +14,6 @@
 
 .task-inbox-trigger {
 	margin-right: 16px;
-	vertical-align: text-bottom;
 }
 
 .task-inbox-panel {
