@@ -6,7 +6,7 @@ import {AdminPage} from './support/admin-page';
 import {aChatTitle, aHistoryMessage, aUser} from '../src/testing/fixtures';
 import {Role} from '../src/app/shared/model/user';
 import type {Conversation} from '../src/app/shared/model/chat-history';
-import type {IFeedbackStats, IMessageFeedback} from '../src/app/shared/model/feedback';
+import type {IMessageFeedback} from '../src/app/shared/model/feedback';
 
 /**
  * Feedback par passage et feedback de traduction. Sur une réponse, la fenêtre 👍/👎 peut viser un passage surligné
@@ -254,10 +254,8 @@ test.describe('Feedback sur une traduction et sur un passage', () => {
 });
 
 test.describe('Feedbacks de traduction dans l’administration', () => {
-	test('la bascule Traductions recharge la page avec le type et montre passage et correction', async ({page, backend}) => {
+	test('la vue Traductions liste les feedbacks de type TRANSLATION avec passage et correction', async ({page, backend}) => {
 		backend.user = aUser({roles: [Role.USER, Role.ADMIN]});
-		const empty: IFeedbackStats = {total: 0, positive: 0, negative: 0, positiveRate: 0, perDay: [], byDocument: [], byStatus: []};
-		await backend.on('GET', '/feedback/stats', () => ({json: empty}));
 		const translationError: IMessageFeedback = {
 			id: 21,
 			userUuid: 'u1',
@@ -284,6 +282,6 @@ test.describe('Feedbacks de traduction dans l’administration', () => {
 
 		await expect(panel.getByRole('row').filter({hasText: 'impuissance'})).toContainText('impotent');
 		await expect(panel.getByRole('row').filter({hasText: 'impuissance'})).toContainText('Terme incorrect');
-		expect(backend.requestsTo('GET', '/feedback/stats').map(request => request.query['type'])).toContain('TRANSLATION');
+		expect(backend.requestsTo('GET', '/feedback/messages').map(request => request.query['type'])).toContain('TRANSLATION');
 	});
 });

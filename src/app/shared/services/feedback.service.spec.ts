@@ -1,9 +1,8 @@
 import {HttpTestingController} from '@angular/common/http/testing';
 import {TestBed} from '@angular/core/testing';
-import {Observable} from 'rxjs';
 import {TEST_API, provideApiTesting} from '../../../testing/angular';
 import {FeedbackService} from './feedback.service';
-import {IFeedbackStats} from '../model/feedback';
+import {FeedbackNewCounts} from '../model/feedback';
 import {TranslationFeedback} from '../model/translation-feedback';
 
 describe('FeedbackService', () => {
@@ -17,18 +16,6 @@ describe('FeedbackService', () => {
 	});
 
 	afterEach(() => http.verify());
-
-	it('lit les statistiques sur 30 jours par défaut', () => {
-		service.stats().subscribe();
-
-		http.expectOne(`${TEST_API}/feedback/stats?range=30d&type=ANSWER`).flush({});
-	});
-
-	it('lit les statistiques des traductions', () => {
-		service.stats('7d', 'TRANSLATION').subscribe();
-
-		http.expectOne(`${TEST_API}/feedback/stats?range=7d&type=TRANSLATION`).flush({});
-	});
 
 	describe('listes', () => {
 		it('demandent les détails des messages par défaut', () => {
@@ -56,59 +43,43 @@ describe('FeedbackService', () => {
 		});
 	});
 
-	describe('compteur des nouveaux retours', () => {
-		type ByStatus = IFeedbackStats['byStatus'];
-		const flushStats = (answers: ByStatus, translations: ByStatus) => {
-			http.expectOne(`${TEST_API}/feedback/stats?range=all&type=ANSWER`).flush({byStatus: answers});
-			http.expectOne(`${TEST_API}/feedback/stats?range=all&type=TRANSLATION`).flush({byStatus: translations});
+	describe('compteurs des nouveaux retours', () => {
+		const counts: FeedbackNewCounts = {answers: 2, passages: 1, translations: 1, sources: 2, total: 6};
+		const total = (): number | undefined => {
+			let value: number | undefined;
+			service.newFeedbackCount$.subscribe(count => (value = count)).unsubscribe();
+			return value;
 		};
-		const flushNew = (answers: number, translations = 0) => flushStats([{status: 'NEW', count: answers}], [{status: 'NEW', count: translations}]);
 
-		it('additionne les réponses (sources incluses) et les traductions', () => {
-			service.refreshNewFeedbackCount();
-			flushNew(5, 1);
-
-			expect(service.newFeedbackCount$.getValue()).toBe(6);
-		});
-
-		it('ignore les autres statuts et vaut 0 sans nouveau retour', () => {
-			service.newFeedbackCount$.next(4);
+		it('lit les compteurs par vue et en expose le total', () => {
+			expect(total()).toBe(0);
 
 			service.refreshNewFeedbackCount();
-			flushStats(
-				[
-					{status: 'TREATED', count: 3},
-					{status: 'OBSOLETE', count: 2}
-				],
-				[]
-			);
+			http.expectOne(`${TEST_API}/feedback/new-count`).flush(counts);
 
-			expect(service.newFeedbackCount$.getValue()).toBe(0);
+			expect(service.newFeedbackCounts$.getValue()).toEqual(counts);
+			expect(total()).toBe(6);
 		});
 
-		it('garde la valeur précédente en cas d’échec', () => {
-			service.newFeedbackCount$.next(4);
+		it('garde les compteurs précédents en cas d’échec', () => {
+			service.newFeedbackCounts$.next(counts);
 
 			service.refreshNewFeedbackCount();
-			http.expectOne(`${TEST_API}/feedback/stats?range=all&type=ANSWER`).flush(null, {status: 500, statusText: 'KO'});
-			http.expectOne(`${TEST_API}/feedback/stats?range=all&type=TRANSLATION`);
+			http.expectOne(`${TEST_API}/feedback/new-count`).flush(null, {status: 500, statusText: 'KO'});
 
-			expect(service.newFeedbackCount$.getValue()).toBe(4);
+			expect(total()).toBe(6);
 		});
 
-		it.each<[string, (s: FeedbackService) => Observable<unknown>]>([
-			['messages', (s: FeedbackService) => s.updateMessageFeedbackStatus(1, 'DONE' as never)],
-			['sources', (s: FeedbackService) => s.updateSourceFeedbackStatus(1, 'DONE' as never)]
-		])('est rafraîchi après un changement de statut (%s)', (kind, update) => {
-			update(service).subscribe();
+		it.each(['messages', 'sources'] as const)('sont rafraîchis après un changement de statut en lot (%s)', target => {
+			service.updateStatuses(target, [1, 2], 'TREATED').subscribe();
 
-			const request = http.expectOne(`${TEST_API}/feedback/${kind}/1/status`);
+			const request = http.expectOne(`${TEST_API}/feedback/${target}/status`);
 			expect(request.request.method).toBe('PATCH');
-			expect(request.request.body).toEqual({status: 'DONE'});
-			request.flush({});
-			flushNew(1);
+			expect(request.request.body).toEqual({ids: [1, 2], status: 'TREATED'});
+			request.flush(null);
+			http.expectOne(`${TEST_API}/feedback/new-count`).flush({...counts, total: 1});
 
-			expect(service.newFeedbackCount$.getValue()).toBe(1);
+			expect(total()).toBe(1);
 		});
 	});
 
