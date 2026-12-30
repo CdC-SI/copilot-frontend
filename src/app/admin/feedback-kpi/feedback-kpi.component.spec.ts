@@ -301,17 +301,59 @@ describe('FeedbackKpiComponent', () => {
 		expect(component.selected()).toBeNull();
 	});
 
-	it('n’annule pas un changement plus récent quand une requête antérieure échoue', () => {
-		const first = new Subject<void>();
-		feedbackService.updateStatuses.mockReturnValueOnce(first);
-		component.setStatusFilter('ALL');
+	describe('changements concurrents sur un même feedback', () => {
+		let first: Subject<void>;
+		let second: Subject<void>;
+		const status = (): FeedbackStatus => component.rows().find(entry => entry.id === 1).status;
 
-		component.changeStatus([answers[0]], 'TREATED');
-		component.changeStatus([component.rows().find(entry => entry.id === 1)], 'OBSOLETE');
-		first.error(new Error('500'));
+		beforeEach(() => {
+			first = new Subject<void>();
+			second = new Subject<void>();
+			feedbackService.updateStatuses.mockReturnValueOnce(first).mockReturnValueOnce(second);
+			component.setStatusFilter('ALL');
+			component.changeStatus([answers[0]], 'TREATED');
+			component.changeStatus([component.rows().find(entry => entry.id === 1)], 'OBSOLETE');
+		});
 
-		expect(component.rows().find(entry => entry.id === 1).status).toBe('OBSOLETE');
-		expect(notifications.error).toHaveBeenCalledWith('admin.feedback.status.error');
+		it.each([
+			[
+				'dans l’ordre',
+				(): void => {
+					first.error(new Error('500'));
+					second.error(new Error('500'));
+				}
+			],
+			[
+				'dans le désordre',
+				(): void => {
+					second.error(new Error('500'));
+					first.error(new Error('500'));
+				}
+			]
+		])('rétablit le statut confirmé quand les deux échouent %s', (_, fail) => {
+			fail();
+			expect(status()).toBe('NEW');
+		});
+
+		it('affiche le statut d’un changement antérieur confirmé après l’échec du plus récent', () => {
+			second.error(new Error('500'));
+			expect(status()).toBe('NEW');
+			first.complete();
+			expect(status()).toBe('TREATED');
+		});
+
+		it('rétablit le changement antérieur confirmé quand le plus récent échoue', () => {
+			first.complete();
+			expect(status()).toBe('OBSOLETE');
+			second.error(new Error('500'));
+			expect(status()).toBe('TREATED');
+		});
+
+		it('garde le plus récent quand les deux réussissent', () => {
+			second.complete();
+			first.complete();
+			expect(status()).toBe('OBSOLETE');
+		});
 	});
 
 	it('ne rouvre pas le détail d’une autre vue au retour d’un échec', () => {
@@ -331,10 +373,12 @@ describe('FeedbackKpiComponent', () => {
 		component.reload();
 		feedbackService.updateStatuses.mockReturnValueOnce(of(undefined)).mockReturnValueOnce(throwError(() => new Error('400')));
 
+		list().opened.emit(component.rows()[0]);
 		component.changeStatus(component.rows(), 'TREATED');
 
 		expect(feedbackService.updateStatuses.mock.calls.map(([, ids]) => ids.length)).toEqual([500, 1]);
 		expect(ids(component.rows())).toEqual([501]);
+		expect(component.selectedId()).toBeNull();
 	});
 
 	it('recharge la période et les compteurs à la demande', () => {
@@ -342,6 +386,18 @@ describe('FeedbackKpiComponent', () => {
 
 		expect(feedbackService.listSourceFeedback).toHaveBeenCalledTimes(2);
 		expect(feedbackService.refreshNewFeedbackCount).toHaveBeenCalled();
+	});
+
+	it('rétablit la période chargée quand le changement de période échoue', async () => {
+		feedbackService.listSourceFeedback.mockReturnValueOnce(throwError(() => new Error('500')));
+
+		component.setRange('7d');
+		fixture.detectChanges();
+		await fixture.whenStable();
+
+		expect(component.range()).toBe('30d');
+		expect(feedbackService.listSourceFeedback).toHaveBeenLastCalledWith('30d');
+		expect(notifications.error).toHaveBeenCalledWith('admin.feedback.load.error');
 	});
 
 	it('notifie un échec de chargement et garde les données précédentes', () => {
