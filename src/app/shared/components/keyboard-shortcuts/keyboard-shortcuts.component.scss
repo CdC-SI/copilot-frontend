@@ -2,15 +2,16 @@
 
 .shortcuts {
 	display: grid;
-	gap: 8px;
+	grid-template-columns: minmax(12rem, max-content) 1fr;
+	gap: 8px 16px;
 	margin: 0;
 }
 
 .shortcut {
 	display: grid;
-	grid-template-columns: minmax(12rem, max-content) 1fr;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
 	align-items: center;
-	gap: 16px;
 }
 
 .shortcut-keys {
@@ -35,6 +36,8 @@ kbd {
 	border-bottom-width: 2px;
 	border-radius: 4px;
 	background-color: palette.$ob-secondary-50;
+	/* Oblique donne à kbd un texte clair (prévu pour un fond sombre). */
+	color: inherit;
 	font: inherit;
 	font-size: 0.875rem;
 	text-align: center;
