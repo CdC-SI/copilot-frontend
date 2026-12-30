@@ -18,12 +18,12 @@
 		}
 	</div>
 }
-@if (artifacts && artifacts.artifacts().length > 0) {
+@if (content && content.count() > 0) {
 	<!-- Masqué (pas retiré) panneau ouvert : il reçoit le focus à la fermeture. -->
-	<div class="dossier-detected" [hidden]="artifacts.isOpen()">
-		<button type="button" class="dossier-detected-chip artifacts-chip" (click)="artifacts.openLatest()">
+	<div class="dossier-detected" [hidden]="content.view() !== null">
+		<button type="button" class="dossier-detected-chip content-chip" aria-controls="content-panel" (click)="content.openList()">
 			<mat-icon svgIcon="file_text" aria-hidden="true"></mat-icon>
-			<span>{{ "artifacts.open" | translate: { count: artifacts.artifacts().length } }}</span>
+			<span>{{ "contentPanel.open" | translate: { count: content.count() } }}</span>
 		</button>
 	</div>
 }

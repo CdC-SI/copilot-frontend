@@ -57,6 +57,9 @@ interface PassageSelection {
 })
 export class ArtifactsPanelComponent {
 	readonly overlay = input(false);
+	/** Bouton « Retour » (à la liste du contenu), émis par `back` ; désactivé pendant une édition. */
+	readonly canGoBack = input(false);
+	readonly back = output<void>();
 	/** Question préparée sur un passage du document (« Demander à ZIA »), à placer dans la saisie. */
 	readonly asked = output<string>();
 	/** Édition : mise en forme (TipTap) ou Markdown brut. */

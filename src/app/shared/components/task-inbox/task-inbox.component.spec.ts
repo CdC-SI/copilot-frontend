@@ -26,6 +26,8 @@ describe('TaskInboxComponent', () => {
 	let unseen: BackgroundTask[] | Error;
 	/** Liste complète (list), lue par le panneau et pendant le suivi d'un lancement. */
 	let all: BackgroundTask[] | Error;
+	/** Liste lue au démarrage, pour reprendre le suivi des tâches en attente ou en cours (aucune par défaut). */
+	let active: BackgroundTask[];
 	let tasks: {
 		unseen: jest.Mock;
 		list: jest.Mock;
@@ -35,6 +37,7 @@ describe('TaskInboxComponent', () => {
 		markSeen: jest.Mock;
 		launches: jest.Mock;
 		launched: jest.Mock;
+		finished: jest.Mock;
 	};
 	let conversations: {downloadAttachment: jest.Mock};
 
@@ -42,10 +45,15 @@ describe('TaskInboxComponent', () => {
 	const trigger = (): HTMLButtonElement => el().querySelector('.task-inbox-trigger');
 	const badge = (): HTMLElement => el().querySelector('.mat-badge');
 	const items = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('.task-inbox-item'));
-	/** Crée le composant : lecture unique des tâches non vues au démarrage. */
+	/**
+	 * Crée le composant : lecture unique des tâches non vues et des tâches actives au démarrage ; les appels de `list`
+	 * comptés ensuite sont ceux du panneau et du suivi.
+	 */
 	const create = (): void => {
+		tasks.list.mockReturnValueOnce(of(active));
 		fixture = TestBed.createComponent(TaskInboxComponent);
 		fixture.detectChanges();
+		tasks.list.mockClear();
 	};
 	const poll = (ms = TASKS_POLL_INTERVAL_MS): void => {
 		jest.advanceTimersByTime(ms);
@@ -63,6 +71,7 @@ describe('TaskInboxComponent', () => {
 		jest.useFakeTimers();
 		notif = notificationMock();
 		unseen = [];
+		active = [];
 		all = [aTask(), aTask({id: 't2', title: 'Traduction', status: 'FAILED', error: 'Fichier illisible.'}), aTask({id: 't3', status: 'RUNNING'})];
 		const launches = new Subject<void>();
 		tasks = {
@@ -73,7 +82,8 @@ describe('TaskInboxComponent', () => {
 			retry: jest.fn((id: string) => of(aTask({id, title: 'Traduction', status: 'QUEUED'}))),
 			markSeen: jest.fn(() => of(undefined)),
 			launches: jest.fn(() => launches),
-			launched: jest.fn(() => launches.next())
+			launched: jest.fn(() => launches.next()),
+			finished: jest.fn()
 		};
 		conversations = {downloadAttachment: jest.fn(() => of(new Blob(['traduit'])))};
 		TestBed.configureTestingModule({
@@ -109,6 +119,28 @@ describe('TaskInboxComponent', () => {
 		expect(tasks.unseen).toHaveBeenCalledTimes(1);
 	});
 
+	it('reprend au démarrage le suivi des tâches en attente ou en cours (page rechargée)', () => {
+		active = [aTask({status: 'RUNNING', finishedAt: undefined})];
+		create();
+		expect(tasks.launched).toHaveBeenCalledTimes(1);
+
+		all = [aTask()];
+		poll();
+		expect(tasks.finished).toHaveBeenCalledWith(expect.objectContaining({id: 't1', status: 'SUCCEEDED'}));
+		expect(notif.success).toHaveBeenCalledTimes(1);
+	});
+
+	it('ne suit rien au démarrage sans tâche active, ni si la liste ne peut être lue', () => {
+		active = [aTask()];
+		create();
+		fixture.destroy();
+		tasks.list.mockReturnValueOnce(throwError(() => new Error('503')));
+		fixture = TestBed.createComponent(TaskInboxComponent);
+		fixture.detectChanges();
+
+		expect(tasks.launched).not.toHaveBeenCalled();
+	});
+
 	it('suit la liste après un lancement jusqu’à ce qu’aucune tâche ne soit en attente ou en cours, puis s’arrête', () => {
 		create();
 		expect(badge().classList).toContain('mat-badge-hidden');
@@ -135,6 +167,11 @@ describe('TaskInboxComponent', () => {
 		expect(notif.success).toHaveBeenCalledWith({message: 'tasks.notification.succeeded', messageParams: {title: 'Résumé du dossier'}});
 		expect(notif.error).toHaveBeenCalledTimes(1);
 		expect(notif.error).toHaveBeenCalledWith({message: 'tasks.notification.failed', messageParams: {title: 'Traduction'}});
+		// Fin de chaque tâche suivie signalée aux pages (pièce jointe traduite ajoutée au chat).
+		expect(tasks.finished.mock.calls.map(([task]) => [task.id, task.status])).toEqual([
+			['t1', 'SUCCEEDED'],
+			['t2', 'FAILED']
+		]);
 	});
 
 	it('s’arrête quand la tâche suivie est annulée', () => {
@@ -268,6 +305,8 @@ describe('TaskInboxComponent', () => {
 
 		expect(tasks.markSeen).toHaveBeenNthCalledWith(1, 't1');
 		expect(notif.success).not.toHaveBeenCalled();
+		// Fin signalée une seule fois aux pages, même si le panneau l'a vue avant le suivi.
+		expect(tasks.finished.mock.calls.map(([task]) => task.id)).toEqual(['t1', 't2']);
 	});
 
 	it('recharge le panneau ouvert tant que des tâches restent non vues', () => {

@@ -273,6 +273,33 @@ describe('SourceViewerPanelComponent', () => {
 		expect(pdfViewer()?.highlight()).toBeUndefined();
 	});
 
+	it('parcourt les pièces jointes ouvertes et propose le retour au contenu', async () => {
+		const first = jest.fn((): Observable<Blob> => of(fileBlob('%PDF-1.4')));
+		const second = jest.fn((): Observable<Blob> => of(fileBlob('%PDF-1.4')));
+		const back = jest.fn();
+		fixture.componentInstance.back.subscribe(back);
+		store.openFiles(
+			[
+				{title: 'a.pdf', load: first},
+				{title: 'b.pdf', load: second}
+			],
+			0
+		);
+		await settle();
+		expect(query('.viewer-back')).toBeNull();
+		expect(query('.viewer-position')?.textContent).toContain('1 / 2');
+
+		query<HTMLButtonElement>('.viewer-next')?.click();
+		await settle();
+		expect(second).toHaveBeenCalledTimes(1);
+		expect(query('#source-viewer-title')?.textContent).toContain('b.pdf');
+
+		fixture.componentRef.setInput('canGoBack', true);
+		await settle();
+		query<HTMLButtonElement>('.viewer-back')?.click();
+		expect(back).toHaveBeenCalledTimes(1);
+	});
+
 	it('télécharge un document du corpus non PDF par le déclencheur', async () => {
 		const load = jest.fn((): Observable<Blob> => of(fileBlob('PK')));
 		store.openFile('memo.docx', load);

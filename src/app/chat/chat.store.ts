@@ -3,19 +3,21 @@ import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup} from '@angular/forms';
 import {TranslateService} from '@ngx-translate/core';
 import {ObNotificationService} from '@oblique/oblique';
-import {Subject} from 'rxjs';
+import {Subject, filter} from 'rxjs';
 import {v4 as uuidv4} from 'uuid';
 import {IQuestion, Language} from '../shared/model/answer';
 import {Attachment, ChatHistoryMessage, ChatTitle, ConversationGeneration} from '../shared/model/chat-history';
 import {ChatMessage, ChatMessageSource} from '../shared/model/chat-message';
 import {Feedback} from '../shared/model/feedback';
 import {FormDef} from '../shared/model/form-definition';
+import {TRANSLATION_TASK} from '../shared/model/task';
 import {ToolApprovalRequest} from '../shared/model/tool-step';
 import {DOSSIER_FEATURE, UserStatus} from '../shared/model/user';
 import {AuthenticationServiceV2} from '../shared/services/auth.service';
 import {ConversationService} from '../shared/services/conversation.service';
 import {DynamicFormService} from '../shared/services/dynamic-form.service';
 import {FeedbackService} from '../shared/services/feedback.service';
+import {TaskService} from '../shared/services/task.service';
 import {ChatAttachmentsStore} from './chat-attachments.store';
 import {ChatConversationsStore} from './chat-conversations.store';
 import {ChatGenerationStore, StreamingCallbacks, StreamingTarget} from './chat-generation.store';
@@ -42,7 +44,8 @@ export class ChatStore {
 	readonly optionService = computed(() => this.autocompleteService.getOptionService(this.isCommandMode(), !!this.currentConversation()));
 	readonly isGenerating = computed(() => this.generation.isGenerating());
 	readonly isStopping = computed(() => this.generation.isStopping());
-	readonly attachments = computed(() => this.attachmentsStore.attachments());
+	/** Pièces jointes du composer (pas encore envoyées). */
+	readonly attachments = computed(() => this.attachmentsStore.pending());
 	readonly attachmentsPollingTimedOut = computed(() => this.attachmentsStore.pollingTimedOut());
 	readonly isUploading = computed(() => this.attachmentsStore.isUploading());
 	readonly canSend = computed(() => !!this.searchValue() && !this.attachmentsStore.isUploading());
@@ -79,6 +82,14 @@ export class ChatStore {
 		this.authService.$authenticatedUser.pipe(takeUntilDestroyed()).subscribe(user => {
 			if (user?.status === UserStatus.ACTIVE) this.conversations.loadTitles();
 		});
+		// Traduction terminée (F7) : le fichier traduit rejoint les pièces jointes de sa conversation, si elle est affichée.
+		inject(TaskService)
+			.completions()
+			.pipe(
+				filter(task => task.type === TRANSLATION_TASK && task.status === 'SUCCEEDED'),
+				takeUntilDestroyed()
+			)
+			.subscribe(task => this.attachmentsStore.sync(task.conversationId));
 	}
 
 	setCommandMode(input: string | undefined): void {
@@ -269,6 +280,7 @@ export class ChatStore {
 		this.conversations.listProvisional(text);
 		const question = this.manager.addMessage(conversationId, ChatMessageSource.USER, text);
 		const answer = this.manager.addMessage(conversationId, ChatMessageSource.LLM, '', false, false);
+		this.attachmentsStore.markSent();
 		this.suggestionService.clearSpecificSuggestions();
 		this.stream({conversationId, questionId: question.clientId, answerId: answer.clientId}, text, {workspace});
 		this.scrollRequests.next('last-user');
@@ -295,9 +307,11 @@ export class ChatStore {
 		};
 		this.manager.replaceMessage(conversationId, answer.clientId, next);
 		this.manager.patchMessage(conversationId, question.clientId, {message: text, workspace: undefined});
+		const sentAttachments = this.attachmentsStore.markSent();
 		const restore = () => {
 			this.manager.replaceMessage(conversationId, next.clientId, answer);
 			this.manager.patchMessage(conversationId, question.clientId, {message: question.message, workspace: question.workspace});
+			this.attachmentsStore.restorePending(sentAttachments);
 		};
 		this.suggestionService.clearSpecificSuggestions();
 		this.stream({conversationId, questionId: question.clientId, answerId: next.clientId}, text, {replaceMessageId, restore});

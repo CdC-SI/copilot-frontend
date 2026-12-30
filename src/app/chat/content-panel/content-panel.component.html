@@ -1,0 +1,176 @@
+<header class="content-header">
+	<h2 id="content-panel-title" tabindex="-1" class="content-title">{{ "contentPanel.title" | translate }}</h2>
+	<button
+		mat-icon-button
+		type="button"
+		class="content-close"
+		[matTooltip]="'contentPanel.close' | translate"
+		[attr.aria-label]="'contentPanel.close' | translate"
+		(click)="store.close()"
+	>
+		<mat-icon svgIcon="xmark" />
+	</button>
+</header>
+
+<div class="content-body">
+	@if (documents().length) {
+		<section class="content-group content-documents" aria-labelledby="content-documents-title">
+			<h3 id="content-documents-title" class="content-group-title">
+				{{ "contentPanel.documents" | translate }}
+				<span class="content-count">{{ documents().length }}</span>
+			</h3>
+			<ul class="content-items">
+				@for (artifact of documents(); track artifact.id) {
+					@let presentation = isPresentation(artifact);
+					<li>
+						<button type="button" class="content-item" [attr.data-key]="'artifact:' + artifact.id" (click)="openArtifact(artifact)">
+							<span class="content-icon" [class]="'content-icon kind-' + (presentation ? 'powerpoint' : 'document')" aria-hidden="true">
+								<mat-icon [svgIcon]="presentation ? 'file_powerpoint' : 'file_text'" />
+							</span>
+							<span class="content-text">
+								<span class="content-name">{{ artifact.title }}</span>
+								<span class="content-meta"
+									>{{ (presentation ? "contentPanel.presentation" : "contentPanel.document") | translate }} ·
+									{{ artifact.updatedAt | date: "dd.MM.yyyy HH:mm" }}</span
+								>
+							</span>
+						</button>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+
+	@if (attachments().length) {
+		<section class="content-group content-attachments" aria-labelledby="content-attachments-title">
+			<h3 id="content-attachments-title" class="content-group-title">
+				{{ "contentPanel.attachments" | translate }}
+				<span class="content-count">{{ attachments().length }}</span>
+			</h3>
+			<ul class="content-items">
+				@for (attachment of attachments(); track attachment.id) {
+					@let type = kind(attachment);
+					@let failed = attachment.status === "FAILED";
+					<li class="content-row">
+						<button
+							type="button"
+							class="content-item"
+							[attr.data-key]="'attachment:' + attachment.id"
+							[disabled]="!canOpen(attachment)"
+							[attr.title]="attachment.fileName"
+							(click)="openAttachment(attachment)"
+						>
+							<span class="content-icon" [class]="'content-icon kind-' + (failed ? 'failed' : type.kind)" aria-hidden="true">
+								<mat-icon [svgIcon]="failed ? 'exclamation_triangle' : type.icon" />
+							</span>
+							<span class="content-text">
+								<span class="content-name">{{ attachment.fileName }}</span>
+								@if (failed) {
+									<span class="content-meta content-failed">{{ failureKey(attachment) | translate }}</span>
+								} @else if (attachment.status === "PENDING") {
+									<span class="content-meta">{{ "contentPanel.processing" | translate }}</span>
+								} @else {
+									<span class="content-meta"
+										>{{ type.label }}
+										@if (attachment.fileSize) {
+											· {{ attachment.fileSize / 1000 | number: "1.0-0" }} Ko
+										}
+									</span>
+								}
+							</span>
+						</button>
+						@if (attachment.status === "PENDING") {
+							<button
+								mat-icon-button
+								type="button"
+								class="content-remove"
+								[matTooltip]="'attachment.cancel' | translate"
+								[attr.aria-label]="('attachment.cancel' | translate) + ' ' + attachment.fileName"
+								(click)="chat.cancelAttachment(attachment)"
+							>
+								<mat-icon svgIcon="xmark" />
+							</button>
+						} @else {
+							<button
+								mat-icon-button
+								type="button"
+								class="content-remove"
+								[matTooltip]="'attachment.remove' | translate"
+								[attr.aria-label]="('attachment.remove' | translate) + ' ' + attachment.fileName"
+								(click)="chat.removeAttachment(attachment.id!)"
+							>
+								<mat-icon svgIcon="delete" />
+							</button>
+						}
+					</li>
+				}
+			</ul>
+			@if (timedOut()) {
+				<p class="content-timeout" role="status">
+					<span>{{ "attachment.process.timeout" | translate }}</span>
+					<button type="button" mat-button (click)="chat.refreshAttachmentsStatus()">{{ "attachment.refresh" | translate }}</button>
+				</p>
+			}
+		</section>
+	}
+
+	@if (answer(); as answer) {
+		<section class="content-group content-sources" aria-labelledby="content-sources-title">
+			<h3 id="content-sources-title" class="content-group-title">
+				{{ "contentPanel.sources" | translate }}
+				<span class="content-count">{{ answer.sources.length }}</span>
+			</h3>
+			@if (answer.question) {
+				<p class="content-question" [attr.title]="answer.question">{{ "contentPanel.sources.question" | translate: { question: answer.question } }}</p>
+			}
+			<ul class="content-items">
+				@for (source of answer.sources; track $index) {
+					<li>
+						@if (opensInViewer(source)) {
+							<button type="button" class="content-item" [attr.data-key]="sourceKey(source, $index)" (click)="openSource(answer, source)">
+								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
+							</button>
+						} @else if (source.type === "FILE" && source.link) {
+							<button type="button" class="content-item" [attr.data-key]="sourceKey(source, $index)" (click)="downloadSource(source)">
+								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
+							</button>
+						} @else if (source.link) {
+							<a class="content-item" [attr.data-key]="sourceKey(source, $index)" [href]="source.link" target="_blank" rel="noopener noreferrer">
+								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
+							</a>
+						} @else {
+							<span class="content-item content-static">
+								<ng-container *ngTemplateOutlet="sourceRow; context: { $implicit: source }" />
+							</span>
+						}
+					</li>
+				}
+			</ul>
+		</section>
+	}
+
+	@if (empty()) {
+		<p class="content-empty">{{ "contentPanel.empty" | translate }}</p>
+	}
+</div>
+
+<ng-template #sourceRow let-source>
+	@if (source.citation) {
+		<span class="content-citation" aria-hidden="true">{{ source.citation }}</span>
+	} @else {
+		<span class="content-icon kind-source" aria-hidden="true">
+			<mat-icon [svgIcon]="source.type === 'URL' ? 'link_external' : 'file_text'" />
+		</span>
+	}
+	<span class="content-text">
+		<span class="content-name">
+			@if (source.citation) {
+				<span class="cdk-visually-hidden">{{ "sourceList.citation" | translate: { n: source.citation } }}</span>
+			}
+			{{ sourceTitle(source) }}
+		</span>
+		@if (source.pageNumber) {
+			<span class="content-meta">{{ "sourceList.meta.page" | translate }} {{ source.pageNumber }}</span>
+		}
+	</span>
+</ng-template>

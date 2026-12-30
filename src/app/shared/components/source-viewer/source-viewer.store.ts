@@ -7,12 +7,20 @@ import {MessageSource} from '../../model/chat-history';
  * - `source` : source d'une réponse, résolue par le backend (`/api/source-documents/{documentId}`) ;
  * - `file` : document déjà identifié (corpus personnel), chargé par `load`.
  */
-export type SourceViewerTarget = {kind: 'source'; source: MessageSource} | {kind: 'file'; title: string; load: () => Observable<Blob>};
+export type SourceViewerTarget = {kind: 'source'; source: MessageSource} | ({kind: 'file'} & ViewerFile);
+
+/** Fichier ouvert dans le panneau : titre (nom du fichier) et chargement de son contenu. */
+export interface ViewerFile {
+	title: string;
+	load: () => Observable<Blob>;
+	/** Identifiant du fichier dans la liste qui l'a ouvert (focus au retour à cette liste). */
+	key?: string;
+}
 
 interface SourceViewerState {
 	target: SourceViewerTarget | null;
-	/** Sources parcourues par précédent / suivant (celles de la réponse, citées d'abord). */
-	sources: MessageSource[];
+	/** Éléments parcourus par précédent / suivant (sources de la réponse, citées d'abord, ou fichiers d'une liste). */
+	items: SourceViewerTarget[];
 	index: number;
 	/** Réponse d'origine (`clientId` du message) : ses sources mises à jour (streaming) sont reprises. */
 	owner?: string;
@@ -26,10 +34,12 @@ interface SourceViewerState {
 export class SourceViewerStore {
 	readonly target = computed(() => this.state().target);
 	readonly isOpen = computed(() => !!this.state().target);
-	readonly position = computed(() => ({current: this.state().index + 1, total: this.state().sources.length}));
+	readonly position = computed(() => ({current: this.state().index + 1, total: this.state().items.length}));
 	readonly hasPrevious = computed(() => this.state().index > 0);
-	readonly hasNext = computed(() => this.state().index < this.state().sources.length - 1);
-	private readonly state = signal<SourceViewerState>({target: null, sources: [], index: 0});
+	readonly hasNext = computed(() => this.state().index < this.state().items.length - 1);
+	/** Réponse dont une source est affichée (`clientId`), sinon `null`. */
+	readonly owner = computed(() => this.state().owner ?? null);
+	private readonly state = signal<SourceViewerState>({target: null, items: [], index: 0});
 	/** Élément à qui rendre le focus à la fermeture (déclencheur de l'ouverture). */
 	private returnFocus?: HTMLElement;
 
@@ -47,17 +57,25 @@ export class SourceViewerStore {
 		const navigable = sources.filter(s => SourceViewerStore.canOpen(s));
 		let index = navigable.indexOf(source);
 		if (index < 0) index = navigable.findIndex(s => sameSource(s, source));
-		this.rememberFocus();
-		this.state.set(
-			index < 0
-				? {target: {kind: 'source', source}, sources: [source], index: 0, owner}
-				: {target: {kind: 'source', source: navigable[index]}, sources: navigable, index, owner}
+		const items = index < 0 ? [source] : navigable;
+		this.openItems(
+			items.map(s => ({kind: 'source', source: s})),
+			Math.max(index, 0),
+			owner
 		);
 	}
 
 	openFile(title: string, load: () => Observable<Blob>): void {
-		this.rememberFocus();
-		this.state.set({target: {kind: 'file', title, load}, sources: [], index: 0});
+		this.openFiles([{title, load}], 0);
+	}
+
+	/** Ouvre le fichier `index` de `files`, parcourus ensuite par précédent / suivant. */
+	openFiles(files: ViewerFile[], index: number): void {
+		if (!files[index]) return;
+		this.openItems(
+			files.map(file => ({kind: 'file', ...file})),
+			index
+		);
 	}
 
 	/**
@@ -70,8 +88,9 @@ export class SourceViewerStore {
 		const navigable = sources.filter(s => SourceViewerStore.canOpen(s));
 		const current = state.target.source;
 		const index = navigable.findIndex(s => sameSource(s, current));
-		if (index < 0 || (navigable.length === state.sources.length && navigable.every((s, i) => s === state.sources[i]))) return;
-		this.state.set({...state, sources: navigable, index});
+		const unchanged = navigable.length === state.items.length && navigable.every((s, i) => isSource(state.items[i], s));
+		if (index < 0 || unchanged) return;
+		this.state.set({...state, items: navigable.map(s => ({kind: 'source', source: s})), index});
 	}
 
 	previous(): void {
@@ -82,19 +101,25 @@ export class SourceViewerStore {
 		this.move(1);
 	}
 
-	close(): void {
+	/** @param restoreFocus `false` : la page place elle-même le focus (retour à une liste, par exemple). */
+	close(restoreFocus = true): void {
 		if (!this.isOpen()) return;
-		this.state.set({target: null, sources: [], index: 0});
+		this.state.set({target: null, items: [], index: 0});
 		const element = this.returnFocus;
 		this.returnFocus = undefined;
-		if (element?.isConnected) setTimeout(() => element.focus());
+		if (restoreFocus && element?.isConnected) setTimeout(() => element.focus());
 	}
 
 	private move(step: number): void {
-		const {sources, index} = this.state();
+		const {items, index} = this.state();
 		const next = index + step;
-		if (next < 0 || next >= sources.length) return;
-		this.state.update(state => ({...state, target: {kind: 'source', source: sources[next]}, index: next}));
+		if (next < 0 || next >= items.length) return;
+		this.state.update(state => ({...state, target: items[next], index: next}));
+	}
+
+	private openItems(items: SourceViewerTarget[], index: number, owner?: string): void {
+		this.rememberFocus();
+		this.state.set({target: items[index], items, index, owner});
 	}
 
 	/** Déclencheur de chaque ouverture (pastille, bouton) ; précédent / suivant ne le modifient pas. */
@@ -102,6 +127,10 @@ export class SourceViewerStore {
 		const active = document.activeElement;
 		this.returnFocus = active instanceof HTMLElement && active !== document.body ? active : undefined;
 	}
+}
+
+function isSource(item: SourceViewerTarget, source: MessageSource): boolean {
+	return item.kind === 'source' && item.source === source;
 }
 
 /** Même source : même chunk et même numéro de citation (objets recréés par le streaming). */

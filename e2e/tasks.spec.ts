@@ -29,7 +29,8 @@ test('Mes tâches : notification de fin, pastille, liste et relance', async ({pa
 	await expect(bell).toBeVisible();
 	await expect(page.getByText('Tâche terminée : Résumé du dossier')).toHaveCount(0);
 	await page.clock.fastForward(60_000);
-	expect(backend.requestsTo('GET', '/tasks')).toHaveLength(1);
+	// Démarrage : tâches non vues (pastille) et tâches actives (aucune : pas de suivi).
+	expect(backend.requestsTo('GET', '/tasks')).toHaveLength(2);
 
 	backend.tasks.push(aTask({id: 't2', title: 'Traduction', status: 'RUNNING', finishedAt: undefined}));
 	await chat.ask('Traduis le contrat en allemand');
@@ -39,7 +40,7 @@ test('Mes tâches : notification de fin, pastille, liste et relance', async ({pa
 	await expect(page.getByText('Tâche en échec : Traduction')).toBeVisible();
 	await expect(page.getByRole('button', {name: 'Mes tâches (2 nouvelle(s))'})).toBeVisible();
 	await page.clock.fastForward(60_000);
-	expect(backend.requestsTo('GET', '/tasks')).toHaveLength(2);
+	expect(backend.requestsTo('GET', '/tasks')).toHaveLength(3);
 
 	await page.getByRole('button', {name: /^Mes tâches/}).click();
 	const panel = page.getByRole('menu');

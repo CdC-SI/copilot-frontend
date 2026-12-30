@@ -5,7 +5,7 @@ import {AttachmentDTO, AttachmentStatus, AttachmentUploadResponse} from '../shar
 import {ConversationService} from '../shared/services/conversation.service';
 import {NotificationMock, notificationMock, provideNotificationMock} from '../../testing/angular';
 import {aChatTitle} from '../../testing/fixtures';
-import {ChatAttachmentsStore} from './chat-attachments.store';
+import {ATTACHMENT_SYNC_RETRY_MS, ChatAttachmentsStore} from './chat-attachments.store';
 
 // Interrogation du statut des pièces jointes (voir chat-attachments.store.ts) : phase rapide (2s pendant 10s)
 // puis intervalle plus espacé (5s), jusqu'à MAX_ATTEMPTS tentatives.
@@ -206,6 +206,147 @@ describe('ChatAttachmentsStore', () => {
 		});
 	});
 
+	describe('pièces jointes envoyées (panneau Contenu)', () => {
+		const sent = () => store.sent().map(a => a.id);
+		const pending = () => store.pending().map(a => a.id);
+
+		it('laisse au composer les pièces jointes rechargées en cours de traitement ou en échec', () => {
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'b.pdf'), dto(3, 'c.pdf', 'FAILED')]);
+
+			expect(sent()).toEqual([1]);
+			expect(pending()).toEqual([2, 3]);
+		});
+
+		it('marque envoyées à la question les pièces jointes traitées du composer seulement', () => {
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED')]);
+			store.upload([new File(['x'], 'b.pdf'), new File(['y'], 'c.pdf')], conversation, id => id);
+			upload.next(uploaded(response('c1', 'FAILED', [dto(2, 'b.pdf', 'PROCESSED'), dto(3, 'c.pdf', 'FAILED')])));
+
+			expect(store.markSent()).toEqual([2]);
+
+			expect(sent()).toEqual([1, 2]);
+			expect(pending()).toEqual([3]);
+
+			store.restorePending([2]);
+			expect(sent()).toEqual([1]);
+			expect(pending()).toEqual([2, 3]);
+		});
+
+		it('garde envoyées les pièces jointes ajoutées par ZIA quand la conversation est rechargée', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'a_de.pdf')])));
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED')]);
+			store.sync('c1');
+
+			store.load('c2', []);
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'a_de.pdf', 'FAILED')]);
+
+			expect(sent()).toEqual([1, 2]);
+		});
+
+		it('ne réintroduit pas une pièce jointe supprimée pendant une relecture', () => {
+			const status = new Subject<AttachmentUploadResponse>();
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(status);
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED')]);
+			store.sync('c1');
+
+			store.remove(1);
+			status.next(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'a_de.pdf', 'PROCESSED')]));
+
+			expect(store.attachments().map(attachment => attachment.id)).toEqual([2]);
+		});
+
+		it('n’empêche pas l’envoi d’une question pendant le traitement d’une pièce jointe ajoutée par ZIA', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PENDING', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'a_de.pdf')])));
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED')]);
+
+			store.sync('c1');
+
+			expect(sent()).toEqual([1, 2]);
+			expect(store.isUploading()).toBe(false);
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(
+				of(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED'), dto(2, 'a_de.pdf', 'PROCESSED')]))
+			);
+			jest.advanceTimersByTime(0);
+			expect(store.sent()[1]).toEqual(expect.objectContaining({status: 'PROCESSED', isUploading: false}));
+		});
+
+		it('ajoute seulement les pièces jointes inconnues de la conversation affichée', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PROCESSED', [dto(1, 'a.pdf', 'PROCESSED')])));
+			store.load('c1', [dto(1, 'a.pdf', 'PROCESSED')]);
+
+			store.sync('c1');
+			store.sync('c2');
+			store.sync(undefined);
+
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(1);
+			expect(sent()).toEqual([1]);
+			jest.advanceTimersByTime(SLOW_POLL_MS * 2);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(1);
+		});
+
+		it('ignore une relecture tardive ou en échec', () => {
+			const status = new Subject<AttachmentUploadResponse>();
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(status);
+			store.load('c1', []);
+			store.sync('c1');
+			store.load('c2', []);
+
+			status.next(response('c1', 'PROCESSED', [dto(1, 'a_de.pdf', 'PROCESSED')]));
+			expect(store.attachments()).toEqual([]);
+
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+			store.sync('c2');
+			expect(store.attachments()).toEqual([]);
+		});
+
+		it('relit à nouveau après un échec, un nombre limité de fois', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+			store.load('c1', []);
+
+			store.sync('c1');
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(2);
+
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PROCESSED', [dto(1, 'a_de.pdf', 'PROCESSED')])));
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(sent()).toEqual([1]);
+
+			conversationService.getConversationAttachmentsStatus.mockClear();
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+			store.sync('c1');
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS * 10);
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(6);
+		});
+
+		it('attend la fin d’un envoi en cours pour ne pas importer deux fois la pièce jointe envoyée', () => {
+			store.load('c1', []);
+			store.upload([new File(['x'], 'a.pdf')], conversation, () => 'c1');
+
+			store.sync('c1');
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS * 10);
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+
+			upload.next(uploaded(response('c1', 'PROCESSED', [dto(7, 'a.pdf', 'PROCESSED')])));
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(
+				of(response('c1', 'PROCESSED', [dto(7, 'a.pdf', 'PROCESSED'), dto(8, 'a_de.pdf', 'PROCESSED')]))
+			);
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+
+			expect(store.attachments().map(attachment => attachment.id)).toEqual([7, 8]);
+		});
+
+		it('abandonne la relecture prévue au changement de conversation', () => {
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(throwError(() => new HttpErrorResponse({status: 500})));
+			store.load('c1', []);
+			store.sync('c1');
+
+			store.reset();
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS * 10);
+
+			expect(conversationService.getConversationAttachmentsStatus).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('nouvel essai', () => {
 		const failed = () => {
 			const file = new File(['x'], 'a.pdf');
@@ -234,6 +375,22 @@ describe('ChatAttachmentsStore', () => {
 
 			expect(store.attachments()[0]).toEqual(expect.objectContaining({status: 'FAILED', isUploading: false}));
 			expect(notif.error).toHaveBeenCalledTimes(2);
+		});
+
+		it('retarde la relecture des pièces jointes ajoutées par ZIA jusqu’à la réponse du nouvel essai', () => {
+			const attachment = failed();
+			const retry = new Subject<unknown>();
+			conversationService.uploadAttachments.mockReturnValue(retry);
+			store.retry(attachment, conversation);
+
+			store.sync('c1');
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(conversationService.getConversationAttachmentsStatus).not.toHaveBeenCalled();
+
+			retry.next(uploaded(response('c1', 'PROCESSED', [dto(2, 'a.pdf', 'PROCESSED')])));
+			conversationService.getConversationAttachmentsStatus.mockReturnValue(of(response('c1', 'PROCESSED', [dto(2, 'a.pdf', 'PROCESSED')])));
+			jest.advanceTimersByTime(ATTACHMENT_SYNC_RETRY_MS);
+			expect(store.attachments().map(item => item.id)).toEqual([2]);
 		});
 
 		it('exige le fichier local et une conversation', () => {

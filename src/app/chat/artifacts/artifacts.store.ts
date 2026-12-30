@@ -87,23 +87,18 @@ export class ArtifactsStore {
 		this.select(id);
 	}
 
-	/** Ouvre le document modifié en dernier (raccourci du composer). */
-	openLatest(): void {
-		const artifacts = this.artifacts();
-		if (artifacts.length > 0) this.open(latest(artifacts).id);
-	}
-
 	retry(): void {
 		const id = this.selectedId();
 		if (id) this.fetch(id, true);
 	}
 
-	close(): void {
+	/** @param restoreFocus `false` : la page place elle-même le focus (retour à une liste, par exemple). */
+	close(restoreFocus = true): void {
 		if (!this.isOpen()) return;
 		this.reset();
 		const element = this.returnFocus;
 		this.returnFocus = undefined;
-		if (element?.isConnected) setTimeout(() => element.focus());
+		if (restoreFocus && element?.isConnected) setTimeout(() => element.focus());
 	}
 
 	startEdit(): void {

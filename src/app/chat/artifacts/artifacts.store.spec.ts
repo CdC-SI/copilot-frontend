@@ -187,13 +187,21 @@ describe('ArtifactsStore', () => {
 		expect(store.document()).toBeNull();
 	});
 
-	it('ouvre le document le plus récent depuis le raccourci du composer', () => {
-		store.openLatest();
-		expect(store.isOpen()).toBe(false);
-
+	it('ne rend pas le focus quand la page le place elle-même', () => {
+		jest.useFakeTimers();
+		const button = document.body.appendChild(document.createElement('button'));
+		button.focus();
 		store.load('c1');
-		store.openLatest();
-		expect(store.selectedId()).toBe('a2');
+		store.open('a1');
+		button.blur();
+
+		store.close(false);
+		jest.runAllTimers();
+
+		expect(document.activeElement).not.toBe(button);
+		expect(store.document()).toBeNull();
+		button.remove();
+		jest.useRealTimers();
 	});
 
 	it('rend le focus à l’élément d’origine à la fermeture', () => {

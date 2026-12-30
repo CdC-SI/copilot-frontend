@@ -11,7 +11,7 @@ import {AutocompleteInputComponent} from '../../shared/components/autocomplete-i
 import {DynamicFormComponent} from '../../shared/components/dynamic-form/dynamic-form.component';
 import {ChatStore} from '../chat.store';
 import {DossierStore} from '../dossier/dossier.store';
-import {ArtifactsStore} from '../artifacts/artifacts.store';
+import {ContentPanelStore} from '../content-panel/content-panel.store';
 import {ChatAttachmentsComponent} from './chat-attachments/chat-attachments.component';
 import {ChatComposerComponent} from './chat-composer.component';
 
@@ -40,7 +40,7 @@ class ChatAttachmentsStubComponent {}
 describe('ChatComposerComponent', () => {
 	let fixture: ComponentFixture<ChatComposerComponent>;
 	let store: ReturnType<typeof createStore>;
-	let artifacts: {artifacts: WritableSignal<unknown[]>; isOpen: WritableSignal<boolean>; openLatest: jest.Mock};
+	let content: {count: WritableSignal<number>; view: WritableSignal<string | null>; openList: jest.Mock};
 	let dossier: {
 		active: ReturnType<typeof signal<boolean>>;
 		opening: ReturnType<typeof signal<boolean>>;
@@ -79,7 +79,7 @@ describe('ChatComposerComponent', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
 		store = createStore();
-		artifacts = {artifacts: signal<unknown[]>([]), isOpen: signal(false), openLatest: jest.fn()};
+		content = {count: signal(0), view: signal<string | null>(null), openList: jest.fn()};
 		dossier = {active: signal(false), opening: signal(false), openError: signal<string | null>(null), attach: jest.fn()};
 		TestBed.configureTestingModule({
 			imports: [ChatComposerComponent],
@@ -87,7 +87,7 @@ describe('ChatComposerComponent', () => {
 				provideTranslateService(),
 				{provide: ChatStore, useValue: store},
 				{provide: DossierStore, useValue: dossier},
-				{provide: ArtifactsStore, useValue: artifacts}
+				{provide: ContentPanelStore, useValue: content}
 			]
 		});
 		// Oblique (`obButton`) observe `aria-describedby` et plante quand l'info-bulle le retire : retiré, sans incidence ici.
@@ -201,17 +201,17 @@ describe('ChatComposerComponent', () => {
 		expect(child(ChatAttachmentsStubComponent)).toBeDefined();
 	});
 
-	it('propose d’ouvrir les documents de la conversation tant que leur panneau est fermé', () => {
-		const shortcut = (): HTMLButtonElement | null => el().querySelector('.artifacts-chip');
+	it('propose d’ouvrir le contenu de la conversation tant que son panneau est fermé', () => {
+		const shortcut = (): HTMLButtonElement | null => el().querySelector('.content-chip');
 		expect(shortcut()).toBeNull();
 
-		artifacts.artifacts.set([{}, {}]);
+		content.count.set(2);
 		fixture.detectChanges();
 		shortcut().click();
-		expect(artifacts.openLatest).toHaveBeenCalled();
-		expect(shortcut().textContent.trim()).toBe('artifacts.open');
+		expect(content.openList).toHaveBeenCalled();
+		expect(shortcut().textContent.trim()).toBe('contentPanel.open');
 
-		artifacts.isOpen.set(true);
+		content.view.set('artifacts');
 		fixture.detectChanges();
 		// Masqué, pas retiré : le panneau lui rend le focus à sa fermeture.
 		expect(shortcut().closest<HTMLElement>('.dossier-detected').hidden).toBe(true);
